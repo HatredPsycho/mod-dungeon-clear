@@ -291,6 +291,18 @@ DungeonClear.RestHealthPct = 0
 DungeonClear.RestManaPct = 0
 
 #
+#    DungeonClear.DpsManaWaitSec
+#        Longest wait, in seconds, between two packs when nobody lacks anything but
+#        the damage dealers' mana. The tank and the healer are always waited for, and
+#        everyone is before a boss. Not used with SmartRest. 30 is a good value.
+#            0 = wait for the damage dealers as for the others (120 seconds at most)
+#
+#        Default: 0
+#
+
+DungeonClear.DpsManaWaitSec = 0
+
+#
 #    DungeonClear.SmartRest
 #        Hysteresis rest cycles. When on, the party pushes with no eating or
 #        drinking at all until ANY member falls below a role trigger

@@ -127,7 +127,7 @@ Player* DcPartyState::FarthestMissing(Player* bot, SpreadGate const& gate)
     return farthest;
 }
 bool DcPartyState::IsPartyReady(Player* bot, float minHpPct, float minMpPct, float maxSpread,
-                                Position const* spreadAnchor, float maxTankGap)
+                                Position const* spreadAnchor, float maxTankGap, bool dpsMana)
 {
     if (!bot)
         return false;
@@ -149,7 +149,8 @@ bool DcPartyState::IsPartyReady(Player* bot, float minHpPct, float minMpPct, flo
             return false;
         if (member->GetHealthPct() < minHpPct)
             return false;
-        if (member->getPowerType() == POWER_MANA)
+        if (member->getPowerType() == POWER_MANA &&
+            DungeonClearMath::ManaCounts(PlayerbotAI::IsTank(member), PlayerbotAI::IsHeal(member), dpsMana))
         {
             uint32 const maxMp = member->GetMaxPower(POWER_MANA);
             if (maxMp > 0)
@@ -494,6 +495,7 @@ bool DcPartyState::IsBetweenPullsReady(Player* bot, AiObjectContext* context, bo
     uint32 const now = getMSTime();
     if (!restOnly)
     {
+        run.dpsManaWaived = false;
         // A party that broke up and gathered again waits anew: the old clock would
         // send it off at once, mana empty. A member stepping in and out does not.
         bool const apart = run.restWaitSeenMs && getMSTimeDiff(run.restWaitSeenMs, now) >= DC_REST_WAIT_APART_MS;
@@ -510,6 +512,28 @@ bool DcPartyState::IsBetweenPullsReady(Player* bot, AiObjectContext* context, bo
         return true;
     if (run.restWaitSinceMs == 0)
         run.restWaitSinceMs = now ? now : 1;
+    // Only the damage dealers' mana is short: DpsManaWaitSec, then on to the next
+    // pack. Asked again every time, and never at a boss.
+    uint32 const dpsWaitMs = DcSettings::GetUInt(bot, "DpsManaWaitSec") * 1000;
+    if (DungeonClearMath::DpsManaWaitOver(run.restWaitSinceMs, now, dpsWaitMs) &&
+        IsPartyReady(bot, rest.minHp, rest.minMp, gate.maxSpread, gate.anchor, gate.maxTankGap,
+                     /*dpsMana*/ false))
+    {
+        std::optional<DungeonBossInfo> const next =
+            context->GetValue<std::optional<DungeonBossInfo>>(DcKey::NextDungeonBoss)->Get();
+        if (!next || !DcTickMemoAccess::AtBossEngage(bot, context, *next))
+        {
+            if (!run.dpsManaWaived)
+                LOG_INFO("playerbots.dungeonclear", "[DC:{}] rest wait: only {} after {}s -> going on",
+                         bot->GetName(),
+                         DescribePartyNotReady(bot, rest.minHp, rest.minMp, gate.maxSpread, gate.anchor,
+                                               gate.maxTankGap),
+                         dpsWaitMs / 1000);
+            run.dpsManaWaived = true;
+            return true;
+        }
+    }
+    run.dpsManaWaived = false;
     if (!DungeonClearMath::RestWaitExpired(run.restWaitSinceMs, now, DC_REST_WAIT_MAX_MS))
         return false;
     run.restWaitReleased = true;

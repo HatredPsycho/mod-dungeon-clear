@@ -320,7 +320,8 @@ std::string DcStatusPublisher::BuildStatusPayload(PlayerbotAI* botAI)
         // Smart Rest or a phantom flag) — read once, used by the rest arm below.
         // Once the 120s rest wait has given up, the gates no longer hold on HP/mana
         // either, so the panel must stop naming a "low HP" member.
-        DcPartyState::RestGate const rest = DcRun::Of(context).restWaitReleased
+        DcRunState const& waits = DcRun::Of(context);
+        DcPartyState::RestGate const rest = waits.restWaitReleased || waits.dpsManaWaived
                                                 ? DcPartyState::RestGate{}
                                                 : DcPartyState::GetRestGate(bot, context);
 

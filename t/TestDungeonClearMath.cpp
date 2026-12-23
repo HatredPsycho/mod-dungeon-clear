@@ -3042,6 +3042,19 @@ TEST(DungeonClearMathTest, RestWaitExpiresAfterItsBudget)
     EXPECT_TRUE(DungeonClearMath::RestWaitExpired(0xFFFFF000u, 130000, 120000));
 }
 
+TEST(DungeonClearMathTest, OnlyTheDamageDealersManaHasAShorterWait)
+{
+    EXPECT_FALSE(DungeonClearMath::DpsManaWaitOver(1000, 500000, 0));  // off
+    EXPECT_FALSE(DungeonClearMath::DpsManaWaitOver(0, 500000, 30000));  // not waiting
+    EXPECT_FALSE(DungeonClearMath::DpsManaWaitOver(1000, 30999, 30000));
+    EXPECT_TRUE(DungeonClearMath::DpsManaWaitOver(1000, 31000, 30000));
+
+    EXPECT_TRUE(DungeonClearMath::ManaCounts(false, false, true));
+    EXPECT_FALSE(DungeonClearMath::ManaCounts(false, false, false));
+    EXPECT_TRUE(DungeonClearMath::ManaCounts(true, false, false));
+    EXPECT_TRUE(DungeonClearMath::ManaCounts(false, true, false));
+}
+
 // tr-20261026-120833-39: the exhausted stuck ladder steps onto a route point
 // ahead with the same kernel as the off-line hop, one strike, 15yd at most.
 TEST(DungeonClearMathTest, LadderHopTakesASameLevelPointAhead)

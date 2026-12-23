@@ -149,6 +149,9 @@ inline constexpr DcSettingDef kDcSettings[] =
     { "DoorBlockedTimeout",    DcType::UInt,   5,   3, 120,  true  },
     { "RestHealthPct",         DcType::UInt,   0,   0, 100,  true  },
     { "RestManaPct",           DcType::UInt,   0,   0, 100,  true  },
+    // Longest wait (seconds) between packs when only damage dealers lack mana.
+    // 0 = as for the others (DC_REST_WAIT_MAX_MS).
+    { "DpsManaWaitSec",        DcType::UInt,   0,   0, 120,  true  },
 
     // Smart Rest: hysteresis full-rest cycles instead of constant micro-rests.
     // When ON, the party pushes with NO eating/drinking at all until any member

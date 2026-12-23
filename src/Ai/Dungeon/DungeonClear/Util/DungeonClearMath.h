@@ -1514,6 +1514,17 @@ namespace DungeonClearMath
         return since != 0 && now - since >= maxMs;
     }
 
+    // Whose mana the party waits for: the tank's and the healer's always, a damage
+    // dealer's until its shorter wait (`waitMs`, 0 = none) is over.
+    inline bool ManaCounts(bool tank, bool healer, bool dpsMana)
+    {
+        return dpsMana || tank || healer;
+    }
+    inline bool DpsManaWaitOver(uint32 since, uint32 now, uint32 waitMs)
+    {
+        return waitMs != 0 && RestWaitExpired(since, now, waitMs);
+    }
+
     // Whether a mid-glide hazard is NEW, latching it if so. One remembered sphere
     // is not enough: a boss and its pet standing 1.4yd apart (Lethtendris and
     // Pimgib, Dire Maul East, tr-20261026-123722-57) take turns being "the first

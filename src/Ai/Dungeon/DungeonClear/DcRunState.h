@@ -227,6 +227,7 @@ struct DcRunState
     uint32 restWaitSinceMs = 0;
     uint32 restWaitSeenMs = 0;   // last tick that waited on it
     bool   restWaitReleased = false;
+    bool   dpsManaWaived = false;  // going on although damage dealers lack mana (DpsManaWaitSec)
 
     uint32 rezzerReturnMs = 0;   // last time a dead rezzer came back from the entrance
 
