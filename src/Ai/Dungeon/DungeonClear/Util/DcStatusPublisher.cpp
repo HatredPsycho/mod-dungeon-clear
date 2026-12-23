@@ -491,7 +491,9 @@ std::string DcStatusPublisher::BuildStatusPayload(PlayerbotAI* botAI)
              // Only meaningful when pullSetting == 2; the addon shows it as the
              // Dynamic sub-label.
              // Appended last so older addons ignore it.
-             << pullDecision;
+             << pullDecision << "\t"
+             // Trailing field (index 10): 1 with `dc pull fast`, whose pullSetting is 0.
+             << (DcRun::Of(context).fastPulls ? "1" : "0");
 
     return addonMsg.str();
 }

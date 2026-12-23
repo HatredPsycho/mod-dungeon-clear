@@ -23,6 +23,9 @@ PIECES = {
     "Dungeon clear enabled \u2014 {}. Heading to {}.": ["Dungeon clear enabled", ". Heading to "],
     "Dungeon clear: {}. Next boss: {}. Skipped: {}. Stalled: {}": ["Dungeon clear: ", ". Next boss: ", " Stalled: "],
     "Still waiting: a closed door is blocking the path.": ["Still waiting: ", "a closed door is blocking the path"],
+    "Fast pulls: straight into every pack.": ["Fast pulls: straight into every pack"],
+    "Fast pulls: straight into every pack (applies when dungeon clear starts).":
+        ["Fast pulls: straight into every pack", " (applies when dungeon clear starts)"],
 }
 PULL = ["Advanced pull ", "enabled", "disabled", "set to dynamic (auto-deciding Leeroy vs pull per pack)",
         " (applies when dungeon clear starts)"]

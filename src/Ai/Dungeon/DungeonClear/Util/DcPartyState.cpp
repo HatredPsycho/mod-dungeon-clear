@@ -514,7 +514,8 @@ bool DcPartyState::IsBetweenPullsReady(Player* bot, AiObjectContext* context, bo
         run.restWaitSinceMs = now ? now : 1;
     // Only the damage dealers' mana is short: DpsManaWaitSec, then on to the next
     // pack. Asked again every time, and never at a boss.
-    uint32 const dpsWaitMs = DcSettings::GetUInt(bot, "DpsManaWaitSec") * 1000;
+    uint32 const dpsWaitMs =
+        run.fastPulls ? DC_FAST_DPS_MANA_MS : DcSettings::GetUInt(bot, "DpsManaWaitSec") * 1000;
     if (DungeonClearMath::DpsManaWaitOver(run.restWaitSinceMs, now, dpsWaitMs) &&
         IsPartyReady(bot, rest.minHp, rest.minMp, gate.maxSpread, gate.anchor, gate.maxTankGap,
                      /*dpsMana*/ false))

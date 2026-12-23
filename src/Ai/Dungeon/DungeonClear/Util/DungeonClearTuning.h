@@ -446,6 +446,8 @@ constexpr float DC_Z_LEVEL_TOLERANCE = 5.0f;
 // Longest the gathered party waits between pulls on HP/mana alone
 // (DungeonClearMath::RestWaitExpired). Drinking from empty takes ~30s.
 constexpr uint32 DC_REST_WAIT_MAX_MS = 120000;
+// The part of it spent on damage dealers' mana alone, with `dc pull fast`.
+constexpr uint32 DC_FAST_DPS_MANA_MS = 5000;
 // Apart for this long, the party starts that wait over once it is back together.
 constexpr uint32 DC_REST_WAIT_APART_MS = 10000;
 // The same stall is announced at most this often: it lifts and comes back while

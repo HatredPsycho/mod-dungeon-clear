@@ -1455,7 +1455,10 @@ bool DcPullAction::Execute(Event event)
     std::string const param = event.getParam();
     uint32 const current = AI_VALUE(uint32, DcKey::PullSetting);
     uint32 setting;
-    if (param == "off")
+    // "fast", for a party that outgears the dungeon: Off, and hardly a wait for
+    // the damage dealers' mana. Any other mode ends it, and so does the run.
+    bool const fast = param == "fast";
+    if (param == "off" || fast)
         setting = 0u;
     else if (param == "on")
         setting = 1u;
@@ -1464,8 +1467,9 @@ bool DcPullAction::Execute(Event event)
     else
         setting = (current + 1u) % 3u;  // bare toggle cycles the three states
 
+    DcRun::Of(context).fastPulls = fast;
     char const* const label =
-        setting == 1u ? "ON" : (setting == 2u ? "DYNAMIC" : "OFF");
+        fast ? "FAST" : setting == 1u ? "ON" : (setting == 2u ? "DYNAMIC" : "OFF");
 
     if (enabled)
     {
@@ -1488,7 +1492,9 @@ bool DcPullAction::Execute(Event event)
 
     std::string chat = "CHAT\tAdvanced pull ";
     char const* const when = enabled ? "" : " (applies when dungeon clear starts)";
-    if (setting == 1u)
+    if (fast)
+        chat = std::string("CHAT\tFast pulls: straight into every pack") + when + ".";
+    else if (setting == 1u)
         chat += std::string("enabled") + when + ".";
     else if (setting == 2u)
         chat += std::string("set to dynamic (auto-deciding Leeroy vs pull per pack)") + when + ".";
