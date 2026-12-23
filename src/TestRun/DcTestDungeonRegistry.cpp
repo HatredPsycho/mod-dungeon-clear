@@ -101,6 +101,8 @@ namespace DcTestDungeonRegistry
             { "dm-north",        "Dire Maul: North",              429,   255.25f,   -16.06f,   -2.59f, 4.700f, 60, "North" },
             { "scholo",          "Scholomance",                   289,   196.37f,   127.05f,  134.91f, 6.090f, 60, "" },
             { "strat",           "Stratholme",                    329,  3593.15f, -3646.56f,  138.50f, 5.330f, 60, "" },
+            // The Cataclysm dungeon CoA opened at 60 (instance_coa_blackrock_caverns); its lfg_dungeon_template target.
+            { "brc",             "Blackrock Caverns",             645,   209.90f,  1133.02f,  205.57f, 4.677f, 60, "" },
             // --- The Burning Crusade --------------------------------------
             { "ramparts",        "Hellfire Ramparts",             543, -1355.24f,  1641.12f,   68.25f, 0.669f, 62, "", 70 },
             { "blood-furnace",   "The Blood Furnace",             542,    -4.00f,    14.64f,  -44.80f, 4.887f, 63, "", 70 },
