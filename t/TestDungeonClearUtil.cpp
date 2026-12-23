@@ -165,9 +165,9 @@ public:
         this->ai = ai;
     }
 
-    UntypedValue* GetUntypedValue(std::string const& name) override
+    UntypedValue* GetUntypedValue(std::string_view name) override
     {
-        auto it = values.find(name);
+        auto it = values.find(std::string(name));
         if (it != values.end())
             return it->second;
         return nullptr;
