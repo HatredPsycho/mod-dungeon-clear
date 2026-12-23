@@ -228,6 +228,8 @@ struct DcRunState
     uint32 restWaitSeenMs = 0;   // last tick that waited on it
     bool   restWaitReleased = false;
 
+    uint32 rezzerReturnMs = 0;   // last time a dead rezzer came back from the entrance
+
     // === choices kept after a wipe ================================================
     // The instance in which a run ended on a death, and the pull setting it
     // had: `dc on` there takes up the skipped bosses and the pull mode again. 0

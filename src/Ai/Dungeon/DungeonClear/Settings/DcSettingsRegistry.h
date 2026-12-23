@@ -133,6 +133,11 @@ inline constexpr DcSettingDef kDcSettings[] =
     // runs measure the dungeon, not the comp's rez coverage); server-only.
     { "EmergencyRez",          DcType::Bool,   0,   0,   1,  false },
 
+    // Five-mans: the only members that could resurrect are dead, others still
+    // stand. The dead bot that could comes back at the entrance and joins the
+    // party, instead of the run being disabled. Server-only.
+    { "RezzerReturn",          DcType::Bool,   0,   0,   1,  false },
+
     // Seconds the tank may sit in the Blocked state working one closed door
     // (clicking it / holding beside it) before giving up and auto-pausing the
     // run, exactly as it does for a door it knows it can't open. Covers the

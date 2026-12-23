@@ -648,6 +648,27 @@ namespace
 
         return plan;
     }
+
+    // The catalogue row whose drop point is the entrance of the run: the wing's own on a split map.
+    DcTestDungeonRegistry::Row const* EntranceRow(Player* owner, uint32 mapId)
+    {
+        std::string const wingToken = DcRunWing::ActiveWingToken(owner);
+        DcTestDungeonRegistry::Row const* row = nullptr;
+        for (DcTestDungeonRegistry::Row const& r : DcTestDungeonRegistry::All())
+        {
+            // A scenario's drop point is mid-instance, never the entrance.
+            if (r.mapId != mapId || DcTestDungeonRegistry::IsScenario(r))
+                continue;
+            if (!wingToken.empty() && wingToken == r.token)
+            {
+                row = &r;
+                break;
+            }
+            if (!row)
+                row = &r;
+        }
+        return row;
+    }
 }
 
 namespace DcRezRecovery
@@ -896,21 +917,7 @@ namespace DcRezRecovery
         // Library party at the Library's — not at whichever wing's row happens to
         // come first in the table. Any other map (or no wing resolved) takes the
         // first non-scenario row for the map, as before.
-        std::string const wingToken = DcRunWing::ActiveWingToken(owner);
-        DcTestDungeonRegistry::Row const* row = nullptr;
-        for (DcTestDungeonRegistry::Row const& r : DcTestDungeonRegistry::All())
-        {
-            // A scenario's drop point is mid-instance, never the entrance.
-            if (r.mapId != map->GetId() || DcTestDungeonRegistry::IsScenario(r))
-                continue;
-            if (!wingToken.empty() && wingToken == r.token)
-            {
-                row = &r;
-                break;
-            }
-            if (!row)
-                row = &r;
-        }
+        DcTestDungeonRegistry::Row const* const row = EntranceRow(owner, map->GetId());
         if (!row)
             return false;
 
@@ -995,6 +1002,50 @@ namespace DcRezRecovery
             DcStatusPublisher::SendAddonMessage(
                 botAI, "CHAT	The raid wiped — regrouping at the entrance "
                        "and continuing.");
+        return true;
+    }
+
+    bool ReturnLoneRezzer(Player* bot)
+    {
+        if (!bot || !DcSettings::GetBool(bot, "RezzerReturn"))
+            return false;
+        Map* const map = bot->FindMap();
+        Player* const owner = ResolveRunOwner(bot);
+        PlayerbotAI* const ownerAI = owner ? GET_PLAYERBOT_AI(owner) : nullptr;
+        if (!ownerAI || !map || map->IsRaid())
+            return false;
+
+        std::vector<Member> members;
+        std::vector<Player*> players;
+        BuildSnapshot(bot, owner, members, players);
+        DcRunState& run = DcRun::Of(ownerAI);
+        uint32 const now = getMSTime();
+        int const chosen = DcRezDecision::PickReturner(members, now, run.rezzerReturnMs);
+        DcTestDungeonRegistry::Row const* const row = EntranceRow(owner, map->GetId());
+        if (chosen < 0 || !row)
+            return false;
+
+        Player* const rezzer = players[chosen];
+        rezzer->CombatStop(true);
+        rezzer->SetTarget();
+        GET_PLAYERBOT_AI(rezzer)->GetAiObjectContext()->GetValue<Unit*>(DcKey::Stock::CurrentTarget)->Set(nullptr);
+        // What a release and the run back give a player: half health, no sickness inside a dungeon.
+        rezzer->RemoveAurasDueToSpell(27827);
+        rezzer->ResurrectPlayer(0.5f, /*applySickness*/ false);
+        rezzer->SpawnCorpseBones();
+        rezzer->TeleportTo(row->mapId, row->x, row->y, row->z, row->o);
+
+        run.rezzerReturnMs = now ? now : 1;
+        run.rezPendingSinceMs = 0;  // a new recovery: its time starts now
+        run.rezAnnounceMs = 0;
+        run.noRezzerSinceMs = 0;
+        run.noRezzerQuietSinceMs = 0;
+        run.progress.stampMs = 0;
+        LOG_INFO("playerbots.dungeonclear", "[DC:{}] rezzer return: nobody alive can resurrect -> {} comes back at the "
+                 "{} entrance", owner->GetName(), rezzer->GetName(), row->name);
+        if (PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot))
+            DcStatusPublisher::SendAddonMessage(botAI, "CHAT\tNobody left can resurrect \xe2\x80\x94 " +
+                                                           rezzer->GetName() + " comes back from the entrance.");
         return true;
     }
 

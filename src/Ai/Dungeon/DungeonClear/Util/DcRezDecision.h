@@ -275,6 +275,33 @@ namespace DcRezDecision
         return pairs;
     }
 
+    // Nobody left standing can resurrect, but one of the dead could: the bot that
+    // comes back from the entrance to do it, as a player would after a release.
+    // Healers first; the run's owner last, since the party follows him wherever he
+    // is. -1: none. Not again within `kReturnAgainMs`: a bot that dies on its way
+    // back does not come back in a loop.
+    constexpr std::uint32_t kReturnAgainMs = 180000;
+
+    inline int PickReturner(std::vector<Member> const& members, std::uint32_t nowMs, std::uint32_t lastReturnMs)
+    {
+        if (lastReturnMs != 0 && nowMs - lastReturnMs < kReturnAgainMs)
+            return -1;
+        int best = -1, bestRank = 0;
+        for (std::size_t i = 0; i < members.size(); ++i)
+        {
+            Member const& m = members[i];
+            if (!m.isDead || !m.canRezClass || !m.isBot)
+                continue;
+            int const rank = m.drivesRun ? 1 : m.isHealerRole ? 3 : 2;
+            if (rank > bestRank)
+            {
+                best = static_cast<int>(i);
+                bestRank = rank;
+            }
+        }
+        return best;
+    }
+
     // The verdict. Empty roster / no deaths -> None. See the header comment
     // for the election and timeout rules.
     inline Result Decide(Inputs const& in, std::vector<Member> const& members)

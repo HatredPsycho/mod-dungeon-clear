@@ -2969,6 +2969,10 @@ bool DungeonClearDisableOnDeathAction::Execute(Event /*event*/)
         }
     }
 
+    if (plan.verdict.outcome == DcRezDecision::Outcome::Disable &&
+        plan.verdict.reason == DcRezDecision::Reason::NoRezzer && DcRezRecovery::ReturnLoneRezzer(bot))
+        return true;
+
     std::string reason;
     switch (plan.verdict.reason)
     {

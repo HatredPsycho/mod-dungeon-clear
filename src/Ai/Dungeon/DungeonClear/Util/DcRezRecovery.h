@@ -118,6 +118,12 @@ namespace DcRezRecovery
     // falls back to the classic disable).
     bool RegroupAtEntrance(Player* bot);
 
+    // FIVE-MAN, nobody alive can resurrect (Reason::NoRezzer), DungeonClear.RezzerReturn
+    // on: the dead bot that could comes back to life at the instance entrance and joins
+    // the party again, which waits for it. The ordinary recovery then raises whoever
+    // is still down. False when there is no such bot, or no known entrance.
+    bool ReturnLoneRezzer(Player* bot);
+
     // "Neko is coming to resurrect Bib." / "Waiting for you to resurrect
     // Bib." — one status-panel sentence for the current recovery, empty when
     // none is in progress. Read-only (no clock side effects).

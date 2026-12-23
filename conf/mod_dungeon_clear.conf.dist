@@ -215,6 +215,18 @@ DungeonClear.IgnoreChests = 1
 DungeonClear.EmergencyRez = 0
 
 #
+#    DungeonClear.RezzerReturn
+#        Five-man dungeons: when nobody alive can resurrect but one of the dead
+#        bots could, that bot comes back to life at the entrance and joins the
+#        party again, as a player would, then raises the others. At most once
+#        every three minutes. Off, the run is disabled there.
+#
+#        Default: 0
+#
+
+DungeonClear.RezzerReturn = 0
+
+#
 #    DungeonClear.AllowedDifficulties
 #        Dungeon difficulties players may start a clear in, comma separated:
 #        normal, heroic, mythic (case and spaces ignored). All three by

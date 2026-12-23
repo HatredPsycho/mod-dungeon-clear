@@ -784,3 +784,32 @@ TEST(DcRezDecisionTest, WalkInStopsInsideTheSpellsOwnRange)
     EXPECT_FLOAT_EQ(CastRange(20.0f, 0.0f), 20.0f);    // unknown range: unchanged
     EXPECT_FLOAT_EQ(CastRange(20.0f, 4.0f), 3.0f);     // never below the floor
 }
+
+// ---- the rezzer that comes back from the entrance --------------------------------
+
+TEST(DcRezDecisionTest, TheReturnerIsADeadBotThatCanResurrect)
+{
+    Member healer, paladinTank, shaman, warrior, player;
+    healer.isDead = healer.canRezClass = healer.isBot = healer.isHealerRole = true;
+    paladinTank.isDead = paladinTank.canRezClass = paladinTank.isBot = paladinTank.drivesRun = true;
+    shaman.isDead = shaman.canRezClass = shaman.isBot = true;
+    warrior.isDead = warrior.isBot = true;
+    player.isDead = player.canRezClass = player.isHealerRole = true;
+
+    EXPECT_EQ(DcRezDecision::PickReturner({ warrior, paladinTank, shaman, healer }, 1000, 0), 3);
+    EXPECT_EQ(DcRezDecision::PickReturner({ warrior, paladinTank, shaman }, 1000, 0), 2);
+    EXPECT_EQ(DcRezDecision::PickReturner({ warrior, paladinTank }, 1000, 0), 1);
+    // A player releases on their own.
+    EXPECT_EQ(DcRezDecision::PickReturner({ warrior, player }, 1000, 0), -1);
+    healer.isDead = false;
+    EXPECT_EQ(DcRezDecision::PickReturner({ healer, warrior }, 1000, 0), -1);
+}
+
+TEST(DcRezDecisionTest, TheReturnerDoesNotComeBackInALoop)
+{
+    Member healer;
+    healer.isDead = healer.canRezClass = healer.isBot = healer.isHealerRole = true;
+    std::uint32_t const again = DcRezDecision::kReturnAgainMs;
+    EXPECT_EQ(DcRezDecision::PickReturner({ healer }, 5000 + again - 1, 5000), -1);
+    EXPECT_EQ(DcRezDecision::PickReturner({ healer }, 5000 + again, 5000), 0);
+}
