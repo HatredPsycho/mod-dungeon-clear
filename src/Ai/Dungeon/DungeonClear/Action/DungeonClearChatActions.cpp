@@ -163,7 +163,7 @@ namespace
             Player* member = ref->GetSource();
             if (!member || member == bot)
                 continue;
-            if (member->GetMapId() != bot->GetMapId())
+            if (!DcPartyState::SameInstance(member, bot))
                 continue;
             if (member->isDead())
                 return true;
@@ -184,7 +184,7 @@ namespace
                 Player* member = ref->GetSource();
                 if (!member || member == bot)
                     continue;
-                if (member->GetMapId() != bot->GetMapId())
+                if (!DcPartyState::SameInstance(member, bot))
                     continue;
                 if (member->isDead())
                     return member->GetName();

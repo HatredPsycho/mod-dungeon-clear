@@ -12,6 +12,7 @@
 #include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcCombatFlag.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcLeaderSignal.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcPartyState.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunWing.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcStatusPublisher.h"
@@ -61,7 +62,7 @@ namespace
         for (GroupReference const* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player const* member = ref->GetSource();
-            if (member && member != p && member->GetMapId() == p->GetMapId() &&
+            if (member && member != p && DcPartyState::SameInstance(member, p) &&
                 member->isDead() && member->isResurrectRequestedBy(p->GetGUID()))
                 return true;
         }
@@ -182,7 +183,7 @@ namespace
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* member = ref->GetSource();
-            if (!member || member->GetMapId() != bot->GetMapId())
+            if (!DcPartyState::SameInstance(member, bot))
                 continue;
             add(member);
         }
@@ -239,7 +240,7 @@ namespace
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* member = ref->GetSource();
-            if (!member || member->GetMapId() != bot->GetMapId())
+            if (!DcPartyState::SameInstance(member, bot))
                 continue;
             if (DcCombatFlag::IsEngaged(member))
                 return true;
@@ -270,7 +271,7 @@ namespace
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* member = ref->GetSource();
-            if (!member || member->GetMapId() != bot->GetMapId())
+            if (!DcPartyState::SameInstance(member, bot))
                 continue;
             if (member->isDead())
                 return true;
@@ -768,7 +769,7 @@ namespace DcRezRecovery
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* member = ref->GetSource();
-            if (!member || member->GetMapId() != leaderTank->GetMapId())
+            if (!DcPartyState::SameInstance(member, leaderTank))
                 continue;
             if (member->isDead() && !CorpseAmongIdleHostiles(member))
                 return true;
@@ -792,7 +793,7 @@ namespace DcRezRecovery
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* member = ref->GetSource();
-            if (!member || member->GetMapId() != bot->GetMapId())
+            if (!DcPartyState::SameInstance(member, bot))
                 continue;
             if (member->IsAlive() && IsRezClass(member))
                 return true;
@@ -933,7 +934,7 @@ namespace DcRezRecovery
         Group* group = owner->GetGroup();
         auto const regroupMember = [&](Player* member)
         {
-            if (!member || !member->IsInWorld() || member->GetMapId() != map->GetId())
+            if (!member || !member->IsInWorld() || member->FindMap() != map)
                 return;
             PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
             if (!memberAI)
@@ -992,7 +993,7 @@ namespace DcRezRecovery
 
         if (PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot))
             DcStatusPublisher::SendAddonMessage(
-                botAI, "CHAT	The raid wiped â regrouping at the entrance "
+                botAI, "CHAT	The raid wiped — regrouping at the entrance "
                        "and continuing.");
         return true;
     }

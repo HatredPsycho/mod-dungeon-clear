@@ -1976,6 +1976,7 @@ DungeonClearEngageActionBase::EventRest DungeonClearEngageActionBase::EventRestD
     if (ready || bot->IsInCombat())
     {
         run.restWaitSinceMs = 0;
+        run.restWaitSeenMs = 0;
         run.restWaitReleased = false;
         return ready ? EventRest::None : EventRest::Hold;
     }
@@ -2930,7 +2931,7 @@ bool DungeonClearDisableOnDeathAction::Execute(Event /*event*/)
             bool fighting = false;
             for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
                 if (Player* m = ref->GetSource(); m && m->IsInWorld() && m->IsAlive() &&
-                                                    m->GetMapId() == bot->GetMapId())
+                                                    DcPartyState::SameInstance(m, bot))
                 {
                     fighting = fighting || m->IsInCombat();
                     if (!alive)
@@ -2942,6 +2943,7 @@ bool DungeonClearDisableOnDeathAction::Execute(Event /*event*/)
                 return true;
             if (alive)
             {
+                bool revived = false;
                 for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
                 {
                     Player* m = ref->GetSource();
@@ -2959,8 +2961,12 @@ bool DungeonClearDisableOnDeathAction::Execute(Event /*event*/)
                     LOG_INFO("playerbots.dungeonclear",
                              "[DC:{}] emergency-rez: no one could resurrect {} - revived beside {} after the fight",
                              bot->GetName(), m->GetName(), alive->GetName());
+                    revived = true;
                 }
-                return true;
+                // Only a player is down: they raise themselves, and the run ends
+                // below with the reason instead of holding here for good.
+                if (revived)
+                    return true;
             }
         }
     }

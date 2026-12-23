@@ -1640,6 +1640,26 @@ DungeonClear.SpectateSpeed = 2.5
 #    longer than you want to watch.
 # DungeonClear.RaidMusterTotalTimeoutSecs = 60
 
+#    Blackwing Lair, the Suppression Room: the raid crosses in one ball instead
+#    of clearing whelps that respawn every 30 seconds. 0 clears it as any other
+#    leg.
+# DungeonClear.SuppressionTransit = 1
+#    Before the crossing, that share of the raid gathers within the radius
+#    (yards), for so long at most (milliseconds).
+# DungeonClear.TransitGatherRadius = 20
+# DungeonClear.TransitGatherQuorum = 0.85
+# DungeonClear.TransitGatherTimeoutMs = 60000
+#    During it: how far (yards) a bot may be from the tank before it stops
+#    fighting and closes up, how near an elite has to be to be fought, and how
+#    near an armed Suppression Device has to be to be disarmed on the way.
+# DungeonClear.TransitPackLeash = 25
+# DungeonClear.TransitEliteHoldRadius = 20
+# DungeonClear.TransitDisarmHoldRadius = 15
+
+#    Walk out of a pulse that cannot be fought (the Destroyed Sentinel of the
+#    Arcatraz) instead of standing in it. 0 leaves the bots where they are.
+# DungeonClear.HazardVacate = 1
+
 #    Many more corpses to walk between and drink for after a bad fight — the
 #    5-man budget ends winnable raid recoveries early.
 # DungeonClear.PostCombatRezTimeoutSecs.Raid = 180

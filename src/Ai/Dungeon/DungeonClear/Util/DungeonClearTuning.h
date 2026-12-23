@@ -443,6 +443,11 @@ constexpr float DC_Z_LEVEL_TOLERANCE = 5.0f;
 // Longest the gathered party waits between pulls on HP/mana alone
 // (DungeonClearMath::RestWaitExpired). Drinking from empty takes ~30s.
 constexpr uint32 DC_REST_WAIT_MAX_MS = 120000;
+// Apart for this long, the party starts that wait over once it is back together.
+constexpr uint32 DC_REST_WAIT_APART_MS = 10000;
+// The same stall is announced at most this often: it lifts and comes back while
+// the tank tries its way out.
+constexpr uint32 DC_STALL_SAY_AGAIN_MS = 30000;
 
 // Past this on the Advance loot-yield (its DC_LOOT_YIELD_TIMEOUT_MS, 15s, plus
 // a beat) the strict between-pulls gate stops waiting on the tank's own loot.

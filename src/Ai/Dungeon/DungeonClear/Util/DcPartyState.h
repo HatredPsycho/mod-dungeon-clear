@@ -81,6 +81,13 @@ public:
     };
     static SpreadGate GetSpreadGate(Player* bot, AiObjectContext* context);
 
+    // Both in the very same instance. Never the map id alone: two groups' copies of
+    // one dungeon share it, and they are updated on different threads.
+    static bool SameInstance(Player const* a, Player const* b);
+
+    // The living member farthest outside `gate`, whom the run is waiting for.
+    static Player* FarthestMissing(Player* bot, SpreadGate const& gate);
+
     // The max spread the LEADER's advance gate is enforcing right now, for a
     // FOLLOWER that needs to position itself inside it.
     //

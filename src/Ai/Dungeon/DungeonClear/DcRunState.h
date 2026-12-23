@@ -223,6 +223,7 @@ struct DcRunState
     // HP/mana floor alone (0 = not waiting), and whether that wait has been given
     // up on. See DungeonClearMath::RestWaitExpired.
     uint32 restWaitSinceMs = 0;
+    uint32 restWaitSeenMs = 0;   // last tick that waited on it
     bool   restWaitReleased = false;
 
     // === Sunken Temple — back to the Avatar before the Shade (leader-owned) =======

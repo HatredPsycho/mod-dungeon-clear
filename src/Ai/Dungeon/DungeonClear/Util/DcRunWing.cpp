@@ -241,7 +241,7 @@ bool DcRunWing::ContinueTo(Player* bot, DungeonWing const& from)
              "[DC:{}] wing '{}' done -> continuing into '{}' ({}) for instance {}",
              holder->GetName(), from.token, next->token, next->name, instanceId);
     RefreshPartyBossLists(holder);
-    DcStatusPublisher::SendAddonMessage(holderAI, "CHAT	" + from.name + " cleared â continuing into " +
+    DcStatusPublisher::SendAddonMessage(holderAI, "CHAT	" + from.name + " cleared — continuing into " +
                                                       next->name + ".");
     return true;
 }
