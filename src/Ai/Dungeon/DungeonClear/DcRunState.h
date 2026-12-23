@@ -227,6 +227,13 @@ struct DcRunState
     uint32 restWaitSeenMs = 0;   // last tick that waited on it
     bool   restWaitReleased = false;
 
+    // === choices kept after a wipe ================================================
+    // The instance in which a run ended on a death, and the pull setting it
+    // had: `dc on` there takes up the skipped bosses and the pull mode again. 0
+    // after `dc off` or a finished run. Survives Reset().
+    uint32 keptInstance = 0;
+    uint32 keptPullSetting = 0;
+
     // === standing still (leader-owned) ============================================
     // Whether the current stall may be left behind by going on to the next boss
     // (set with the stall reason), and since when it lasts. See DcBlockWatch.
@@ -873,10 +880,14 @@ struct DcRunState
         uint32 const seq = eventProgressSeq;
         std::vector<DcTestExtra> extras = std::move(testExtras);
         DcRunWing::Latch wing = std::move(runWing);
+        uint32 const instance = keptInstance;
+        uint32 const pullSetting = keptPullSetting;
         *this = DcRunState{};
         eventProgressSeq = seq;
         testExtras = std::move(extras);
         runWing = std::move(wing);
+        keptInstance = instance;
+        keptPullSetting = pullSetting;
     }
 
     // Pause-cluster teardown — the resume path (manual `dc pause` resume AND the

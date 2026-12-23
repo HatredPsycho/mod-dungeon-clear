@@ -279,6 +279,7 @@ namespace DcActionShared
         // in lockstep. See DcRunState. The pull preference/bool + daze revoke below
         // are deliberately separate (their pre-run lifetime differs).
         DcRun::Of(ctx).Reset();
+        DcRun::Of(ctx).keptInstance = 0;  // the death bailout sets it after this
         if (bot)
         {
             DcStatusPublisher::UnmarkActiveTank(bot->GetGUID());

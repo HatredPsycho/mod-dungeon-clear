@@ -483,9 +483,15 @@ bool DcOnAction::Execute(Event event)
     // window, so `dc pull off/on/dynamic` issued BEFORE `dc on` takes effect the
     // moment the run begins (default Off for a bot that never set it). Applied
     // after ResetPullTransient so the On-mode camp seed isn't wiped.
-    ApplyPullSetting(bot, context, AI_VALUE(uint32, DcKey::PullSetting));
+    // Back in the instance where the party died: the pull mode and the skipped
+    // bosses are still what the player wants.
+    bool const again = DcRun::Of(context).keptInstance && DcRun::Of(context).keptInstance == bot->GetInstanceId();
+    ApplyPullSetting(bot, context, again ? DcRun::Of(context).keptPullSetting
+                                           : AI_VALUE(uint32, DcKey::PullSetting));
+    DcRun::Of(context).keptInstance = 0;
     DcRun::Of(context).selectedBossEntry = 0u;
-    context->GetValue<std::unordered_set<uint32>&>(DcKey::Skipped)->Get().clear();
+    if (!again)
+        context->GetValue<std::unordered_set<uint32>&>(DcKey::Skipped)->Get().clear();
     context->GetValue<std::unordered_set<uint32>&>(DcKey::ClearedAnchors)->Get().clear();
     context->GetValue<std::unordered_set<uint32>&>(DcKey::SeenBosses)->Get().clear();
     context->GetValue<std::unordered_set<uint32>&>(DcKey::SeenDueEvents)->Get().clear();
@@ -1460,6 +1466,7 @@ bool DcPullAction::Execute(Event event)
     {
         // Run not started — remember the preference only; `dc on` applies it.
         context->GetValue<uint32>(DcKey::PullSetting)->Set(setting);
+        DcRun::Of(context).keptPullSetting = setting;
         DC_PULL_INFO("[DC:{}] advanced-pull mode pre-set to {} by {} (applies on dc on)",
                      bot->GetName(), label, param.empty() ? "toggle" : param);
     }

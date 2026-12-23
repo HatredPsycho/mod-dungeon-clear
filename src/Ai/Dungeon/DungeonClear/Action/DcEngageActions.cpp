@@ -3008,7 +3008,16 @@ bool DungeonClearDisableOnDeathAction::Execute(Event /*event*/)
     if (plan.verdict.reason == DcRezDecision::Reason::Wipe)
         DcRealRunTracker::NoteWipe(ownerAI->GetBot());
     DcRealRunTracker::NoteDeathEnd(ownerAI->GetBot());
+    // After a wipe the player says `dc on` again: keep what they had chosen. Not
+    // for bots alone, whose bench sets its own choices before each run.
+    AiObjectContext* const ownerContext = ownerAI->GetAiObjectContext();
+    uint32 const pullSetting = ownerContext->GetValue<uint32>(DcKey::PullSetting)->Get();
     DisableDungeonClear(ownerAI, reason);
+    if (!ownerAI->GetRealPlayersInGroup().empty())
+    {
+        DcRun::Of(ownerContext).keptInstance = ownerAI->GetBot()->GetInstanceId();
+        DcRun::Of(ownerContext).keptPullSetting = pullSetting;
+    }
     return true;
 }
 
