@@ -56,7 +56,7 @@ namespace
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* const m = ref->GetSource();
-            if (m && m->GetMapId() == bot->GetMapId() && DcFlightLeg::OculusDrakeOf(m))
+            if (m && m->FindMap() == bot->FindMap() && DcFlightLeg::OculusDrakeOf(m))
                 return true;
         }
         return false;

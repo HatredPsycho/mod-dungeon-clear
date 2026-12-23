@@ -271,7 +271,7 @@ namespace
         Unit* u = ObjectAccessor::GetUnit(*bot, stickyGuid);
         if (!u || !u->IsInWorld() || !u->IsAlive())
             return nullptr;
-        if (u->GetMapId() != bot->GetMapId())
+        if (u->FindMap() != bot->FindMap())
             return nullptr;
         if (!bot->IsHostileTo(u))
             return nullptr;
@@ -1440,14 +1440,9 @@ bool DungeonClearClearStalledAction::Execute(Event /*event*/)
     Unit* target = DcTargeting::FindNearestReachableHostile(bot);
     if (!target)
     {
-        // We're stalled with nothing left to kill. Leave the stall reason in
-        // place so `dc status` reports it; the player can `dc skip` or `dc off`.
-        std::optional<DungeonBossInfo> next = AI_VALUE(std::optional<DungeonBossInfo>, DcKey::NextDungeonBoss);
-        std::string const target_name = next.has_value() ? next->name : "the next boss";
-        StallDungeonClear(botAI,
-            "Stuck near " + target_name + " and no reachable mobs left to clear. "
-            "Use 'dc skip' to move on or 'dc off' to stop.",
-            StallExit::NextBoss);
+        // Stalled with nothing left to kill. The reason stays as Advance set it (the
+        // trigger only fires on one): it says more than "stuck", and whether the
+        // stall is the player's to lift.
         context->GetValue<ObjectGuid>(DcKey::FallbackTarget)->Set(ObjectGuid::Empty);
         return false;
     }
@@ -1529,7 +1524,7 @@ namespace
             Player* member = ref->GetSource();
             if (!member || member == leader)
                 continue;
-            if (member->GetMapId() != leader->GetMapId())
+            if (member->FindMap() != leader->FindMap())
                 continue;
             apply(member);
         }
@@ -2015,7 +2010,7 @@ bool DungeonClearEngageActionBase::HoldForPackLeash(DungeonEvent const& ev)
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* m = ref->GetSource();
-            if (!m || m == bot || !m->IsInWorld() || !m->IsAlive() || m->GetMapId() != bot->GetMapId() ||
+            if (!m || m == bot || !m->IsInWorld() || !m->IsAlive() || m->FindMap() != bot->FindMap() ||
                 m->GetInstanceId() != bot->GetInstanceId())
                 continue;
             ++living;
@@ -2952,7 +2947,7 @@ bool DungeonClearDisableOnDeathAction::Execute(Event /*event*/)
                     Player* m = ref->GetSource();
                     if (!m || m->IsAlive() || !GET_PLAYERBOT_AI(m))
                         continue;
-                    if (m->GetMapId() != alive->GetMapId())
+                    if (m->FindMap() != alive->FindMap())
                         m->TeleportTo(alive->GetMapId(), alive->GetPositionX(), alive->GetPositionY(),
                                       alive->GetPositionZ(), alive->GetOrientation());
                     else
@@ -3574,4 +3569,9 @@ bool DungeonClearDoorBlockedAction::Execute(Event /*event*/)
     }
 
     return parkAndStall(atDoor);
+}
+
+bool DcActionShared::CanOpenDoorByHand(Player* bot, GameObject* door)
+{
+    return BotCanOpenDoorLikePlayer(bot, door);
 }

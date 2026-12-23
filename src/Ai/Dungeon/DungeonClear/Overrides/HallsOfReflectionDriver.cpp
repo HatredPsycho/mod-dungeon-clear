@@ -171,7 +171,7 @@ namespace
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* member = ref->GetSource();
-            if (!member || member == bot || member->GetMapId() != bot->GetMapId())
+            if (!member || member == bot || member->FindMap() != bot->FindMap())
                 continue;
 
             ++v.total;
@@ -781,7 +781,7 @@ namespace
                 for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
                 {
                     Player* m = ref->GetSource();
-                    if (!m || !m->IsAlive() || m->GetMapId() != bot->GetMapId())
+                    if (!m || !m->IsAlive() || m->FindMap() != bot->FindMap())
                         continue;
                     if ((m->GetPositionX() + m->GetPositionY()) - lkSum > 0.0f)
                         ++behind;

@@ -100,6 +100,17 @@ namespace DcBossOrdering
         // lowest-index survivor.
         return cands.front();
     }
+
+    // Whether a boss is left to do after `boss` in clear order. Travel objectives
+    // do not count: they are the way to a boss, not a reason to go on.
+    inline bool AnotherBossFollows(std::vector<DungeonBossInfo> const& cands, DungeonBossInfo const& boss)
+    {
+        for (DungeonBossInfo const& info : cands)
+            if (info.kind == DungeonAnchorKind::Boss && info.entry != boss.entry &&
+                BossOrderKey(info) >= BossOrderKey(boss))
+                return true;
+        return false;
+    }
 }
 
 #endif

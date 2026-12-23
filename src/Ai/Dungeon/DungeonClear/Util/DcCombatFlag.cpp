@@ -139,7 +139,7 @@ namespace DcCombatFlag
             for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
             {
                 Player* member = ref->GetSource();
-                if (member && member != bot && member->GetMapId() == bot->GetMapId() &&
+                if (member && member != bot && member->FindMap() == bot->FindMap() &&
                     IsEngaged(member))
                     return true;
             }
@@ -171,7 +171,7 @@ namespace DcCombatFlag
             {
                 Player* member = ref->GetSource();
                 if (member && member != bot && member->IsAlive() &&
-                    member->GetMapId() == bot->GetMapId() && member->IsInCombat())
+                    member->FindMap() == bot->FindMap() && member->IsInCombat())
                     return true;
             }
             return false;
@@ -307,7 +307,7 @@ namespace DcCombatFlag
             for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
             {
                 Player* member = ref->GetSource();
-                if (!member || member == bot || member->GetMapId() != bot->GetMapId())
+                if (!member || member == bot || member->FindMap() != bot->FindMap())
                     continue;
                 if (++scanned > kMaxMemberScans)
                     return true;

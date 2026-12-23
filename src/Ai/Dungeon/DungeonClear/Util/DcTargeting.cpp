@@ -1039,7 +1039,7 @@ Unit* DcTargeting::LeaderFightAnchor(Player* bot, AiObjectContext* ctx, Player* 
     float bestDist = 0.0f;
     for (Unit* a : holders)
     {
-        if (!a || !a->IsAlive() || a->GetMapId() != bot->GetMapId())
+        if (!a || !a->IsAlive() || a->FindMap() != bot->FindMap())
             continue;
         if (!bot->IsValidAttackTarget(a))
             continue;

@@ -121,7 +121,7 @@ namespace DcCombatPurge
                 Player* member = ref->GetSource();
                 if (!member || member == leader || !member->IsInWorld())
                     continue;
-                if (member->GetMapId() != mapId)
+                if (member->FindMap() != leader->FindMap())
                     continue;
                 party.push_back(member);
             }

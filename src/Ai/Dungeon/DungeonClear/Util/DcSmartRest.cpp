@@ -57,7 +57,7 @@ namespace
             Player* member = ref->GetSource();
             if (!member)
                 continue;
-            if (member->GetMapId() != leader->GetMapId())
+            if (member->FindMap() != leader->FindMap())
                 continue;
             if (member->isDead())
                 continue;  // Dead members hold the run via the rez recovery

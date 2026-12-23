@@ -170,7 +170,7 @@ Position DcPullPlanner::ComputeCampSlot(Player* bot, Position const& camp)
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* member = ref->GetSource();
-            if (!member || member->GetMapId() != bot->GetMapId())
+            if (!member || member->FindMap() != bot->FindMap())
                 continue;
             if (PlayerbotAI::IsHeal(member))
                 ++healerCount;
@@ -302,7 +302,7 @@ bool DcPullPlanner::ClassifyPullAdvanced(PlayerbotAI* botAI, Unit* target,
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* m = ref->GetSource();
-            if (!m || !m->IsAlive() || m->GetMapId() != bot->GetMapId())
+            if (!m || !m->IsAlive() || m->FindMap() != bot->FindMap())
                 continue;
             if (m->GetLevel() < lowMember->GetLevel())
                 lowMember = m;
@@ -1705,7 +1705,7 @@ bool DcPullPlanner::IsPartySetAtCamp(Player* leader, Position const& camp, float
         Player* member = ref->GetSource();
         if (!member || member == leader)
             continue;
-        if (member->GetMapId() != leader->GetMapId())
+        if (member->FindMap() != leader->FindMap())
             continue;
         if (member->isDead())
             continue;  // dead members handled by the party-died trigger

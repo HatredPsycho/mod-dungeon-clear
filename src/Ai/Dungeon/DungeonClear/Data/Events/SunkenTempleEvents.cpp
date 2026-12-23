@@ -503,7 +503,7 @@ namespace
         {
             Player* member = ref->GetSource();
             if (!member || !member->IsInWorld() || !member->IsAlive() ||
-                member->GetMapId() != bot->GetMapId())
+                member->FindMap() != bot->FindMap())
                 continue;
 
             bool const isBot = GET_PLAYERBOT_AI(member) != nullptr;

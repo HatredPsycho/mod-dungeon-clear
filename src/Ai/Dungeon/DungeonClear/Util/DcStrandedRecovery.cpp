@@ -90,7 +90,7 @@ namespace
             DcStrandedDecision::Member m;
             m.isBot = GET_PLAYERBOT_AI(member) != nullptr;
             m.isAlive = member->IsAlive();
-            m.onMap = member->GetMapId() == anchor->GetMapId();
+            m.onMap = member->FindMap() == anchor->FindMap();
             m.isTank = member == anchor;
             m.distToTank = anchor->GetDistance(member);
             m.distToGate = camp ? member->GetDistance(*camp) : -1.0f;
@@ -328,7 +328,7 @@ namespace DcStrandedRecovery
                 continue;
             if (!member->IsInWorld() || !member->IsAlive())
                 continue;                       // dead members are the rez recovery's job
-            if (member->GetMapId() != leader->GetMapId())
+            if (member->FindMap() != leader->FindMap())
                 continue;
             if (!GET_PLAYERBOT_AI(member))       // bots only, never a human
                 continue;

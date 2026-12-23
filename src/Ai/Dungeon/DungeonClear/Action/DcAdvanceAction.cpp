@@ -1500,7 +1500,7 @@ bool DungeonClearAdvanceAction::TryCutMeshReturn(AdvanceState& st)
     if (Group* const group = bot->GetGroup())
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
             if (Player* const member = ref->GetSource();
-                member && member->GetMapId() == bot->GetMapId() && member->IsAlive() && member->IsInCombat())
+                member && member->FindMap() == bot->FindMap() && member->IsAlive() && member->IsInCombat())
                 return false;
 
     if (bot->IsInCombat() || bot->IsFalling() ||

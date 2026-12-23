@@ -400,7 +400,7 @@ bool DungeonClearAtBossTrigger::IsActive()
                     Player* member = ref->GetSource();
                     if (!member || member == bot || member->isDead())
                         continue;
-                    if (member->GetMapId() != bot->GetMapId())
+                    if (member->FindMap() != bot->FindMap())
                         continue;
                     if (!GET_PLAYERBOT_AI(member))
                         continue;   // a real player is never gated on
@@ -853,7 +853,7 @@ bool DungeonClearPartyDiedTrigger::IsActive()
             Player* member = ref->GetSource();
             if (!member || member == bot)
                 continue;
-            if (member->GetMapId() != bot->GetMapId())
+            if (member->FindMap() != bot->FindMap())
                 continue;
             if (member->isDead())
             {
@@ -1054,7 +1054,7 @@ bool DungeonClearDoorBlockedTrigger::IsActive()
     if (Group* group = bot->GetGroup())
     {
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-            if (Player* m = ref->GetSource(); m && m->GetMapId() == bot->GetMapId() &&
+            if (Player* m = ref->GetSource(); m && m->FindMap() == bot->FindMap() &&
                                               m->IsAlive() && !m->getAttackers().empty())
                 return false;
     }
@@ -1252,7 +1252,7 @@ bool DungeonClearTopOffPartyTrigger::IsActive()
     if (!DcStatueBreath::MayRestHere(false, DcStatueBreath::IsInBreath(bot, 0.0f)))
         return false;
     Player* tank = AI_VALUE(Player*, DcKey::PartyTank);
-    if (!tank || tank->GetMapId() != bot->GetMapId())
+    if (!tank || tank->FindMap() != bot->FindMap())
         return false;
 
     // Held passive at camp while the tank tags: the camp owns the healer.
@@ -1276,7 +1276,7 @@ bool DungeonClearTopOffPartyTrigger::IsActive()
     {
         Player* member = ref->GetSource();
         if (!member || !member->IsAlive() || member->IsGameMaster() || !member->IsInWorld() ||
-            member->GetMapId() != bot->GetMapId() || member->GetInstanceId() != bot->GetInstanceId())
+            member->FindMap() != bot->FindMap() || member->GetInstanceId() != bot->GetInstanceId())
             continue;
         if (member->GetHealthPct() < floor && bot->GetDistance2d(member) <= range)
             return true;
@@ -1639,7 +1639,7 @@ namespace
 
         auto const atCamp = [&](Unit* u)
         {
-            return u && u->IsAlive() && u->GetMapId() == bot->GetMapId() &&
+            return u && u->IsAlive() && u->FindMap() == bot->FindMap() &&
                    bot->IsValidAttackTarget(u) &&
                    ScriptedCampFightHasReachedCamp(
                        u->GetExactDist2d(camp.GetPositionX(), camp.GetPositionY()));
@@ -2100,7 +2100,7 @@ bool DungeonClearRegroupCombatTrigger::IsActive()
     // unpaused. This both gates the feature on an active run and is the bot we
     // regroup on. The leader itself never regroups on anyone — it drives.
     Player* tank = AI_VALUE(Player*, DcKey::PartyTank);
-    if (!tank || tank == bot || tank->GetMapId() != bot->GetMapId())
+    if (!tank || tank == bot || tank->FindMap() != bot->FindMap())
         return standDown();
     // Player-led: the bot tanks are the player's off-tanks and stand where his
     // orders put them (CoaTankAction placement); never drag them to his side.
@@ -2143,7 +2143,7 @@ bool DungeonClearRegroupCombatTrigger::IsActive()
     {
         if (Unit* cur = botAI->GetAiObjectContext()
                              ->GetValue<Unit*>(DcKey::Stock::CurrentTarget)->Get())
-            in.hasLosTarget = cur->IsAlive() && cur->GetMapId() == bot->GetMapId() &&
+            in.hasLosTarget = cur->IsAlive() && cur->FindMap() == bot->FindMap() &&
                               bot->IsValidAttackTarget(cur) && bot->IsWithinLOSInMap(cur);
     }
 
@@ -2240,7 +2240,7 @@ bool DungeonClearHealRepositionTrigger::IsActive()
     // The elected leader tank, non-null only while its clear is active and
     // unpaused. The leader/tank never repositions to heal — it drives the clear.
     Player* tank = AI_VALUE(Player*, DcKey::PartyTank);
-    if (!tank || tank == bot || tank->GetMapId() != bot->GetMapId())
+    if (!tank || tank == bot || tank->FindMap() != bot->FindMap())
         return false;
 
     // CC'd: can't move anyway; let combat / the trinket handle it.

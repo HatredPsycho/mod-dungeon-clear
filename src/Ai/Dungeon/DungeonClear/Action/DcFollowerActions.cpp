@@ -240,13 +240,13 @@ namespace
 
     bool HasLootTargetInProgress(AiObjectContext* context, Player* bot, Player* tank)
     {
-        if (!tank || tank == bot || tank->GetMapId() != bot->GetMapId())
+        if (!tank || tank == bot || tank->FindMap() != bot->FindMap())
             return false;
         LootObject target = context->GetValue<LootObject>(DcKey::Stock::LootTarget)->Get();
         if (target.guid.IsEmpty() || !target.IsLootPossible(bot))
             return false;
         WorldObject* const obj = ObjectAccessor::GetWorldObject(*bot, target.guid);
-        return obj && obj->GetMapId() == bot->GetMapId() &&
+        return obj && obj->FindMap() == bot->FindMap() &&
                tank->GetExactDist(obj) <= DC_LOOT_TARGET_TANK_RANGE;
     }
 }
@@ -931,7 +931,7 @@ bool DungeonClearFollowTankAction::Execute(Event /*event*/)
         uint32 sameMap = 0;
         if (Group* group = bot->GetGroup())
             for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
-                if (gref->GetSource() && gref->GetSource()->GetMapId() == bot->GetMapId())
+                if (gref->GetSource() && gref->GetSource()->FindMap() == bot->FindMap())
                     ++sameMap;
         followDist = std::max(followDist, DcFormation::RingRadius(sameMap, followDist));
     }
@@ -1190,7 +1190,7 @@ bool DungeonClearCampHoldActionBase::Execute(Event /*event*/)
         if (Unit* const fightTarget =
                 context->GetValue<Unit*>(DcKey::Stock::CurrentTarget)->Get())
         {
-            if (fightTarget->IsAlive() && fightTarget->GetMapId() == bot->GetMapId() &&
+            if (fightTarget->IsAlive() && fightTarget->FindMap() == bot->FindMap() &&
                 bot->IsValidAttackTarget(fightTarget))
             {
                 float const reach =
@@ -1506,7 +1506,7 @@ namespace
         float bestDist = 0.0f;
         auto consider = [&](Unit* u)
         {
-            if (!u || !u->IsAlive() || u->GetMapId() != bot->GetMapId())
+            if (!u || !u->IsAlive() || u->FindMap() != bot->FindMap())
                 return;
             if (!bot->IsValidAttackTarget(u))
                 return;
@@ -1569,7 +1569,7 @@ namespace
                 Player* m = ref->GetSource();
                 if (!m || m == bot || !m->IsAlive() || !m->IsInCombat())
                     continue;
-                if (m->GetMapId() != bot->GetMapId())
+                if (m->FindMap() != bot->FindMap())
                     continue;
                 if (leader && m->GetExactDist2d(leader) > reach)
                     continue;  // keep it the tank's fight, not a far straggler's
@@ -1608,7 +1608,7 @@ bool DungeonClearAssistCampActionBase::Execute(Event /*event*/)
         // the party changed floors — must not keep its grip merely by being there;
         // that is the one route left by which an unreachable mob could still reach
         // the approach code.
-        if (cur->IsAlive() && cur->GetMapId() == bot->GetMapId() &&
+        if (cur->IsAlive() && cur->FindMap() == bot->FindMap() &&
             bot->IsValidAttackTarget(cur) &&
             cur->GetExactDist2d(leader) <=
                 DcSettings::GetFloat(bot, "PartyMaxSpread") * 1.5f &&
@@ -1629,7 +1629,7 @@ bool DungeonClearAssistCampActionBase::Execute(Event /*event*/)
         // The player's own target first: "the Main Tank hits X, the DPS come onto X".
         if (human)
             if (Unit* victim = human->GetVictim(); victim && victim->IsAlive() &&
-                victim->GetMapId() == bot->GetMapId() && bot->IsValidAttackTarget(victim) &&
+                victim->FindMap() == bot->FindMap() && bot->IsValidAttackTarget(victim) &&
                 DcTickMemoAccess::LevelReachable(bot, context, victim) &&
                 !approach.AssistGivenUp(victim->GetGUID(), now))
                 target = victim;
@@ -2380,7 +2380,7 @@ bool DungeonClearLeaderAssistAction::Execute(Event /*event*/)
         Player* member = ref->GetSource();
         if (!member || member == bot || !member->IsAlive())
             continue;
-        if (member->GetMapId() != bot->GetMapId() || !member->IsInCombat())
+        if (member->FindMap() != bot->FindMap() || !member->IsInCombat())
             continue;
 
         float const md = bot->GetExactDist2d(member);
@@ -2412,7 +2412,7 @@ bool DungeonClearLeaderAssistAction::Execute(Event /*event*/)
         DcTargeting::CollectCombatHolders(member, holders);
         for (Unit* a : holders)
         {
-            if (!a || !a->IsAlive() || a->GetMapId() != bot->GetMapId())
+            if (!a || !a->IsAlive() || a->FindMap() != bot->FindMap())
                 continue;
             if (!bot->IsValidAttackTarget(a))
                 continue;
@@ -2653,7 +2653,7 @@ bool DungeonClearRezPartyAction::Execute(Event /*event*/)
             rezAction = known->SpellName[0];
 
     Player* target = ObjectAccessor::FindPlayer(targetGuid);
-    if (!target || !target->isDead() || target->GetMapId() != bot->GetMapId())
+    if (!target || !target->isDead() || target->FindMap() != bot->FindMap())
         return false;  // vanished between trigger and action — re-elect next tick
 
     // FINISH THE REZ WE ALREADY LANDED.

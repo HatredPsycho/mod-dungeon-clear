@@ -148,7 +148,7 @@ namespace
             return;
         }
         for (GroupReference* it = group->GetFirstMember(); it; it = it->next())
-            if (Player* member = it->GetSource(); member && member->GetMapId() == ref->GetMapId())
+            if (Player* member = it->GetSource(); member && member->FindMap() == ref->FindMap())
                 refresh(member);
     }
 }
@@ -172,7 +172,7 @@ DungeonWing const* DcRunWing::Resolve(Player* bot)
 
     // Fallback: the wing whose region the party stands in, judged from the
     // holder (the leader — where the party is) when there is one.
-    Player* where = holder && holder->GetMapId() == bot->GetMapId() ? holder : bot;
+    Player* where = holder && holder->FindMap() == bot->FindMap() ? holder : bot;
     char const* region = DcNavPenaltyRegistry::WingRegionAt(
         bot->GetMapId(), where->GetPositionX(), where->GetPositionY(), where->GetPositionZ());
     DungeonWing const* wing = DungeonWingRegistry::FindWing(*layout, ResolveFallback(*layout, region));

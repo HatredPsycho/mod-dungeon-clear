@@ -6,6 +6,7 @@
 
 #include "gtest/gtest.h"
 
+#include <string>
 #include <vector>
 
 using namespace DcBlockNotice;
@@ -27,7 +28,7 @@ namespace
 TEST(DcBlockNotice, WarnsThenMovesOn)
 {
     Clock clock;
-    EXPECT_EQ(Run(clock, 1000, 61800, true, 639, 60000), (std::vector<Say>{Say::WarnMoveOn, Say::MoveOn}));
+    EXPECT_EQ(Run(clock, 1000, 61400, true, 639, 60000), (std::vector<Say>{Say::WarnMoveOn, Say::MoveOn}));
     EXPECT_FALSE(clock.running);
 }
 
@@ -66,4 +67,37 @@ TEST(DcBlockNotice, SurvivesTheClockWrap)
     Clock clock;
     std::uint32_t const from = 0u - 30000u;
     EXPECT_EQ(Run(clock, from, from + 60800, true, 639, 60000), (std::vector<Say>{Say::WarnMoveOn, Say::MoveOn}));
+}
+
+TEST(DcBlockNotice, ThePlayersTimeAtADoorDoesNotCount)
+{
+    Clock clock;
+    Run(clock, 1000, 81000, true, 639, 0);
+    EXPECT_EQ(Run(clock, 81000, 121000, true, 639, 60000), (std::vector<Say>{Say::WarnMoveOn}));
+    EXPECT_EQ(Run(clock, 121000, 141400, true, 639, 60000), (std::vector<Say>{Say::MoveOn}));
+}
+
+TEST(DcBlockNotice, OneBossGivenUpOnUntilSomethingIsDone)
+{
+    GiveUps ups;
+    EXPECT_TRUE(MayGiveUp(ups, 5));
+    ups = {true, 4};
+    EXPECT_FALSE(MayGiveUp(ups, 4));  // the next one looks unreachable too
+    EXPECT_TRUE(MayGiveUp(ups, 3));   // a boss died since
+}
+
+TEST(DcBlockNotice, TwoWordingsOfOneStallAreSaidOnce)
+{
+    std::vector<Said> said;
+    int spoken = 0;
+    // Two rungs per 400 ms tick, for two minutes, about the same boss; and a door.
+    for (std::uint32_t now = 1000; now != 121000; now += 400)
+    {
+        spoken += IsNews(said, "boss 639", now, 30000);
+        spoken += IsNews(said, "boss 639", now, 30000);
+        spoken += IsNews(said, "a door is shut", now, 30000);
+    }
+    EXPECT_EQ(spoken, 2);
+    EXPECT_TRUE(IsNews(said, "boss 639", 151000, 30000));  // it came back later
+    EXPECT_EQ(said.size(), 1u);
 }

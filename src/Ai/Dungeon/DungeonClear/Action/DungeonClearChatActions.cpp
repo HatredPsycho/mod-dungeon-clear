@@ -529,6 +529,18 @@ bool DcOnAction::Execute(Event event)
     std::string const wingNote = runWing ? " — " + runWing->name : "";
     DcStatusPublisher::SendAddonMessage(botAI, "CHAT\tDungeon clear enabled" + wingNote +
                                                    ". Heading to " + target + ".");
+    if (again)
+    {
+        std::unordered_set<uint32> const& skipped =
+            context->GetValue<std::unordered_set<uint32>&>(DcKey::Skipped)->Get();
+        std::string names;
+        for (DungeonBossInfo const& info : AI_VALUE(std::vector<DungeonBossInfo>, DcKey::DungeonBosses))
+            if (skipped.count(info.entry))
+                names += (names.empty() ? "" : ", ") + info.name;
+        if (!names.empty())
+            DcStatusPublisher::SendAddonMessage(botAI, "CHAT\tStill skipped: " + names +
+                                                           ". Say 'dc go <boss>' to go back for one.");
+    }
 
     // Trigger instant status addon message update
     DcActionShared::RefreshStatus(botAI);

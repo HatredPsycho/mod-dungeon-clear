@@ -490,7 +490,7 @@ namespace
         {
             Player* member = ref->GetSource();
             if (!member || !member->IsInWorld() || !member->IsAlive() ||
-                member->GetMapId() != bot->GetMapId())
+                member->FindMap() != bot->FindMap())
                 continue;
             bool const inside =
                 member->GetExactDist2d(TOMB_HOLD_X, TOMB_HOLD_Y) <= TOMB_MUSTER_RADIUS &&
@@ -594,7 +594,7 @@ namespace
         {
             Player* member = ref->GetSource();
             if (member && member->IsInWorld() && member->IsAlive() &&
-                member->GetMapId() == bot->GetMapId())
+                member->FindMap() == bot->FindMap())
                 fn(member);
         }
     }

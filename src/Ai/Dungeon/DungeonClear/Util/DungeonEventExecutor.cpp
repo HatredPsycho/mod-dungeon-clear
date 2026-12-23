@@ -217,7 +217,7 @@ namespace
                 continue;
             if (!member->IsInWorld() || !member->IsAlive())
                 continue;
-            if (member->GetMapId() != leader->GetMapId())
+            if (member->FindMap() != leader->FindMap())
                 continue;
             if (!GET_PLAYERBOT_AI(member))  // only relocate bots, never a human
                 continue;
@@ -339,7 +339,7 @@ namespace
                 Player* member = ref->GetSource();
                 if (!member || member == leader)
                     continue;
-                if (member->GetMapId() != leader->GetMapId())
+                if (member->FindMap() != leader->FindMap())
                     continue;
                 if (!GET_PLAYERBOT_AI(member))  // never touch a human's combat
                     continue;

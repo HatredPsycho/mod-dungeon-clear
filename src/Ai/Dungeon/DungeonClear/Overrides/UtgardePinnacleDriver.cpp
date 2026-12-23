@@ -132,7 +132,7 @@ namespace
         {
             Player* member = ref->GetSource();
             if (!member || member == bot || !member->IsAlive() ||
-                member->GetMapId() != bot->GetMapId())
+                member->FindMap() != bot->FindMap())
                 continue;
 
             ++v.living;

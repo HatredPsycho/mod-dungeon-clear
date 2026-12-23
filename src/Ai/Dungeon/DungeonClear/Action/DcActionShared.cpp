@@ -341,7 +341,7 @@ namespace DcActionShared
             if (Group* group = bot->GetGroup())
                 for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
                     if (Player* member = ref->GetSource(); member && member != bot &&
-                                                           member->GetMapId() == bot->GetMapId())
+                                                           member->FindMap() == bot->FindMap())
                         unboost(member);
         }
         DcStatusPublisher::SendAddonMessage(botAI, "CHAT\t" + reason);
@@ -365,18 +365,19 @@ namespace DcActionShared
         ctx->GetValue<DcApproachState&>(DcKey::ApproachState)->Get().doorOwnsStallReason = false;
 
         std::string& lastSaid = ctx->GetValue<std::string&>(DcKey::LastSaidReason)->Get();
+        std::string about = reason;
+        if (exit == StallExit::NextBoss)
+            if (std::optional<DungeonBossInfo> const next =
+                    ctx->GetValue<std::optional<DungeonBossInfo>>(DcKey::NextDungeonBoss)->Get())
+                about = "boss " + std::to_string(next->entry);
+        if (DcBlockNotice::IsNews(DcRun::Of(ctx).stallsSaid, about, getMSTime(), DC_STALL_SAY_AGAIN_MS))
+        {
+            LOG_INFO("playerbots.dungeonclear", "[DC:{}] stalled: {}", botAI->GetBot()->GetName(), reason);
+            DcStatusPublisher::SendAddonMessage(botAI, "CHAT\t" + reason);
+        }
         if (lastSaid != reason)
         {
             lastSaid = reason;
-            DcRunState& run = DcRun::Of(ctx);
-            uint32 const now = getMSTime();
-            if (run.stallSaid != reason || getMSTimeDiff(run.stallSaidMs, now) >= DC_STALL_SAY_AGAIN_MS)
-            {
-                run.stallSaid = reason;
-                run.stallSaidMs = now;
-                LOG_INFO("playerbots.dungeonclear", "[DC:{}] stalled: {}", botAI->GetBot()->GetName(), reason);
-                DcStatusPublisher::SendAddonMessage(botAI, "CHAT\t" + reason);
-            }
             RefreshStatus(botAI);
         }
     }

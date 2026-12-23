@@ -460,8 +460,10 @@ DungeonClear.WaitAtBoss = 0
 #        spawned, no route to it) before it goes on to the next one. It says so
 #        in party chat at half time: `dc pause` keeps it there, and
 #        `.dc go <boss>` comes back later. Never past the last boss of the dungeon, nor
-#        an event or a door the player has to deal with, and only when a player
-#        is in the group.
+#        an event or a door the player has to deal with, nor a boss with a shut
+#        door nearby that nobody opens by hand (his death may open it). One
+#        boss at a time: no second one is left before something gets done. Only
+#        when a player is in the dungeon with the bots.
 #            0 = off (the run waits for `dc skip`)
 #
 #        Default: 60

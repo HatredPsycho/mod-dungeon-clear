@@ -19,6 +19,7 @@
 
 #include "Define.h"
 
+class GameObject;
 class PlayerbotAI;
 class Player;
 class Unit;
@@ -168,12 +169,15 @@ namespace DcActionShared
     };
 
     // Mode stays enabled; set a stall reason the fallback trigger / `dc status`
-    // read, announced once per reason change.
+    // read, announced once per boss (or per reason, for the player's to lift).
     void StallDungeonClear(PlayerbotAI* botAI, std::string const& reason, StallExit exit = StallExit::Player);
 
     // Leave `current` out of the run and head to the next boss: `dc skip`, and a
     // boss given up on. Not from inside the advance ladder, whose state it resets.
     void SkipBoss(PlayerbotAI* botAI, DungeonBossInfo const& current);
+
+    // Whether a player standing at this door could open it by hand.
+    bool CanOpenDoorByHand(Player* bot, GameObject* door);
 
     // Refresh the panel after a command or an event; not a report the player asked for.
     void RefreshStatus(PlayerbotAI* botAI);

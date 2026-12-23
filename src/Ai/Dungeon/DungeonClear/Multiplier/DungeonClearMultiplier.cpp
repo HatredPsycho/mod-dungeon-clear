@@ -796,7 +796,7 @@ float DungeonClearCombatMultiplier::GetValue(Action* action)
 #endif
 
     Unit* tgt = AI_VALUE(Unit*, DcKey::Stock::CurrentTarget);
-    if (tgt && tgt->IsAlive() && tgt->GetMapId() == bot->GetMapId() &&
+    if (tgt && tgt->IsAlive() && tgt->FindMap() == bot->FindMap() &&
         bot->IsValidAttackTarget(tgt) && !bot->IsWithinLOSInMap(tgt))
         return 0.0f;
 

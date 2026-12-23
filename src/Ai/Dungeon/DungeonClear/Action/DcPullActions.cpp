@@ -2199,7 +2199,7 @@ namespace
                 Player* member = ref->GetSource();
                 if (!member || member == bot || member->isDead())
                     continue;
-                if (member->GetMapId() != bot->GetMapId())
+                if (member->FindMap() != bot->FindMap())
                     continue;
                 engaged(member);
             }
@@ -2256,7 +2256,7 @@ namespace
                 Player* member = ref->GetSource();
                 if (!member || member == bot || member->isDead())
                     continue;
-                if (member->GetMapId() != bot->GetMapId())
+                if (member->FindMap() != bot->FindMap())
                     continue;
                 scan(member);
             }

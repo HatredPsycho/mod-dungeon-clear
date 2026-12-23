@@ -105,7 +105,7 @@
 #endif
 
 // The release this tree ships as (the tag is v<version>).
-constexpr char const* kDungeonClearVersion = "3.6.1";
+constexpr char const* kDungeonClearVersion = "3.7.0";
 
 #if __has_include("CoaGroupTank.h") && __has_include("CoaHealEscort.h")
 #include "CoaGroupTank.h"
@@ -1284,7 +1284,7 @@ private:
         if (map && map->IsDungeon() && f.isBot && f.alive && f.partyAllBots)
         {
             Player* owner = DcLeaderSignal::FindRunOwner(player);
-            f.runOnThisMap = owner && owner->GetMapId() == player->GetMapId() &&
+            f.runOnThisMap = owner && owner->FindMap() == player->FindMap() &&
                              owner->GetInstanceId() == player->GetInstanceId();
         }
         return f;

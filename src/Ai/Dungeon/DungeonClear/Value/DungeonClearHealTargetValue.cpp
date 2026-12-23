@@ -41,7 +41,7 @@ ObjectGuid DungeonClearHealTargetValue::Calculate()
         Player* member = ref->GetSource();
         if (!member || member == bot || !member->IsAlive() || member->IsGameMaster())
             continue;
-        if (member->GetMapId() != bot->GetMapId() || member->IsCharmed())
+        if (member->FindMap() != bot->FindMap() || member->IsCharmed())
             continue;
         if (bot->GetDistance2d(member) > maxDist)
             continue;

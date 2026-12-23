@@ -102,6 +102,7 @@ bool DcPartyState::SameInstance(Player const* a, Player const* b)
     Map const* const map = a ? a->FindMap() : nullptr;
     return map && b && map == b->FindMap();
 }
+
 Player* DcPartyState::FarthestMissing(Player* bot, SpreadGate const& gate)
 {
     Group* const group = bot ? bot->GetGroup() : nullptr;

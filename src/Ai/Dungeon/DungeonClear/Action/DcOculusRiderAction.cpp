@@ -268,7 +268,7 @@ bool DungeonClearOculusRiderAction::Execute(Event /*event*/)
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* const m = ref->GetSource();
-            if (!m || m == bot || !m->IsInWorld() || m->GetMapId() != bot->GetMapId())
+            if (!m || m == bot || !m->IsInWorld() || m->FindMap() != bot->FindMap())
                 continue;
             if (PlayerbotAI* const mAI = GET_PLAYERBOT_AI(m))
                 if (mAI->GetMaster() == bot)

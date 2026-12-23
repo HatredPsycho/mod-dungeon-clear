@@ -243,7 +243,7 @@ namespace
             Player* member = ref->GetSource();
             if (!member || !member->IsAlive())
                 continue;
-            if (member->GetMapId() != bot->GetMapId())
+            if (member->FindMap() != bot->FindMap())
                 continue;
             if (!member->IsInCombat())
                 continue;
@@ -556,7 +556,7 @@ Player* DcLeaderSignal::FindTerminalDriver(Player* bot)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || member->GetMapId() != owner->GetMapId())
+        if (!member || member->FindMap() != owner->FindMap())
             continue;
         if (!GET_PLAYERBOT_AI(member))
             continue;  // a real player has no AI to run the rung

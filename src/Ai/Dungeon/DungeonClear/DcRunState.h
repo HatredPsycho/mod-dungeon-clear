@@ -238,9 +238,9 @@ struct DcRunState
     // Whether the current stall may be left behind by going on to the next boss
     // (set with the stall reason), and since when it lasts. See DcBlockWatch.
     bool   stallCanMoveOn = false;
-    std::string stallSaid;       // the last stall announced
-    uint32 stallSaidMs = 0;
+    std::vector<DcBlockNotice::Said> stallsSaid;
     DcBlockNotice::Clock blockNotice;
+    DcBlockNotice::GiveUps giveUps;
 
     // === Sunken Temple — back to the Avatar before the Shade (leader-owned) =======
     // How many times the muster before the Shade of Eranikus found him still
