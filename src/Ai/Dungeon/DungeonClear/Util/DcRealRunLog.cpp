@@ -100,7 +100,22 @@ namespace DcRealRunLog
                 s << ',';
             AppendEscaped(s, rec.players[i]);
         }
-        s << "]}";
+        s << ']';
+        // Only when there is one: a line without them reads as before.
+        if (!rec.skipped.empty())
+        {
+            s << ",\"bossesSkipped\":" << rec.skipped.size() << ",\"skipped\":[";
+            for (std::size_t i = 0; i < rec.skipped.size(); ++i)
+            {
+                if (i)
+                    s << ',';
+                s << "{\"entry\":" << rec.skipped[i].entry << ",\"name\":";
+                AppendEscaped(s, rec.skipped[i].name);
+                s << ",\"why\":\"" << (rec.skipped[i].byDc ? "unreachable" : "player") << "\"}";
+            }
+            s << ']';
+        }
+        s << '}';
         return s.str();
     }
 

@@ -36,6 +36,13 @@ namespace DcRealRunLog
         std::string role;       // "tank" | "heal" | "dps", read from the spec
     };
 
+    struct Skipped
+    {
+        std::uint32_t entry = 0;
+        std::string name;
+        bool byDc = false;  // given up on as out of reach; else a player asked for it
+    };
+
     struct Record
     {
         std::string runId;        // rr-<yyyymmdd-hhmmss>-<instance>
@@ -53,6 +60,7 @@ namespace DcRealRunLog
         std::uint32_t wipes = 0;
         std::vector<CompEntry> comp;
         std::vector<std::string> players;  // human-controlled members
+        std::vector<Skipped> skipped;      // bosses passed over and not killed since
     };
 
     // How the run ended. `allCleared`: the disable came from the all-cleared rung

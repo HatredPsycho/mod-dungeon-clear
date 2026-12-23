@@ -168,6 +168,9 @@ namespace
             std::swap(v[i - 1], v[urand(0, uint32(i - 1))]);
     }
 
+    // Blackrock Caverns has no classic loot: a self-found party would come out of it with Cataclysm gear.
+    constexpr uint32 MAP_BLACKROCK_CAVERNS = 645;
+
     // The classic 5-man dungeons with the levels a self-found member may have
     // there: the dungeon's range, opened `window` levels lower, except for the
     // dungeons that start below `strictBelow` (RFC, WC, Deadmines): a bot
@@ -179,7 +182,8 @@ namespace
         for (DcTestDungeonRegistry::Row const& row : DcTestDungeonRegistry::All())
         {
             if (DcTestDungeonRegistry::IsScenario(row) || DcTestDungeonRegistry::IsRaid(row) ||
-                DcTestDungeonRegistry::ExpansionOf(row) != 0 || !row.recommendedLevel)
+                DcTestDungeonRegistry::ExpansionOf(row) != 0 || !row.recommendedLevel ||
+                row.mapId == MAP_BLACKROCK_CAVERNS)
                 continue;
 
             uint32 lo = row.recommendedLevel > window ? row.recommendedLevel - window : 1;

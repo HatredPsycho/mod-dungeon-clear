@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -241,6 +242,7 @@ struct DcRunState
     std::vector<DcBlockNotice::Said> stallsSaid;
     DcBlockNotice::Clock blockNotice;
     DcBlockNotice::GiveUps giveUps;
+    std::unordered_set<uint32> givenUp;  // the skipped bosses nobody asked to skip, for the run log
 
     // === Sunken Temple — back to the Avatar before the Shade (leader-owned) =======
     // How many times the muster before the Shade of Eranikus found him still

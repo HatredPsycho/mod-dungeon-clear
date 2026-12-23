@@ -41,6 +41,7 @@ namespace
     // How near a boss a door may stand to be his: the ones that open on a death are
     // a few yards behind the boss, or at the end of his room.
     constexpr float BOSS_DOOR_RANGE = 60.0f;
+    constexpr float BOSS_DOOR_FLOOR = 15.0f;  // above or below him by more: the door of another floor
 
     bool PartyFights(Player* bot)
     {
@@ -71,6 +72,7 @@ namespace
         {
             GameObject* const door = map->GetGameObject(guid);
             if (DcEngageGeometry::IsDoorClosed(door) && door->GetExactDist(boss.x, boss.y, boss.z) <= BOSS_DOOR_RANGE &&
+                std::fabs(door->GetPositionZ() - boss.z) <= BOSS_DOOR_FLOOR &&
                 !DcActionShared::CanOpenDoorByHand(bot, door))
                 return true;
         }
@@ -161,6 +163,7 @@ void DcBlockWatch::Tick(PlayerbotAI* ownerAI)
             LOG_INFO("playerbots.dungeonclear", "[DC:{}] {} given up after {}s: {}", bot->GetName(), next->name,
                      in.moveOnMs / IN_MILLISECONDS, why);
             DcActionShared::SkipBoss(ownerAI, *next);
+            run.givenUp.insert(next->entry);
             run.giveUps = {true, NextDungeonBossValue::Remaining(bot, context).size()};
             break;
     }

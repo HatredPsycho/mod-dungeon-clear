@@ -42,6 +42,7 @@
 
 #include "Ai/Dungeon/DungeonClear/Data/DungeonWingRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcPartyState.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunWing.h"
 #include "DungeonQueueFill/DcDungeonQueueFillManager.h"
 #include "DungeonQueueFill/DcWorldBotApi.h"
@@ -1529,7 +1530,7 @@ void DcDungeonQueueFillJob::TickFormed()
             PlayerbotAI* const tankAI = tank ? GET_PLAYERBOT_AI(tank) : nullptr;
             if (!tankAI || !tank->GetMap() || !tank->GetMap()->IsDungeon())
                 break;
-            if (player->GetMapId() != tank->GetMapId())
+            if (!DcPartyState::SameInstance(player, tank))
                 break;
 
             DcStrategyGate::Reconcile(tank);

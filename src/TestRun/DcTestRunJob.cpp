@@ -69,6 +69,7 @@
 #include "Ai/Dungeon/DungeonClear/DcPullContext.h"
 #include "Ai/Dungeon/DungeonClear/DcValueKeys.h"
 #include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcPartyState.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunWing.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTargeting.h"
@@ -2091,7 +2092,7 @@ void DcTestRunJob::TrackDeaths(Player* tank)
     };
 
     auto onTankMap = [tank](Player* member)
-    { return member && member->IsInWorld() && member->GetMapId() == tank->GetMapId(); };
+    { return member && DcPartyState::SameInstance(member, tank); };
 
     // Only the run's own party: once a member leaves (or the tank is pulled
     // into another group) its new group's deaths are none of this run's
@@ -2167,7 +2168,7 @@ void DcTestRunJob::TrackEngagement(Player* tank)
     auto scan = [&](Player* member)
     {
         if (!member || !member->IsAlive() || !member->IsInWorld() ||
-            member->GetMapId() != tank->GetMapId())
+            !DcPartyState::SameInstance(member, tank))
             return;
         sample.anyAlive = true;
         if (!member->IsInCombat())
@@ -2236,7 +2237,7 @@ void DcTestRunJob::TrackOffTankAggro(Player* tank, uint32 dt)
     {
         Player* const member = ObjectAccessor::FindPlayer(slot.guid);
         if (!member || !member->IsAlive() || !member->IsInWorld() ||
-            member->GetMapId() != tank->GetMapId() || !member->IsInCombat())
+            !DcPartyState::SameInstance(member, tank) || !member->IsInCombat())
             continue;
         std::string_view const role = slot.role ? slot.role : "";
         DcTestRun::AggroRole const r = member == tank   ? DcTestRun::AggroRole::Tank
@@ -2291,7 +2292,7 @@ void DcTestRunJob::TrackDispels(Player* tank, uint32 dt)
     for (Slot const& slot : _slots)
     {
         Player* const member = ObjectAccessor::FindPlayer(slot.guid);
-        if (!member || !member->IsInWorld() || member->GetMapId() != tank->GetMapId())
+        if (!member || !member->IsInWorld() || !DcPartyState::SameInstance(member, tank))
             continue;
         if (!member->IsAlive())
             continue;
@@ -2404,7 +2405,7 @@ void DcTestRunJob::TrackMarkers(Player* tank)
     for (Slot const& slot : _slots)
     {
         Player* const member = ObjectAccessor::FindPlayer(slot.guid);
-        if (member && member->IsInWorld() && member->IsAlive() && member->GetMapId() == tank->GetMapId())
+        if (member && member->IsAlive() && DcPartyState::SameInstance(member, tank))
             members.push_back(member);
     }
 
@@ -2584,7 +2585,7 @@ void DcTestRunJob::TrackPulls(Player* tank)
     auto scan = [&](Player* member)
     {
         if (!member || !member->IsAlive() || !member->IsInWorld() ||
-            member->GetMapId() != tank->GetMapId() || !member->IsInCombat())
+            !DcPartyState::SameInstance(member, tank) || !member->IsInCombat())
             return;
         consider(member->GetVictim());
         for (Unit const* attacker : member->getAttackers())
@@ -2624,7 +2625,7 @@ bool DcTestRunJob::AnyMemberDead(Player* tank)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || member == tank || member->GetMapId() != tank->GetMapId())
+        if (!member || member == tank || !DcPartyState::SameInstance(member, tank))
             continue;
         if (!member->IsAlive())
             return true;
@@ -2967,7 +2968,7 @@ void DcTestRunJob::TickMonitoring(uint32 dt)
             for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
             {
                 Player* member = ref->GetSource();
-                if (!member || member == tank || member->GetMapId() != tank->GetMapId())
+                if (!member || member == tank || !DcPartyState::SameInstance(member, tank))
                     continue;
                 if (member->IsAlive())
                 {
@@ -2994,7 +2995,7 @@ void DcTestRunJob::TickMonitoring(uint32 dt)
                 continue;
             hadHealer = true;
             if (Player* healer = ObjectAccessor::FindPlayer(slot.guid);
-                healer && healer->IsAlive() && healer->GetMapId() == tank->GetMapId())
+                healer && healer->IsAlive() && DcPartyState::SameInstance(healer, tank))
                 healerUp = true;
         }
         if (!hadHealer || healerUp || _record.bossesKilled != _noHealerBosses)
@@ -3012,7 +3013,7 @@ void DcTestRunJob::TickMonitoring(uint32 dt)
         if (Group* group = tank->GetGroup())
             for (GroupReference* ref = group->GetFirstMember(); ref && !partyFighting; ref = ref->next())
                 if (Player* member = ref->GetSource();
-                    member && member->GetMapId() == tank->GetMapId() && member->IsAlive() &&
+                    member && DcPartyState::SameInstance(member, tank) && member->IsAlive() &&
                     !member->getAttackers().empty())
                     partyFighting = true;
 

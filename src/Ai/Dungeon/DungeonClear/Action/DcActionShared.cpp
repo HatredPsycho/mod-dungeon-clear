@@ -405,6 +405,7 @@ namespace DcActionShared
         std::unordered_set<uint32>& skipped =
             context->GetValue<std::unordered_set<uint32>&>(DcKey::Skipped)->Get();
         skipped.insert(current.entry);
+        DcRun::Of(context).givenUp.erase(current.entry);  // back in by DcBlockWatch when it is the one who asks
 
         // New target gets a clean slate (abort any in-flight pull on the old target).
         context->GetValue<DcPullContext&>(DcKey::PullContext)->Get().Reset();

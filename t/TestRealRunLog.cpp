@@ -60,6 +60,21 @@ TEST(DcRealRunLogTest, SerialisesTheDashboardLine)
               "\"players\":[\"Hu\\\"man\"]}");
 }
 
+TEST(DcRealRunLogTest, SkippedBossesComeLast)
+{
+    Record r = Sample();
+    r.skipped.push_back({3886, "Razorclaw the Butcher", true});
+    r.skipped.push_back({4279, "Odo the Blindwatcher", false});
+    std::string const line = DcRealRunLog::ToJsonl(r);
+    std::string const tail =
+        "\"players\":[\"Hu\\\"man\"],\"bossesSkipped\":2,\"skipped\":["
+        "{\"entry\":3886,\"name\":\"Razorclaw the Butcher\",\"why\":\"unreachable\"},"
+        "{\"entry\":4279,\"name\":\"Odo the Blindwatcher\",\"why\":\"player\"}]}";
+    ASSERT_GE(line.size(), tail.size());
+    EXPECT_EQ(line.substr(line.size() - tail.size()), tail);
+    EXPECT_EQ(DcRealRunLog::ToJsonl(Sample()).find("kipped"), std::string::npos);
+}
+
 TEST(DcRealRunLogTest, EmptyListsStayValidJson)
 {
     Record r;

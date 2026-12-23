@@ -99,6 +99,19 @@ namespace DcRealRunTracker
             return c;
         }
 
+        // The bosses the run leaves behind, as they stand now: one the party came back for is no longer among them.
+        void NoteSkipped(AiObjectContext* context, Live& live, uint32 mask)
+        {
+            std::unordered_set<uint32> const& skipped =
+                context->GetValue<std::unordered_set<uint32>&>(DcKey::Skipped)->Get();
+            std::unordered_set<uint32> const& givenUp = DcRun::Of(context).givenUp;
+            live.rec.skipped.clear();
+            for (RosterRef const& ref : live.roster)
+                if (ref.isBoss && skipped.count(ref.entry) &&
+                    !(ref.encounterIndex < 32 && (mask & (1u << ref.encounterIndex))))
+                    live.rec.skipped.push_back({ref.entry, ref.name, givenUp.count(ref.entry) != 0});
+        }
+
         // Fold the kills credited since the last sample into the timeline — the
         // bench's two sources (DcTestRunJob::TickMonitoring): encounter-mask bits,
         // named after the roster entry owning them (boss first), and cleared
@@ -138,6 +151,8 @@ namespace DcRealRunTracker
                     }
                 }
                 live.lastMask = mask;
+                if (ai)
+                    NoteSkipped(ai->GetAiObjectContext(), live, mask);
             }
             if (ai)
             {
@@ -330,6 +345,8 @@ namespace DcRealRunTracker
                 // without the disable funnel: close it as it stands.
                 if (!ai || !DcRun::Of(ai).enabled)
                 {
+                    if (ai)
+                        Sample(owner, ai, it->second, nowMs);  // the last boss skipped switches the run off
                     done.push_back(Close(it->second, false, nowMs));
                     it = g_live.erase(it);
                     continue;
