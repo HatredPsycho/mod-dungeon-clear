@@ -31,6 +31,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "Ai/Dungeon/DungeonClear/Util/DcStatusPublisher.h"
 #include "PlayerbotAIConfig.h"
 
 #include "DcModuleEnable.h"
@@ -85,7 +86,8 @@ namespace
 
         if (!DungeonClearDispatch::DispatchToTankBots(issuer, action, param))
             // Without a tank the bot-side refusal never runs: say the reason here.
-            handler->SendSysMessage(DcLeaderSignal::WhyNoCommandTank(issuer));
+            handler->SendSysMessage(
+                DcStatusPublisher::ForPlayer(issuer, DcLeaderSignal::WhyNoCommandTank(issuer)));
 
         return true;
     }

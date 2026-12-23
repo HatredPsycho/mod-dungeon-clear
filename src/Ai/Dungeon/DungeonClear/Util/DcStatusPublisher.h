@@ -12,6 +12,7 @@
 #include "Define.h"
 #include "ObjectGuid.h"
 
+class Player;
 class PlayerbotAI;
 
 class DcStatusPublisher
@@ -21,6 +22,10 @@ public:
     // A "CHAT\t..." line also goes out as plain party chat to the players whose
     // client has not shown it runs the addon: a run that stops must say why.
     static void SendAddonMessage(PlayerbotAI* botAI, std::string const& msg);
+
+    // `text` in the language of `player`: AiPlayerbot.BotTextLocale when it names
+    // one, else that of the player's client (DcChatText.h).
+    static std::string ForPlayer(Player* player, std::string const& text);
 
     // The same for the addon alone.
     static void SendAddonOnly(PlayerbotAI* botAI, std::string const& msg);

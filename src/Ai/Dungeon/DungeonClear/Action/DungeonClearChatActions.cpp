@@ -82,7 +82,7 @@ namespace
     // real player can read still goes to chat only, so normal play stays quiet.
     void DcRefuse(PlayerbotAI* botAI, Player* bot, std::string const& why)
     {
-        botAI->TellError(why);
+        botAI->TellError(DcStatusPublisher::ForPlayer(botAI->GetMaster(), why));
 
         Player* master = botAI->GetMaster();
         if (!master || GET_PLAYERBOT_AI(master))

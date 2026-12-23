@@ -325,7 +325,7 @@ namespace
     void Tell(Player* bot, Player* mt, std::string const& text)
     {
         if (mt && mt->IsInWorld())
-            bot->Whisper(text, LANG_UNIVERSAL, mt);
+            bot->Whisper(DcStatusPublisher::ForPlayer(mt, text), LANG_UNIVERSAL, mt);
     }
 }
 
@@ -543,6 +543,6 @@ bool DcGoPlayerLedAction::Execute(Event event)
     if (DcPlayerLed::Leader(bot) != owner || !DcPlayerLedEvents::CanOrderGo(owner))
         return false;
     if (DcPlayerLedEvents::OrderGo(owner))
-        bot->Whisper("[DC] Go: starting the event.", LANG_UNIVERSAL, owner);
+        bot->Whisper(DcStatusPublisher::ForPlayer(owner, "[DC] Go: starting the event."), LANG_UNIVERSAL, owner);
     return true;
 }

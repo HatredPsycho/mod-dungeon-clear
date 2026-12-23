@@ -11,6 +11,7 @@
 #include "DungeonClearMath.h"
 #include "DungeonClearTuning.h"
 #include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcChatText.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -47,6 +48,7 @@
 #include "PathGenerator.h"
 #include "Player.h"
 #include "PlayerbotAIConfig.h"
+#include "WorldSession.h"
 #include "Playerbots.h"
 #include "PlayerbotAI.h"
 #include "Chat.h"
@@ -199,6 +201,14 @@ void DcStatusPublisher::ForgetAddon(ObjectGuid player)
     g_dcAddonPlayers.erase(player);
 }
 
+std::string DcStatusPublisher::ForPlayer(Player* player, std::string const& text)
+{
+    int32 locale = sPlayerbotAIConfig.botTextLocale;
+    if (locale < 0 && player && player->GetSession())
+        locale = player->GetSession()->GetSessionDbLocaleIndex();
+    return DcChatText::In(text, locale);
+}
+
 void DcStatusPublisher::SendAddonMessage(PlayerbotAI* botAI, std::string const& msg)
 {
     SendAddonOnly(botAI, msg);
@@ -216,11 +226,14 @@ void DcStatusPublisher::SendAddonMessage(PlayerbotAI* botAI, std::string const& 
     if (receivers.empty())
         return;
 
-    WorldPacket data;
-    ChatHandler::BuildChatPacket(data, CHAT_MSG_PARTY, LANG_UNIVERSAL, bot->GetGUID(), ObjectGuid::Empty,
-                                 msg.substr(chat.size()), CHAT_TAG_NONE, bot->GetName());
+    std::string const text = msg.substr(chat.size());
     for (Player* receiver : receivers)
+    {
+        WorldPacket data;
+        ChatHandler::BuildChatPacket(data, CHAT_MSG_PARTY, LANG_UNIVERSAL, bot->GetGUID(), ObjectGuid::Empty,
+                                     ForPlayer(receiver, text), CHAT_TAG_NONE, bot->GetName());
         ServerFacade::instance().SendPacket(receiver, &data);
+    }
 }
 
 void DcStatusPublisher::SendAddonOnly(PlayerbotAI* botAI, std::string const& msg)
@@ -229,15 +242,19 @@ void DcStatusPublisher::SendAddonOnly(PlayerbotAI* botAI, std::string const& msg
     if (!bot || !bot->GetGroup())
         return;
 
-    std::string const payload = "DC\t" + msg;
-
-    WorldPacket data;
-    ChatHandler::BuildChatPacket(data, CHAT_MSG_PARTY, LANG_ADDON, bot->GetGUID(),
-                                 ObjectGuid::Empty, payload, CHAT_TAG_NONE,
-                                 bot->GetName());
-
+    // Only the sentences are for reading: every other line is data the addon parses.
+    constexpr std::string_view chat = "CHAT\t";
+    bool const sentence = msg.compare(0, chat.size(), chat) == 0;
     for (Player* receiver : botAI->GetRealPlayersInGroup())
+    {
+        std::string const payload =
+            "DC\t" + (sentence ? std::string(chat) + ForPlayer(receiver, msg.substr(chat.size())) : msg);
+        WorldPacket data;
+        ChatHandler::BuildChatPacket(data, CHAT_MSG_PARTY, LANG_ADDON, bot->GetGUID(),
+                                     ObjectGuid::Empty, payload, CHAT_TAG_NONE,
+                                     bot->GetName());
         ServerFacade::instance().SendPacket(receiver, &data);
+    }
 }
 std::string DcStatusPublisher::BuildStatusPayload(PlayerbotAI* botAI)
 {

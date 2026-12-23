@@ -65,6 +65,9 @@ jobs:
       - name: Config-read lint
         run: python3 modules/mod-dungeon-clear/tools/check_config_reads.py
 
+      - name: Chat text lint
+        run: python3 modules/mod-dungeon-clear/tools/check_chat_text.py
+
       # Every build we run is clang-on-glibc, so MSVC-only breakage (M_PI and
       # friends) ships undetected. windows-smoke.yml compiles for real; this is
       # the one-second version that fails the PR before anyone waits on it.
