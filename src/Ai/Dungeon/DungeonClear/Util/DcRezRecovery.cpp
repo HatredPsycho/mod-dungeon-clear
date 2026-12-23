@@ -13,6 +13,7 @@
 #include "Ai/Dungeon/DungeonClear/Util/DcCombatFlag.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcLeaderSignal.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPartyState.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcPlayerbotCompat.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunWing.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcStatusPublisher.h"
@@ -187,6 +188,18 @@ namespace
                 continue;
             add(member);
         }
+    }
+
+    // The dead bot that may come back from the entrance (DungeonClear.RezzerReturn, five-mans), -1 for none. A
+    // player's own character is never raised nor moved for them.
+    int Returner(Player* bot, std::vector<Member> members, std::vector<Player*> const& players, DcRunState const& run,
+                 uint32 now)
+    {
+        if (!bot->GetMap() || bot->GetMap()->IsRaid() || !DcSettings::GetBool(bot, "RezzerReturn"))
+            return -1;
+        for (std::size_t i = 0; i < members.size(); ++i)
+            members[i].isBot = members[i].isBot && !DcPlayerbotCompat::IsSelfBot(players[i]);
+        return DcRezDecision::PickReturner(members, now, run.rezzerReturnMs);
     }
 
     // Instantaneous "is the party fighting" read for the clock freeze. The
@@ -515,7 +528,8 @@ namespace
         in.noRezzerSinceMs = run.noRezzerSinceMs;
         in.noRezzerQuietSinceMs = run.noRezzerQuietSinceMs;
         in.noRezzerQuietGraceMs = DC_NO_REZZER_QUIET_GRACE_MS;
-        in.noRezzerHoldMaxMs = DC_NO_REZZER_HOLD_MAX_MS;
+        in.noRezzerHoldMaxMs = Returner(bot, members, players, run, now) >= 0 ? DC_REZZER_RETURN_HOLD_MAX_MS
+                                                                              : DC_NO_REZZER_HOLD_MAX_MS;
         in.rezBlocked = rezBlocked;
         in.blockedSinceMs = run.rezBlockedSinceMs;
         in.blockedHoldMaxMs = DC_REZ_BLOCKED_HOLD_MAX_MS;
@@ -1007,20 +1021,24 @@ namespace DcRezRecovery
 
     bool ReturnLoneRezzer(Player* bot)
     {
-        if (!bot || !DcSettings::GetBool(bot, "RezzerReturn"))
+        if (!bot)
             return false;
         Map* const map = bot->FindMap();
         Player* const owner = ResolveRunOwner(bot);
         PlayerbotAI* const ownerAI = owner ? GET_PLAYERBOT_AI(owner) : nullptr;
-        if (!ownerAI || !map || map->IsRaid())
+        if (!ownerAI || !map)
             return false;
 
         std::vector<Member> members;
         std::vector<Player*> players;
         BuildSnapshot(bot, owner, members, players);
         DcRunState& run = DcRun::Of(ownerAI);
+        // Never in a fight, the one that outlasted the hold included.
+        for (Player* member : players)
+            if (member && member->IsAlive() && member->IsInCombat())
+                return false;
         uint32 const now = getMSTime();
-        int const chosen = DcRezDecision::PickReturner(members, now, run.rezzerReturnMs);
+        int const chosen = Returner(bot, members, players, run, now);
         DcTestDungeonRegistry::Row const* const row = EntranceRow(owner, map->GetId());
         if (chosen < 0 || !row)
             return false;

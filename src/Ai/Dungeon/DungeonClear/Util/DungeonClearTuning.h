@@ -270,6 +270,9 @@ constexpr uint32 DC_FLAGGED_NO_ENGAGE_GRACE_MS = 5000;
 // to the verdict the branch always gave.
 constexpr uint32 DC_NO_REZZER_QUIET_GRACE_MS = 12000;
 constexpr uint32 DC_NO_REZZER_HOLD_MAX_MS    = 60000;
+// The ceiling when a dead bot can come back from the entrance (RezzerReturn): it
+// comes back once the fight is over, so the survivors get the time to win it.
+constexpr uint32 DC_REZZER_RETURN_HOLD_MAX_MS = 180000;
 
 // --- death loop ------------------------------------------------------------
 // A recovery that keeps losing members as fast as it raises them ends the run

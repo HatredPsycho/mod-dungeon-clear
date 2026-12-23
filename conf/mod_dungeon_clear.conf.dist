@@ -218,8 +218,12 @@ DungeonClear.EmergencyRez = 0
 #    DungeonClear.RezzerReturn
 #        Five-man dungeons: when nobody alive can resurrect but one of the dead
 #        bots could, that bot comes back to life at the entrance and joins the
-#        party again, as a player would, then raises the others. At most once
-#        every three minutes. Off, the run is disabled there.
+#        party again, as a player would, then raises the others. Only once the
+#        fight is over (the survivors get three minutes to win it), at most once
+#        every three minutes, and never a player's own character run as a bot.
+#        Limit: it walks back past whatever was left alive on the way, or is
+#        brought to the party as any member left behind; the others must be up
+#        within PostCombatRezTimeoutSecs of its return, or the run is disabled.
 #
 #        Default: 0
 #
