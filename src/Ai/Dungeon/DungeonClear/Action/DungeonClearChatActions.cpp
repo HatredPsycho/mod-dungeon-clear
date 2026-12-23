@@ -543,7 +543,7 @@ bool DcOffAction::Execute(Event event)
     // following the player automatically. Leave the inert strategy installed
     // and stay quiet — they must NOT strip it, or they'd stop following the
     // leader on a subsequent `dc on`.
-    if (!DcLeaderSignal::IsDungeonClearLeader(bot))
+    if (DcLeaderSignal::FindCommandTank(bot) != bot)
         return true;
 
     // The full run/pull teardown — enabled flag, pause state, pull setting→Dynamic,
@@ -578,7 +578,7 @@ bool DcSkipAction::Execute(Event event)
     // Only the leader owns the run state. Non-leaders reached via the party-chat
     // keyword fan-out stay quiet (the command/addon path already targets only
     // the leader). Without this they'd each error "not enabled".
-    if (!DcLeaderSignal::IsDungeonClearLeader(bot))
+    if (DcLeaderSignal::FindCommandTank(bot) != bot)
         return true;
     if (!DcRun::Of(context).enabled)
     {
@@ -660,7 +660,7 @@ bool DcStatusAction::Execute(Event event)
     // refresh calls (from dc on/off/skip/go/pause) run on the leader, while the
     // party-chat keyword fans out to every bot. Without this gate a raid's
     // non-leader tanks would each emit a duplicate STATUS line to the addon.
-    if (!DcLeaderSignal::IsDungeonClearLeader(bot))
+    if (DcLeaderSignal::FindCommandTank(bot) != bot)
         return true;
 
     bool const enabled = DcRun::Of(context).enabled;
@@ -696,7 +696,7 @@ bool DcStatusAction::Execute(Event event)
 // clear at once; it is also what `dc on <wing>` does before enabling.
 bool DcWingAction::Execute(Event event)
 {
-    if (!DcLeaderSignal::IsDungeonClearLeader(bot))
+    if (DcLeaderSignal::FindCommandTank(bot) != bot)
         return true;
     if (!IsAuthorized(bot, event))
     {
@@ -737,7 +737,7 @@ bool DcBossesAction::Execute(Event event)
     // Only the leader answers the boss-list request — the addon tracks the
     // leader, and the chat-keyword fan-out would otherwise have every raid tank
     // reply with a duplicate list.
-    if (!DcLeaderSignal::IsDungeonClearLeader(bot))
+    if (DcLeaderSignal::FindCommandTank(bot) != bot)
         return true;
 
     // Clear stale completion latches the first time the leader builds the list in a
@@ -1138,7 +1138,7 @@ bool DcGoAction::Execute(Event event)
     }
     // Leader owns the run; non-leaders reached via the chat-keyword fan-out
     // stay quiet (the command/addon path already targets only the leader).
-    if (!DcLeaderSignal::IsDungeonClearLeader(bot))
+    if (DcLeaderSignal::FindCommandTank(bot) != bot)
         return true;
     std::string const param = event.getParam();
     // A bare "dc go" (or "dc go event") from the player leading in Main Tank
@@ -1340,7 +1340,7 @@ bool DcPauseAction::Execute(Event event)
 
     // Followers have nothing to toggle: their follow-tank trigger reacts to the
     // leader's paused flag via DungeonClearPartyTankValue. Stay quiet.
-    if (!DcLeaderSignal::IsDungeonClearLeader(bot))
+    if (DcLeaderSignal::FindCommandTank(bot) != bot)
         return true;
 
     if (!DcRun::Of(context).enabled)
@@ -1450,7 +1450,7 @@ bool DcPullAction::Execute(Event event)
 
     // Followers have nothing to toggle: pull behavior is driven entirely off the
     // leader's flag (DcLeaderSignal::GetLeaderPullInfo). Stay quiet.
-    if (!DcLeaderSignal::IsDungeonClearLeader(bot))
+    if (DcLeaderSignal::FindCommandTank(bot) != bot)
         return true;
 
     // Pull mode is settable BEFORE the run starts: when DC is off we just store

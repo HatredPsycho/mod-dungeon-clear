@@ -499,6 +499,32 @@ Player* DcLeaderSignal::FindRunOwner(Player* bot)
     return nullptr;
 }
 
+Player* DcLeaderSignal::FindCommandTank(Player* reference)
+{
+    Player* const owner = FindRunOwner(reference);
+    return owner ? owner : FindLeaderTank(reference);
+}
+
+std::string DcLeaderSignal::WhyNoCommandTank(Player* reference)
+{
+    Map* const map = reference ? reference->GetMap() : nullptr;
+    if (map && map->IsScriptedPrivateInstance())
+        return "Not available in this instance.";
+    if (Group* const group = reference ? reference->GetGroup() : nullptr)
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        {
+            Player* const member = ref->GetSource();
+            if (!member || !GET_PLAYERBOT_AI(member) || !PlayerbotAI::IsTank(member))
+                continue;
+            // Another map may be updating on another thread: its name only.
+            if (!member->IsInWorld() || member->GetMap() != map)
+                return "Your tank " + member->GetName() + " is not in this instance with you.";
+            if (!member->IsAlive())
+                return "Your tank " + member->GetName() + " is dead: raise them first.";
+        }
+    return "No tank bot found in your group.";
+}
+
 Player* DcLeaderSignal::FindTerminalDriver(Player* bot)
 {
     Player* owner = FindRunOwner(bot);

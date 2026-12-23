@@ -13,6 +13,29 @@
 #include "Playerbots.h"
 #include "Util/DcPlayerbotsExclusionType.h"
 
+namespace
+{
+    // The keywords that act on a run already going, for a living tank or a dead one.
+    void AddRunCommands(std::vector<TriggerNode*>& triggers)
+    {
+        constexpr float chatRel = DcRel::Chat;
+        triggers.push_back(new TriggerNode("dc off",            { NextAction("dc off",    chatRel) }));
+        triggers.push_back(new TriggerNode("dungeon clear off", { NextAction("dc off",    chatRel) }));
+        triggers.push_back(new TriggerNode("dc skip",           { NextAction("dc skip",   chatRel) }));
+        // Single toggle: pauses when running, resumes when paused.
+        triggers.push_back(new TriggerNode("dc pause",            { NextAction("dc pause", chatRel) }));
+        triggers.push_back(new TriggerNode("dungeon clear pause", { NextAction("dc pause", chatRel) }));
+        // Advanced-pull toggle (`dc pull [on|off]`). The keyword trigger keys differ
+        // from the engine "dungeon clear pull" trigger to avoid a creator collision:
+        // "dungeon clear pull keyword" listens for the chat phrase "dungeon clear pull".
+        triggers.push_back(new TriggerNode("dc pull",                  { NextAction("dc pull", chatRel) }));
+        triggers.push_back(new TriggerNode("dungeon clear pull keyword", { NextAction("dc pull", chatRel) }));
+        triggers.push_back(new TriggerNode("dc status",         { NextAction("dc status", chatRel) }));
+        triggers.push_back(new TriggerNode("dc bosses",         { NextAction("dc bosses", chatRel) }));
+        triggers.push_back(new TriggerNode("dc wing",           { NextAction("dc wing",   chatRel) }));
+    }
+}
+
 void DungeonClearStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     // Highest priority: bail out on death.
@@ -506,20 +529,7 @@ void DungeonClearStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     constexpr float chatRel = DcRel::Chat;
     triggers.push_back(new TriggerNode("dc on",             { NextAction("dc on",     chatRel) }));
     triggers.push_back(new TriggerNode("dungeon clear on",  { NextAction("dc on",     chatRel) }));
-    triggers.push_back(new TriggerNode("dc off",            { NextAction("dc off",    chatRel) }));
-    triggers.push_back(new TriggerNode("dungeon clear off", { NextAction("dc off",    chatRel) }));
-    triggers.push_back(new TriggerNode("dc skip",           { NextAction("dc skip",   chatRel) }));
-    // Single toggle: pauses when running, resumes when paused.
-    triggers.push_back(new TriggerNode("dc pause",            { NextAction("dc pause", chatRel) }));
-    triggers.push_back(new TriggerNode("dungeon clear pause", { NextAction("dc pause", chatRel) }));
-    // Advanced-pull toggle (`dc pull [on|off]`). The keyword trigger keys differ
-    // from the engine "dungeon clear pull" trigger to avoid a creator collision:
-    // "dungeon clear pull keyword" listens for the chat phrase "dungeon clear pull".
-    triggers.push_back(new TriggerNode("dc pull",                  { NextAction("dc pull", chatRel) }));
-    triggers.push_back(new TriggerNode("dungeon clear pull keyword", { NextAction("dc pull", chatRel) }));
-    triggers.push_back(new TriggerNode("dc status",         { NextAction("dc status", chatRel) }));
-    triggers.push_back(new TriggerNode("dc bosses",         { NextAction("dc bosses", chatRel) }));
-    triggers.push_back(new TriggerNode("dc wing",           { NextAction("dc wing",   chatRel) }));
+    AddRunCommands(triggers);
     // Main Tank mode only: the player's go for a held encounter start. A
     // separate action from `.dc go <boss>` (DcGoAction, command/addon path),
     // and inert unless the speaker leads in Main Tank mode.
@@ -529,6 +539,11 @@ void DungeonClearStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 void DungeonClearStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
 {
     multipliers.push_back(new DungeonClearMultiplier(botAI));
+}
+
+void DungeonClearDeadStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
+{
+    AddRunCommands(triggers);
 }
 
 void DungeonClearCombatStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)

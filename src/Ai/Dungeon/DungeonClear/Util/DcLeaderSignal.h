@@ -10,6 +10,7 @@
 #include "ObjectGuid.h"
 #include "Position.h"
 
+#include <string>
 #include <vector>
 
 class Creature;
@@ -54,6 +55,14 @@ public:
     // Use this (not FindLeaderTank) wherever the question is "what is this RUN's
     // state", and FindLeaderTank wherever it is "who is DRIVING right now".
     static Player* FindRunOwner(Player* bot);
+
+    // The bot a `dc` command acts on: the owner of the run, dead or alive, else
+    // the elected leader. The moment the tank dies is when a player reaches for
+    // `dc off` or `dc status`, and a second tank left standing owns no run to stop.
+    static Player* FindCommandTank(Player* reference);
+
+    // Why FindCommandTank found nobody, in words for the player who asked.
+    static std::string WhyNoCommandTank(Player* reference);
 
     // Elects the single member that runs the TERMINAL rungs — the party-died
     // bailout and the all-cleared completion. These two are not driving decisions;

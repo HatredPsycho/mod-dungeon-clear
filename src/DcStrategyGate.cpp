@@ -28,6 +28,7 @@ namespace
 {
     char const* const kNonCombat = "dungeon clear";
     char const* const kCombat    = "dungeon clear combat";
+    char const* const kDead      = "dungeon clear dead";
 
     // Strip-time cleanup. A bot that is losing the DC strategies must not carry
     // any live run state past the triggers that owned it:
@@ -128,6 +129,15 @@ namespace DcStrategyGate
 
         bool const hasNon = botAI->HasStrategy(kNonCombat, BOT_STATE_NON_COMBAT);
         bool const hasCmb = botAI->HasStrategy(kCombat, BOT_STATE_COMBAT);
+
+        // The dead engine's chat keywords, apart from the plan below: they hold no
+        // run state, so nothing is torn down with them.
+        switch (Decide(inDungeon, botAI->HasStrategy(kDead, BOT_STATE_DEAD)))
+        {
+            case Action::Install: botAI->ChangeStrategy("+dungeon clear dead", BOT_STATE_DEAD); break;
+            case Action::Strip:   botAI->ChangeStrategy("-dungeon clear dead", BOT_STATE_DEAD); break;
+            case Action::None:    break;
+        }
 
         // Each strategy in the engine it does NOT belong to. Never correct; see
         // the Plan comment in the header for how a bot gets into that state and

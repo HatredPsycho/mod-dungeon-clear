@@ -84,11 +84,8 @@ namespace
         }
 
         if (!DungeonClearDispatch::DispatchToTankBots(issuer, action, param))
-            // Without a tank the bot-side refusal never runs: say the instance's
-            // own reason, not a missing tank (Manastorm, 02/11).
-            handler->SendSysMessage(issuer->GetMap() && issuer->GetMap()->IsScriptedPrivateInstance()
-                                        ? "Not available in this instance."
-                                        : "No tank bot found in your group.");
+            // Without a tank the bot-side refusal never runs: say the reason here.
+            handler->SendSysMessage(DcLeaderSignal::WhyNoCommandTank(issuer));
 
         return true;
     }

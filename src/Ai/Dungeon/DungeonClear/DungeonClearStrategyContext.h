@@ -20,11 +20,14 @@ public:
         creators["dungeon clear"] = &DungeonClearStrategyContext::dungeon_clear;
         // Combat-engine companion holding the advanced-pull maneuver trigger.
         creators["dungeon clear combat"] = &DungeonClearStrategyContext::dungeon_clear_combat;
+        // Dead-engine companion: the chat keywords only.
+        creators["dungeon clear dead"] = &DungeonClearStrategyContext::dungeon_clear_dead;
     }
 
 private:
     static Strategy* dungeon_clear(PlayerbotAI* ai) { return new DungeonClearStrategy(ai); }
     static Strategy* dungeon_clear_combat(PlayerbotAI* ai) { return new DungeonClearCombatStrategy(ai); }
+    static Strategy* dungeon_clear_dead(PlayerbotAI* ai) { return new DungeonClearDeadStrategy(ai); }
 };
 
 #endif

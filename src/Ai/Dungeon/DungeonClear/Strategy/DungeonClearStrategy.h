@@ -57,4 +57,15 @@ public:
     bool HasTargetExclusions() const override;
 };
 
+// The `dc` chat keywords of a dead bot. The dead engine carries none of the
+// strategies above, so a tank that died heard no `dc off`: the keyword stayed
+// latched and fired once it was raised, long after the player meant it.
+class DungeonClearDeadStrategy : public Strategy
+{
+public:
+    DungeonClearDeadStrategy(PlayerbotAI* botAI) : Strategy(botAI) {}
+    std::string const getName() override { return "dungeon clear dead"; }
+    void InitTriggers(std::vector<TriggerNode*>& triggers) override;
+};
+
 #endif
