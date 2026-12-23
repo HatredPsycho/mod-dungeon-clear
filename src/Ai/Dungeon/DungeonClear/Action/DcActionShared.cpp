@@ -344,7 +344,7 @@ namespace DcActionShared
                         unboost(member);
         }
         DcStatusPublisher::SendAddonMessage(botAI, "CHAT\t" + reason);
-        botAI->DoSpecificAction("dc status", Event(), true);
+        RefreshStatus(botAI);
 
         // Run-end observer for the `.dc test` harness — cheap GUID compare,
         // no-op unless this leader is the monitored test run's tank.
@@ -356,9 +356,10 @@ namespace DcActionShared
     // to fire, and that `dc status` can report. Announces the reason in party
     // chat the first time it changes — repeats are suppressed until either
     // the reason text changes or `dc skip`/`dc on`/`dc off` clears it.
-    void StallDungeonClear(PlayerbotAI* botAI, std::string const& reason)
+    void StallDungeonClear(PlayerbotAI* botAI, std::string const& reason, StallExit exit)
     {
         AiObjectContext* ctx = botAI->GetAiObjectContext();
+        DcRun::Of(ctx).stallCanMoveOn = exit == StallExit::NextBoss;
         ctx->GetValue<std::string&>(DcKey::StallReason)->Get() = reason;
         ctx->GetValue<DcApproachState&>(DcKey::ApproachState)->Get().doorOwnsStallReason = false;
 
@@ -366,8 +367,16 @@ namespace DcActionShared
         if (lastSaid != reason)
         {
             lastSaid = reason;
-            DcStatusPublisher::SendAddonMessage(botAI, "CHAT\t" + reason);
-            botAI->DoSpecificAction("dc status", Event(), true);
+            DcRunState& run = DcRun::Of(ctx);
+            uint32 const now = getMSTime();
+            if (run.stallSaid != reason || getMSTimeDiff(run.stallSaidMs, now) >= DC_STALL_SAY_AGAIN_MS)
+            {
+                run.stallSaid = reason;
+                run.stallSaidMs = now;
+                LOG_INFO("playerbots.dungeonclear", "[DC:{}] stalled: {}", botAI->GetBot()->GetName(), reason);
+                DcStatusPublisher::SendAddonMessage(botAI, "CHAT\t" + reason);
+            }
+            RefreshStatus(botAI);
         }
     }
 
@@ -379,6 +388,57 @@ namespace DcActionShared
             ->GetValue<DcApproachState&>(DcKey::ApproachState)
             ->Get()
             .doorOwnsStallReason = true;
+    }
+
+
+    void RefreshStatus(PlayerbotAI* botAI)
+    {
+        botAI->DoSpecificAction("dc status", Event("dc", "refresh"), true);
+    }
+
+
+    void SkipBoss(PlayerbotAI* botAI, DungeonBossInfo const& current)
+    {
+        AiObjectContext* context = botAI->GetAiObjectContext();
+        std::unordered_set<uint32>& skipped =
+            context->GetValue<std::unordered_set<uint32>&>(DcKey::Skipped)->Get();
+        skipped.insert(current.entry);
+
+        // New target gets a clean slate (abort any in-flight pull on the old target).
+        context->GetValue<DcPullContext&>(DcKey::PullContext)->Get().Reset();
+        DcRun::Of(context).selectedBossEntry = 0u;
+        // New target gets a clean approach FSM: counters, latches, loot-yield anchor,
+        // position sentinel + committed boss, and the long-path cache (so the next
+        // Advance tick rebuilds the route for the new target) all reset in lockstep.
+        context->GetValue<DcApproachState&>(DcKey::ApproachState)->Get().Reset();
+        context->GetValue<std::string&>(DcKey::StallReason)->Get().clear();
+        context->GetValue<std::string&>(DcKey::LastSaidReason)->Get().clear();
+        context->GetValue<ObjectGuid>(DcKey::FallbackTarget)->Set(ObjectGuid::Empty);
+        context->GetValue<ObjectGuid>(DcKey::EngageTrashTarget)->Set(ObjectGuid::Empty);
+        context->GetValue<uint32>(DcKey::CurrentHop)->Set(0u);
+        context->GetValue<ChunkedPathfinder::Result&>(DcKey::LongPath)->Reset();
+        context->GetValue<DungeonFollowerState&>(DcKey::FollowerState)->Get() = DungeonFollowerState{};
+
+        // Force the cached next-boss value to recompute on next call.
+        context->GetValue<std::optional<DungeonBossInfo>>(DcKey::NextDungeonBoss)->Reset();
+        std::optional<DungeonBossInfo> const after =
+            context->GetValue<std::optional<DungeonBossInfo>>(DcKey::NextDungeonBoss)->Get();
+
+        if (after.has_value())
+        {
+            DcStatusPublisher::SendAddonMessage(botAI, "CHAT\tSkipped " + current.name + ". Heading to " + after->name +
+                                                           ".");
+        }
+        else
+        {
+            DcStatusPublisher::SendAddonMessage(botAI, "CHAT\tSkipped " + current.name +
+                                                           ". No bosses left \xe2\x80\x94 disabling.");
+            DcRun::Of(context).enabled = false;
+            DcStatusPublisher::UnmarkActiveTank(botAI->GetBot()->GetGUID());
+        }
+
+        // Trigger instant status addon message update
+        RefreshStatus(botAI);
     }
 
 

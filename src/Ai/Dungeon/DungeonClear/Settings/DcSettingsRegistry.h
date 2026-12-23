@@ -234,6 +234,12 @@ inline constexpr DcSettingDef kDcSettings[] =
     // unannounced. Once per boss per run. See DcWaitAtBossDecision.h.
     { "WaitAtBoss",             DcType::Bool,   0,   0,   1,  true  },
 
+    // Seconds a run with a player in it stands before a boss it cannot reach (not
+    // spawned, no route) before it goes on to the next one, announced at half
+    // time. Never past the last boss, nor an event the player has to finish.
+    // 0 waits for `dc skip`. See DcBlockWatch.
+    { "UnreachableBossTimeout", DcType::UInt,  60,   0, 3600, false },
+
     { "PreventBotRelease",     DcType::Bool,   1,   0,   1,  true  },
 
     // Diagnostics: record every boss-approach decision (the pure DecideApproach

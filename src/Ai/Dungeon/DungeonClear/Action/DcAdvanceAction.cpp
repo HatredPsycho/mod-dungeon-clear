@@ -623,7 +623,8 @@ namespace
             swim.Reset();
             DcMovement::ResolveEscortConflict(bot);
             StallDungeonClear(botAI,
-                "Tried to swim across but got stuck underwater. Use 'dc skip' to move on.");
+                "Tried to swim across but got stuck underwater. Use 'dc skip' to move on.",
+                StallExit::NextBoss);
             return true;
         }
 
@@ -1006,12 +1007,13 @@ DungeonClearAdvanceAction::Step DungeonClearAdvanceAction::TryBossNotPresentStal
         float const distToBoss = bot->GetDistance(next->x, next->y, next->z);
         if (distToBoss <= DC_BOSS_GRID_LOADED_RANGE)
         {
-            LOG_INFO("playerbots.dungeonclear",
+            LOG_DEBUG("playerbots.dungeonclear",
                      "[DC:{}] {} not in creature store at {:.0f}yd (<={:.0f}, grid "
                      "loaded) -> stalling: genuinely not spawned",
                      bot->GetName(), next->name, distToBoss, DC_BOSS_GRID_LOADED_RANGE);
             StallDungeonClear(botAI,
-                "Can't reach " + next->name + ": not spawned on this map. Use 'dc skip' to move to the next boss.");
+                "Can't reach " + next->name + ": not spawned on this map. Use 'dc skip' to move to the next boss.",
+                StallExit::NextBoss);
             return Step::ReturnFalse;
         }
         LOG_DEBUG("playerbots.dungeonclear",
@@ -1235,7 +1237,8 @@ DungeonClearAdvanceAction::Step DungeonClearAdvanceAction::DoStuckRecover(Advanc
         appr.nudgeAttempts = 0;
         StallDungeonClear(botAI,
             "Stuck near " + next->name + " — not making forward progress. "
-            "I'll try to clear nearby mobs; use 'dc skip' if it persists.");
+            "I'll try to clear nearby mobs; use 'dc skip' if it persists.",
+            StallExit::NextBoss);
         return Step::ReturnFalse;
     }
     return Step::ReturnFalse;
@@ -1611,7 +1614,8 @@ DungeonClearAdvanceAction::Step DungeonClearAdvanceAction::DoLongPathUnreachable
     StallDungeonClear(botAI,
         "Can't path to " + next->name + ": " +
         (path.failureReason.empty() ? "no navigable route" : path.failureReason) +
-        ". I'll try to clear intervening mobs; if that doesn't help, 'dc skip' to move on.");
+        ". I'll try to clear intervening mobs; if that doesn't help, 'dc skip' to move on.",
+        StallExit::NextBoss);
     return Step::ReturnFalse;
 }
 
@@ -2066,7 +2070,8 @@ DungeonClearAdvanceAction::Step DungeonClearAdvanceAction::DoHopDoneEscalation(
     StallDungeonClear(botAI,
         "Can't reach " + next->name + ": the route dead-ends short of it "
         "(likely on a ledge or across a gap the navmesh doesn't span). "
-        "Use 'dc skip' to move to the next boss.");
+        "Use 'dc skip' to move to the next boss.",
+        StallExit::NextBoss);
     return Step::ReturnFalse;
 }
 
@@ -2331,7 +2336,8 @@ DungeonClearAdvanceAction::Step DungeonClearAdvanceAction::DoOffLineRejoin(Advan
     follower = DungeonFollowerState{};
     StallDungeonClear(botAI,
         "Stuck off the route to " + next->name + " — I can't path back to it from here. "
-        "I'll try to clear nearby mobs; use 'dc skip' if it persists.");
+        "I'll try to clear nearby mobs; use 'dc skip' if it persists.",
+        StallExit::NextBoss);
     return Step::ReturnFalse;
 }
 
@@ -2492,7 +2498,8 @@ DungeonClearAdvanceAction::Step DungeonClearAdvanceAction::DoMoveToFallback(Adva
             follower = DungeonFollowerState{};
             StallDungeonClear(botAI,
                 "Stuck near " + next->name + " — I have a path but movement isn't progressing. "
-                "I'll try to clear nearby mobs; use 'dc skip' if it persists.");
+                "I'll try to clear nearby mobs; use 'dc skip' if it persists.",
+                StallExit::NextBoss);
             return Step::ReturnFalse;
         }
         return Step::ReturnFalse;
@@ -2585,7 +2592,7 @@ bool DungeonClearAdvanceAction::Execute(Event /*event*/)
         // Mode stays enabled so `dc skip` is still reachable, but there is
         // nothing to skip from at this point — the next-boss value is empty
         // because every remaining boss is dead or already skipped.
-        LOG_INFO("playerbots.dungeonclear",
+        LOG_DEBUG("playerbots.dungeonclear",
                  "[DC:{}] advance: no next boss (all dead/skipped) -> stalling",
                  bot->GetName());
         StallDungeonClear(botAI,

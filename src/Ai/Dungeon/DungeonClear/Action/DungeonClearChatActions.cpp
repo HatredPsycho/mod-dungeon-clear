@@ -410,7 +410,7 @@ bool DcOnAction::Execute(Event event)
     {
         std::string const why = mainTank->GetName() +
                                 " is Main Tank: DC follows their lead. Say \"tank main off\" first to let DC run the dungeon.";
-        DcStatusPublisher::SendAddonMessage(botAI, "CHAT	" + why);
+        DcStatusPublisher::SendAddonOnly(botAI, "CHAT	" + why);  // DcRefuse tells the rest
         DcRefuse(botAI, bot, why);
         return false;
     }
@@ -425,7 +425,7 @@ bool DcOnAction::Execute(Event event)
     if (std::string const refused = RefusedDifficulty(bot); !refused.empty())
     {
         std::string const why = "Dungeon clear is not enabled for " + refused + " dungeons on this realm.";
-        DcStatusPublisher::SendAddonMessage(botAI, "CHAT	" + why);
+        DcStatusPublisher::SendAddonOnly(botAI, "CHAT	" + why);  // DcRefuse tells the rest
         DcRefuse(botAI, bot, why);
         return false;
     }
@@ -525,7 +525,7 @@ bool DcOnAction::Execute(Event event)
                                                    ". Heading to " + target + ".");
 
     // Trigger instant status addon message update
-    botAI->DoSpecificAction("dc status", event, true);
+    DcActionShared::RefreshStatus(botAI);
     return true;
 }
 
@@ -603,7 +603,7 @@ bool DcSkipAction::Execute(Event event)
             context->GetValue<std::string&>(DcKey::StallReason)->Get().clear();
             context->GetValue<std::string&>(DcKey::LastSaidReason)->Get().clear();
             DcStatusPublisher::SendAddonMessage(botAI, "CHAT\tSkipped event '" + ev->name + "'.");
-            botAI->DoSpecificAction("dc status", event, true);
+            DcActionShared::RefreshStatus(botAI);
             return true;
         }
     }
@@ -615,42 +615,7 @@ bool DcSkipAction::Execute(Event event)
         return false;
     }
 
-    std::unordered_set<uint32>& skipped =
-        context->GetValue<std::unordered_set<uint32>&>(DcKey::Skipped)->Get();
-    skipped.insert(current->entry);
-
-    // New target gets a clean slate (abort any in-flight pull on the old target).
-    ResetPullTransient(context);
-    DcRun::Of(context).selectedBossEntry = 0u;
-    // New target gets a clean approach FSM: counters, latches, loot-yield anchor,
-    // position sentinel + committed boss, and the long-path cache (so the next
-    // Advance tick rebuilds the route for the new target) all reset in lockstep.
-    context->GetValue<DcApproachState&>(DcKey::ApproachState)->Get().Reset();
-    context->GetValue<std::string&>(DcKey::StallReason)->Get().clear();
-    context->GetValue<std::string&>(DcKey::LastSaidReason)->Get().clear();
-    context->GetValue<ObjectGuid>(DcKey::FallbackTarget)->Set(ObjectGuid::Empty);
-    context->GetValue<ObjectGuid>(DcKey::EngageTrashTarget)->Set(ObjectGuid::Empty);
-    context->GetValue<uint32>(DcKey::CurrentHop)->Set(0u);
-    context->GetValue<ChunkedPathfinder::Result&>(DcKey::LongPath)->Reset();
-    context->GetValue<DungeonFollowerState&>(DcKey::FollowerState)->Get() = DungeonFollowerState{};
-
-    // Force the cached next-boss value to recompute on next call.
-    context->GetValue<std::optional<DungeonBossInfo>>(DcKey::NextDungeonBoss)->Reset();
-    std::optional<DungeonBossInfo> after = AI_VALUE(std::optional<DungeonBossInfo>, DcKey::NextDungeonBoss);
-
-    if (after.has_value())
-    {
-        DcStatusPublisher::SendAddonMessage(botAI, "CHAT\tSkipped " + current->name + ". Heading to " + after->name + ".");
-    }
-    else
-    {
-        DcStatusPublisher::SendAddonMessage(botAI, "CHAT\tSkipped " + current->name + ". No bosses left \xe2\x80\x94 disabling.");
-        DcRun::Of(context).enabled = false;
-        DcStatusPublisher::UnmarkActiveTank(bot->GetGUID());
-    }
-
-    // Trigger instant status addon message update
-    botAI->DoSpecificAction("dc status", event, true);
+    DcActionShared::SkipBoss(botAI, *current);
     return true;
 }
 
@@ -679,7 +644,12 @@ bool DcStatusAction::Execute(Event event)
             << ". Skipped: " << skipped.size() << ".";
         if (!stall.empty())
             msg << " Stalled: " << stall;
-        DcStatusPublisher::SendAddonMessage(botAI, "CHAT\t" + msg.str());
+        // "refresh" follows a line that already said what happened: only the panel
+        // needs this one.
+        if (param == "refresh")
+            DcStatusPublisher::SendAddonOnly(botAI, "CHAT\t" + msg.str());
+        else
+            DcStatusPublisher::SendAddonMessage(botAI, "CHAT\t" + msg.str());
     }
 
     // The STATUS payload itself is built by the shared helper so the on-demand
@@ -1326,7 +1296,7 @@ bool DcGoAction::Execute(Event event)
 
     DcStatusPublisher::SendAddonMessage(botAI, "CHAT\tTargeting boss: " + matched->name + ". Navigating...");
 
-    botAI->DoSpecificAction("dc status", event, true);
+    DcActionShared::RefreshStatus(botAI);
     return true;
 }
 
@@ -1360,7 +1330,7 @@ bool DcPauseAction::Execute(Event event)
     std::string const intent = event.getParam();
     if ((intent == "pause" && paused) || (intent == "resume" && !paused))
     {
-        botAI->DoSpecificAction("dc status", event, true);
+        DcActionShared::RefreshStatus(botAI);
         return true;
     }
 
@@ -1390,7 +1360,7 @@ bool DcPauseAction::Execute(Event event)
             HaltAllMovement(bot);
 
         DcStatusPublisher::SendAddonMessage(botAI, "CHAT\tDungeon clear paused.");
-        botAI->DoSpecificAction("dc status", event, true);
+        DcActionShared::RefreshStatus(botAI);
         return true;
     }
 
@@ -1410,7 +1380,7 @@ bool DcPauseAction::Execute(Event event)
     std::optional<DungeonBossInfo> next = AI_VALUE(std::optional<DungeonBossInfo>, DcKey::NextDungeonBoss);
     std::string const target = next.has_value() ? next->name : "the next boss";
     DcStatusPublisher::SendAddonMessage(botAI, "CHAT\tResumed. Heading to " + target + ".");
-    botAI->DoSpecificAction("dc status", event, true);
+    DcActionShared::RefreshStatus(botAI);
     return true;
 }
 
@@ -1436,7 +1406,7 @@ bool DcResumeOnDoorOpenedAction::Execute(Event event)
     std::string const target = next.has_value() ? next->name : "the next boss";
     DcStatusPublisher::SendAddonMessage(
         botAI, "CHAT\tDoor opened \xe2\x80\x94 resuming. Heading to " + target + ".");
-    botAI->DoSpecificAction("dc status", event, true);
+    DcActionShared::RefreshStatus(botAI);
     return true;
 }
 
@@ -1503,7 +1473,7 @@ bool DcPullAction::Execute(Event event)
     else
         chat += std::string("disabled") + when + ".";
     DcStatusPublisher::SendAddonMessage(botAI, chat);
-    botAI->DoSpecificAction("dc status", event, true);
+    DcActionShared::RefreshStatus(botAI);
     return true;
 }
 

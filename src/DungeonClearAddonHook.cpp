@@ -203,7 +203,10 @@ public:
         if (!DcModule::IsEnabled())
             return;  // no run can exist, so no override store to clear
         if (player)
+        {
             DcSettings::ClearRun(player->GetGUID());
+            DcStatusPublisher::ForgetAddon(player->GetGUID());
+        }
     }
 
     // Block the core from relaying our own control messages to the rest of the
@@ -228,6 +231,7 @@ public:
         // in OnPlayerCanUseChat above; here we only act on the command.
         if (!IsDcAddonCommand(type, lang, msg))
             return;
+        DcStatusPublisher::NoteAddon(player->GetGUID());
 
         // Master switch: answer the panel instead of silently dropping every
         // button it presses. The relay suppression in OnPlayerCanUseChat still

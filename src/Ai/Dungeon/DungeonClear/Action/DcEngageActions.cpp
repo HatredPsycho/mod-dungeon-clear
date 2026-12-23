@@ -1043,7 +1043,7 @@ bool DungeonClearEngageTrashAction::Execute(Event /*event*/)
     return engaged;
 }
 
-bool DungeonClearEngageBossAction::Execute(Event event)
+bool DungeonClearEngageBossAction::Execute(Event /*event*/)
 {
     // Pause guard — same already-queued-action race as DungeonClearAdvanceAction.
     if (DcRun::Of(context).paused)
@@ -1087,7 +1087,8 @@ bool DungeonClearEngageBossAction::Execute(Event event)
         if (DcTargeting::HasPendingSummonEvent(bot, context, next->entry))
             return false;
         StallDungeonClear(botAI,
-            "Can't reach " + next->name + ": not spawned on this map. Use 'dc skip' to move to the next boss.");
+            "Can't reach " + next->name + ": not spawned on this map. Use 'dc skip' to move to the next boss.",
+            StallExit::NextBoss);
         return false;
     }
 
@@ -1134,7 +1135,7 @@ bool DungeonClearEngageBossAction::Execute(Event event)
             DcStatusPublisher::SendAddonMessage(
                 botAI, "CHAT\tWaiting at " + next->name +
                            " \xE2\x80\x94 hit Resume when your party is ready.");
-            botAI->DoSpecificAction("dc status", event, true);
+            RefreshStatus(botAI);
             return true;
         }
     }
@@ -1250,7 +1251,8 @@ bool DungeonClearEngageBossAction::Execute(Event event)
 
             StallDungeonClear(botAI,
                 "Can't pull " + next->name + " back to safe ground (the drag kept "
-                "failing). Use 'dc skip' to move to the next boss.");
+                "failing). Use 'dc skip' to move to the next boss.",
+                StallExit::NextBoss);
             return true;
         }
 
@@ -1444,7 +1446,8 @@ bool DungeonClearClearStalledAction::Execute(Event /*event*/)
         std::string const target_name = next.has_value() ? next->name : "the next boss";
         StallDungeonClear(botAI,
             "Stuck near " + target_name + " and no reachable mobs left to clear. "
-            "Use 'dc skip' to move on or 'dc off' to stop.");
+            "Use 'dc skip' to move on or 'dc off' to stop.",
+            StallExit::NextBoss);
         context->GetValue<ObjectGuid>(DcKey::FallbackTarget)->Set(ObjectGuid::Empty);
         return false;
     }
@@ -3042,7 +3045,7 @@ bool DungeonClearRecoverStrandedAction::Execute(Event /*event*/)
     return true;
 }
 
-bool DungeonClearDoorBlockedAction::Execute(Event event)
+bool DungeonClearDoorBlockedAction::Execute(Event /*event*/)
 {
     std::optional<DungeonBossInfo> next = AI_VALUE(std::optional<DungeonBossInfo>, DcKey::NextDungeonBoss);
     std::string const target = next.has_value() ? next->name : "the next boss";
@@ -3303,7 +3306,7 @@ bool DungeonClearDoorBlockedAction::Execute(Event event)
             // reach — Use() has no range check of its own.
             if (!timedOut && !bot->IsWithinDistInMap(door, DC_DOOR_USE_RANGE))
             {
-                LOG_INFO("playerbots.dungeonclear",
+                LOG_DEBUG("playerbots.dungeonclear",
                          "[DC:{}] door-blocked: entitled to open {} '{}' but "
                          "{:.1f}yd away (> {:.0f}yd) -> holding, not clicking",
                          bot->GetName(), door->GetGUID().ToString(),
@@ -3370,7 +3373,7 @@ bool DungeonClearDoorBlockedAction::Execute(Event event)
                      door ? door->GetGUID().ToString() : "(none)");
             DcStatusPublisher::SendAddonMessage(
                 botAI, "CHAT\t" + (timedOut ? timeoutReason : pauseReason));
-            botAI->DoSpecificAction("dc status", event, true);
+            RefreshStatus(botAI);
         }
         return true;
     };

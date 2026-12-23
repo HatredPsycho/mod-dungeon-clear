@@ -455,6 +455,21 @@ DungeonClear.UnreachableCombatPurgeSecs = 60
 DungeonClear.WaitAtBoss = 0
 
 #
+#    DungeonClear.UnreachableBossTimeout
+#        How long (seconds) the tank stands before a boss it cannot reach (not
+#        spawned, no route to it) before it goes on to the next one. It says so
+#        in party chat at half time: `dc pause` keeps it there, and
+#        `.dc go <boss>` comes back later. Never past the last boss of the dungeon, nor
+#        an event or a door the player has to deal with, and only when a player
+#        is in the group.
+#            0 = off (the run waits for `dc skip`)
+#
+#        Default: 60
+#
+
+DungeonClear.UnreachableBossTimeout = 60
+
+#
 #    DungeonClear.PartyMaxSpread
 #        Max distance (yards) the tank may lead a party member while clearing
 #        before it holds its advance and waits for everyone to catch up. Lower

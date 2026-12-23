@@ -159,9 +159,24 @@ namespace DcActionShared
     // DcTestRunManager::OnRunDisabled — a no-op outside a monitored test run).
     void DisableDungeonClear(PlayerbotAI* botAI, std::string const& reason);
 
+    // What lifts a stall besides progress: the player, or going on to the next
+    // boss after DungeonClear.UnreachableBossTimeout (DcBlockWatch).
+    enum class StallExit
+    {
+        Player,
+        NextBoss
+    };
+
     // Mode stays enabled; set a stall reason the fallback trigger / `dc status`
     // read, announced once per reason change.
-    void StallDungeonClear(PlayerbotAI* botAI, std::string const& reason);
+    void StallDungeonClear(PlayerbotAI* botAI, std::string const& reason, StallExit exit = StallExit::Player);
+
+    // Leave `current` out of the run and head to the next boss: `dc skip`, and a
+    // boss given up on. Not from inside the advance ladder, whose state it resets.
+    void SkipBoss(PlayerbotAI* botAI, DungeonBossInfo const& current);
+
+    // Refresh the panel after a command or an event; not a report the player asked for.
+    void RefreshStatus(PlayerbotAI* botAI);
 
     // StallDungeonClear for the door-blocked action: the reason is marked as the
     // door's, so the blocking-door value clears it the moment it stops naming a

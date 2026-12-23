@@ -57,6 +57,7 @@
 #include "Ai/Dungeon/DungeonClear/Data/DungeonBossInfo.h"
 #include "Ai/Dungeon/DungeonClear/Util/ChunkedPathfinder.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcCombatFlag.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcBlockWatch.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRezRecovery.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcSmartRest.h"
 #include "Ai/Dungeon/DungeonClear/Util/DungeonEventExecutor.h"
@@ -78,6 +79,11 @@ namespace
         uint64 lastBossSig = 0;
         bool primed = false;
     };
+
+    // Players whose client has sent an addon command since they logged in. The
+    // commands and the bots' lines run on different map threads.
+    std::unordered_set<ObjectGuid> g_dcAddonPlayers;
+    std::mutex g_dcAddonPlayersMutex;
 
     std::map<ObjectGuid, DcPushState> g_dcActiveTanks;
     std::mutex g_dcActiveTanksMutex;
@@ -181,7 +187,43 @@ namespace
     }
 }
 
+void DcStatusPublisher::NoteAddon(ObjectGuid player)
+{
+    std::lock_guard<std::mutex> lock(g_dcAddonPlayersMutex);
+    g_dcAddonPlayers.insert(player);
+}
+
+void DcStatusPublisher::ForgetAddon(ObjectGuid player)
+{
+    std::lock_guard<std::mutex> lock(g_dcAddonPlayersMutex);
+    g_dcAddonPlayers.erase(player);
+}
+
 void DcStatusPublisher::SendAddonMessage(PlayerbotAI* botAI, std::string const& msg)
+{
+    SendAddonOnly(botAI, msg);
+
+    constexpr std::string_view chat = "CHAT\t";
+    Player* bot = botAI->GetBot();
+    if (!bot || !bot->GetGroup() || msg.compare(0, chat.size(), chat) != 0)
+        return;
+
+    std::vector<Player*> receivers = botAI->GetRealPlayersInGroup();
+    {
+        std::lock_guard<std::mutex> lock(g_dcAddonPlayersMutex);
+        std::erase_if(receivers, [](Player* p) { return g_dcAddonPlayers.count(p->GetGUID()) != 0; });
+    }
+    if (receivers.empty())
+        return;
+
+    WorldPacket data;
+    ChatHandler::BuildChatPacket(data, CHAT_MSG_PARTY, LANG_UNIVERSAL, bot->GetGUID(), ObjectGuid::Empty,
+                                 msg.substr(chat.size()), CHAT_TAG_NONE, bot->GetName());
+    for (Player* receiver : receivers)
+        ServerFacade::instance().SendPacket(receiver, &data);
+}
+
+void DcStatusPublisher::SendAddonOnly(PlayerbotAI* botAI, std::string const& msg)
 {
     Player* bot = botAI->GetBot();
     if (!bot || !bot->GetGroup())
@@ -574,5 +616,8 @@ void DcStatusPublisher::TickStatusPushes(uint32 diff)
             // BOSS* / BOSS_END framing and per-boss status logic live in one
             // place. "addon" param suppresses the chat echo.
             botAI->DoSpecificAction("dc bosses", Event("dc push", "addon"), true);
+
+        // Last: it may move the run on to another boss.
+        DcBlockWatch::Tick(botAI);
     }
 }

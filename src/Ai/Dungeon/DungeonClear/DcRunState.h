@@ -16,6 +16,7 @@
 #include "ObjectGuid.h"
 #include "Timer.h"
 
+#include "Ai/Dungeon/DungeonClear/Util/DcBlockNotice.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcChessConductor.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunProgress.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunWing.h"
@@ -225,6 +226,14 @@ struct DcRunState
     uint32 restWaitSinceMs = 0;
     uint32 restWaitSeenMs = 0;   // last tick that waited on it
     bool   restWaitReleased = false;
+
+    // === standing still (leader-owned) ============================================
+    // Whether the current stall may be left behind by going on to the next boss
+    // (set with the stall reason), and since when it lasts. See DcBlockWatch.
+    bool   stallCanMoveOn = false;
+    std::string stallSaid;       // the last stall announced
+    uint32 stallSaidMs = 0;
+    DcBlockNotice::Clock blockNotice;
 
     // === Sunken Temple — back to the Avatar before the Shade (leader-owned) =======
     // How many times the muster before the Shade of Eranikus found him still
