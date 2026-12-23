@@ -1611,10 +1611,11 @@ DungeonClearAdvanceAction::Step DungeonClearAdvanceAction::DoLongPathUnreachable
     // (NOPATH, FARFROMPOLY_START, etc.). The stalled-fallback action
     // takes over from here, picking off whatever reachable hostiles
     // remain to potentially unblock the route.
+    // The builder's own words are for the log.
+    LOG_DEBUG("playerbots.dungeonclear", "[DC:{}] can't path to {}: {}", bot->GetName(), next->name,
+              path.failureReason);
     StallDungeonClear(botAI,
-        "Can't path to " + next->name + ": " +
-        (path.failureReason.empty() ? "no navigable route" : path.failureReason) +
-        ". I'll try to clear intervening mobs; if that doesn't help, 'dc skip' to move on.",
+        "Can't path to " + next->name + ": no navigable route. I'll try to clear intervening mobs; if that doesn't help, 'dc skip' to move on.",
         StallExit::NextBoss);
     return Step::ReturnFalse;
 }
