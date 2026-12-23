@@ -45,6 +45,7 @@ ACCESSOR = "Settings/DcSettings.cpp"
 ALLOWLIST = {
     "DungeonClear.TestRun.DriverCharacter",
     "DungeonClear.TestRun.DriverAccount",
+    "DungeonClear.DungeonQueueFill.PreferGuild",
 }
 
 CALL = re.compile(r"sConfigMgr->Get\w*\s*(?:<[^>;]*>)?\s*\(")
