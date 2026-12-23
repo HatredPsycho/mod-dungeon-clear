@@ -10,6 +10,9 @@
 #include <cmath>
 #include <cstddef>
 #include <mutex>
+#include <optional>
+#include <shared_mutex>
+#include <string>
 #include <unordered_map>
 
 #include "Config.h"
@@ -25,12 +28,30 @@
 namespace
 {
     // Per-run override store, keyed by the run's leader-tank GUID. Values are
-    // stored as doubles already clamped/normalised by SetOverride. Accessed only
-    // from the map thread (config reads during the AI tick, and the addon hook's
-    // OnPlayerBeforeSendChatMessage, both run there), so no lock is needed — and
-    // the worker-thread centering path never reaches here because its keys are
-    // server-only (see GetRaw).
+    // stored as doubles already clamped/normalised by SetOverride. Shared by every
+    // run of the server, and each map may be updated on its own thread
+    // (MapUpdate.Threads): a bot reads its settings here while a raid muster on
+    // another map writes, so every access holds the lock. Never call out while
+    // holding it.
     std::unordered_map<ObjectGuid, std::unordered_map<std::string, double>> g_overrides;
+    std::shared_mutex g_overridesMutex;
+    // How many runs have an override: usually none, and then the reads (several
+    // per bot per tick) skip the lock.
+    std::atomic<std::size_t> g_overrideRuns{0};
+
+    std::optional<double> FindOverride(ObjectGuid owner, char const* key)
+    {
+        if (g_overrideRuns.load(std::memory_order_acquire) == 0)
+            return std::nullopt;
+        std::shared_lock<std::shared_mutex> lock(g_overridesMutex);
+        auto const runIt = g_overrides.find(owner);
+        if (runIt == g_overrides.end())
+            return std::nullopt;
+        auto const keyIt = runIt->second.find(key);
+        if (keyIt == runIt->second.end())
+            return std::nullopt;
+        return keyIt->second;
+    }
 
     std::string FullKey(char const* keySuffix)
     {
@@ -311,15 +332,8 @@ namespace
     double GetRaw(ObjectGuid owner, DcSettingDef const& d, Player* mapCtx = nullptr)
     {
         if (d.playerFacing && !owner.IsEmpty())
-        {
-            auto const runIt = g_overrides.find(owner);
-            if (runIt != g_overrides.end())
-            {
-                auto const keyIt = runIt->second.find(d.key);
-                if (keyIt != runIt->second.end())
-                    return keyIt->second;  // already clamped at SetOverride time
-            }
-        }
+            if (std::optional<double> const value = FindOverride(owner, d.key))
+                return *value;  // already clamped at SetOverride time
         bool const hasRaid   = HasRaidLayer(d);
         bool const hasHeroic = HasHeroicLayer(d);
         if (hasRaid || hasHeroic)
@@ -444,12 +458,24 @@ namespace DcSettings
             return false;
         }
 
+        // "nan" is a number to strtod, and no clamp holds it.
+        if (!std::isfinite(rawValue))
+        {
+            if (err)
+                *err = "invalid value";
+            return false;
+        }
+
         double v = std::clamp(rawValue, d->minVal, d->maxVal);
         // Discrete types snap to whole numbers (bool collapses to 0/1 via clamp).
         if (d->type != DcType::Float)
             v = std::round(v);
 
-        g_overrides[runOwner][d->key] = v;
+        {
+            std::unique_lock<std::shared_mutex> lock(g_overridesMutex);
+            g_overrides[runOwner][d->key] = v;
+            g_overrideRuns.store(g_overrides.size(), std::memory_order_release);
+        }
         LOG_DEBUG("playerbots.dungeonclear",
                   "DcSettings: override {} = {} for run {}", d->key, v,
                   runOwner.ToString());
@@ -458,32 +484,26 @@ namespace DcSettings
 
     void ResetOverride(ObjectGuid runOwner, std::string const& key)
     {
+        std::unique_lock<std::shared_mutex> lock(g_overridesMutex);
         auto const runIt = g_overrides.find(runOwner);
         if (runIt == g_overrides.end())
             return;
 
-        if (key.empty())
-        {
+        if (!key.empty())
+            runIt->second.erase(key);
+        if (key.empty() || runIt->second.empty())
             g_overrides.erase(runIt);
-            return;
-        }
-
-        runIt->second.erase(key);
-        if (runIt->second.empty())
-            g_overrides.erase(runIt);
+        g_overrideRuns.store(g_overrides.size(), std::memory_order_release);
     }
 
     void ClearRun(ObjectGuid runOwner)
     {
-        g_overrides.erase(runOwner);
+        ResetOverride(runOwner, "");
     }
 
     bool HasOverride(ObjectGuid runOwner, char const* key)
     {
-        auto const runIt = g_overrides.find(runOwner);
-        if (runIt == g_overrides.end())
-            return false;
-        return runIt->second.find(key) != runIt->second.end();
+        return FindOverride(runOwner, key).has_value();
     }
 
     double GetEffectiveRaw(ObjectGuid runOwner, DcSettingDef const& def)
