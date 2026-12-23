@@ -8,6 +8,7 @@
 #include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPlayerLed.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPlayerLedEvents.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcTextQuery.h"
 
 #include <algorithm>
 #include <cctype>
@@ -1152,25 +1153,19 @@ bool DcGoAction::Execute(Event event)
         return false;
     }
 
-    bool isNumeric = !param.empty() && std::all_of(param.begin(), param.end(), ::isdigit);
-    std::string query = param;
-    std::transform(query.begin(), query.end(), query.begin(), ::tolower);
+    std::optional<uint32> const wantedEntry = DcTextQuery::Entry(param);
+    std::string const query = DcTextQuery::Lower(param);
 
     // Entry match first, then a case-insensitive name substring.
     auto const findIn = [&](std::vector<DungeonBossInfo> const& list) -> DungeonBossInfo const*
     {
-        if (isNumeric)
-        {
-            uint32 const entry = std::stoul(param);
+        if (wantedEntry)
             for (auto const& info : list)
-                if (info.entry == entry)
+                if (info.entry == *wantedEntry)
                     return &info;
-        }
         for (auto const& info : list)
         {
-            std::string name = info.name;
-            std::transform(name.begin(), name.end(), name.begin(), ::tolower);
-            if (name.find(query) != std::string::npos)
+            if (DcTextQuery::Lower(info.name).find(query) != std::string::npos)
                 return &info;
         }
         return nullptr;
@@ -1230,11 +1225,10 @@ bool DcGoAction::Execute(Event event)
         DcDiffKey const goDifficulty = DcDifficulty::Of(bot->GetMap());
         for (DungeonEvent const* ev : DungeonEventRegistry::Conditional(bot->GetMapId(), goDifficulty))
         {
-            bool keyMatch = isNumeric &&
-                std::stoul(param) == DungeonEventExecutor::ConditionalLatchKey(ev->id);
-            std::string evName = ev->name;
-            std::transform(evName.begin(), evName.end(), evName.begin(), ::tolower);
-            bool nameMatch = !isNumeric && evName.find(query) != std::string::npos;
+            bool const keyMatch =
+                wantedEntry && *wantedEntry == DungeonEventExecutor::ConditionalLatchKey(ev->id);
+            bool const nameMatch =
+                !wantedEntry && DcTextQuery::Lower(ev->name).find(query) != std::string::npos;
             if (!keyMatch && !nameMatch)
                 continue;
 
