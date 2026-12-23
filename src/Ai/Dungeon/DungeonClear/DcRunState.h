@@ -242,7 +242,8 @@ struct DcRunState
     std::vector<DcBlockNotice::Said> stallsSaid;
     DcBlockNotice::Clock blockNotice;
     DcBlockNotice::GiveUps giveUps;
-    std::unordered_set<uint32> givenUp;  // the skipped bosses nobody asked to skip, for the run log
+    std::unordered_set<uint32> givenUp;  // the skipped bosses nobody asked to skip, for the run log;
+                                         // kept with the skipped ones. Survives Reset()
 
     // === Sunken Temple — back to the Avatar before the Shade (leader-owned) =======
     // How many times the muster before the Shade of Eranikus found him still
@@ -884,12 +885,14 @@ struct DcRunState
         DcRunWing::Latch wing = std::move(runWing);
         uint32 const instance = keptInstance;
         uint32 const pullSetting = keptPullSetting;
+        std::unordered_set<uint32> gaveUp = std::move(givenUp);
         *this = DcRunState{};
         eventProgressSeq = seq;
         testExtras = std::move(extras);
         runWing = std::move(wing);
         keptInstance = instance;
         keptPullSetting = pullSetting;
+        givenUp = std::move(gaveUp);
     }
 
     // Pause-cluster teardown — the resume path (manual `dc pause` resume AND the

@@ -1322,6 +1322,7 @@ bool DcTargeting::ResetCompletionLatchesForNewInstance(Player* bot, AiObjectCont
 
     clearedSet.clear();
     skippedSet.clear();
+    DcRun::Of(context).givenUp.clear();
     context->GetValue<std::unordered_set<uint32>&>(DcKey::SeenBosses)->Get().clear();
     context->GetValue<std::unordered_set<uint32>&>(DcKey::SeenDueEvents)->Get().clear();
     context->GetValue<uint32>(DcKey::StickyBoss)->Set(0u);

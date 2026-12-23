@@ -3187,7 +3187,7 @@ bool DcTestRunJob::TryWipeRetry(DcTestRun::Observation const& obs)
             if (bot->GetMaxPower(POWER_MANA))
                 bot->SetPower(POWER_MANA, bot->GetMaxPower(POWER_MANA));
             DcRunTravelGuard::AllowScope const allow;
-            if (bot->GetMapId() == alive->GetMapId())
+            if (DcPartyState::SameInstance(bot, alive))
                 bot->NearTeleportTo(alive->GetPositionX(), alive->GetPositionY(), alive->GetPositionZ(),
                                     alive->GetOrientation());
             else

@@ -491,7 +491,10 @@ bool DcOnAction::Execute(Event event)
     DcRun::Of(context).keptInstance = 0;
     DcRun::Of(context).selectedBossEntry = 0u;
     if (!again)
+    {
         context->GetValue<std::unordered_set<uint32>&>(DcKey::Skipped)->Get().clear();
+        DcRun::Of(context).givenUp.clear();
+    }
     context->GetValue<std::unordered_set<uint32>&>(DcKey::ClearedAnchors)->Get().clear();
     context->GetValue<std::unordered_set<uint32>&>(DcKey::SeenBosses)->Get().clear();
     context->GetValue<std::unordered_set<uint32>&>(DcKey::SeenDueEvents)->Get().clear();
