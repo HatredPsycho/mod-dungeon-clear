@@ -14,6 +14,7 @@
 #include "DcBreadcrumb.h"
 #include "DcCombatFlag.h"
 #include "DcHazard.h"
+#include "DcPatrolForecast.h"
 #include "DcZoneLine.h"
 #include "DungeonClearMath.h"
 #include "DungeonClearTuning.h"
@@ -49,6 +50,7 @@
 #include "Map.h"
 #include "ModelIgnoreFlags.h"
 #include "MotionMaster.h"
+#include "WaypointMgr.h"
 #include "ObjectAccessor.h"
 #include "Pet.h"
 #include "PathGenerator.h"
@@ -617,6 +619,84 @@ bool DcPullPlanner::ClassifyPullAdvanced(PlayerbotAI* botAI, Unit* target,
     }
     return advanced;
 }
+namespace
+{
+    // The weight, in thirds of an elite, of the patrols that will come within reach of `target` in the next
+    // `horizonMs`. One already there is in the estimate.
+    uint32 PatrolsComing(Player* bot, Unit* target, uint32 horizonMs, Creature*& first)
+    {
+        constexpr float SEARCH = 100.0f;
+        first = nullptr;
+        float const spread = DcSettings::GetFloat(bot, "PullCombatSpread");
+        std::list<Creature*> around;
+        Acore::AnyUnitInObjectRangeCheck check(target, SEARCH);
+        Acore::CreatureListSearcher<Acore::AnyUnitInObjectRangeCheck> searcher(target, around, check);
+        Cell::VisitObjects(target, searcher, SEARCH);
+
+        Creature* const pulled = target->ToCreature();
+        CreatureGroup const* const pulledGroup = pulled ? pulled->GetFormation() : nullptr;
+        uint32 weight = 0;
+        for (Creature* patrol : around)
+        {
+            if (!patrol || patrol == target || !patrol->IsAlive() || patrol->IsInCombat() || patrol->IsCritter() ||
+                !bot->IsHostileTo(patrol) || patrol->HasReactState(REACT_PASSIVE) ||
+                patrol->GetMotionMaster()->GetCurrentMovementGeneratorType() != WAYPOINT_MOTION_TYPE ||
+                DcEngageGeometry::IsDisplayedDead(patrol))
+                continue;
+            CreatureGroup const* const group = patrol->GetFormation();
+            if (group && group == pulledGroup)
+                continue;
+            float const reach = patrol->GetAggroRange(bot) + patrol->GetCombatReach() + spread;
+            auto const near = [&](DcPatrolForecast::Point const& at)
+            {
+                return std::fabs(at.z - target->GetPositionZ()) <= DC_Z_LEVEL_TOLERANCE &&
+                       target->GetExactDist2d(at.x, at.y) <= reach &&
+                       target->GetMap()->isInLineOfSight(at.x, at.y, at.z + 2.0f, target->GetPositionX(),
+                                                         target->GetPositionY(), target->GetPositionZ() + 2.0f,
+                                                         target->GetPhaseMask(), LINEOFSIGHT_CHECK_VMAP,
+                                                         VMAP::ModelIgnoreFlags::Nothing);
+            };
+            DcPatrolForecast::Point const from{patrol->GetPositionX(), patrol->GetPositionY(),
+                                               patrol->GetPositionZ()};
+            if (near(from))
+                continue;
+
+            // Only a path of the database: a script's own is not known to end where it began.
+            std::pair<uint32, uint32> const reached = patrol->GetCurrentWaypointInfo();
+            WaypointPath const* const path =
+                patrol->GetWaypointPath() && reached.second == patrol->GetWaypointPath()
+                    ? sWaypointMgr->GetPath(reached.second) : nullptr;
+            if (!path || path->Nodes.empty())
+                continue;
+            std::size_t next = 0;
+            std::vector<DcPatrolForecast::Node> nodes;
+            nodes.reserve(path->Nodes.size());
+            for (WaypointNode const& node : path->Nodes)
+            {
+                float const speed = node.Velocity > 0.0f ? node.Velocity
+                                    : patrol->GetSpeed(node.MoveType == WAYPOINT_MOVE_TYPE_RUN ? MOVE_RUN : MOVE_WALK);
+                nodes.push_back({{node.X, node.Y, node.Z}, speed, node.Delay});
+                if (node.Id == reached.first)
+                    next = nodes.size();
+            }
+            if (!DcPatrolForecast::ArrivesIn(from, nodes, next, horizonMs, near))
+                continue;
+
+            if (!first)
+                first = patrol;
+            if (!group)
+            {
+                weight += patrol->isElite() ? 3 : 1;
+                continue;
+            }
+            for (auto const& member : group->GetMembers())
+                if (member.first && member.first->IsAlive())
+                    weight += member.first->isElite() ? 3 : 1;
+        }
+        return weight;
+    }
+}
+
 void DcPullPlanner::UpdateDynamicPullMode(PlayerbotAI* botAI, AiObjectContext* context)
 {
     if (!botAI || !context)
@@ -943,13 +1023,33 @@ void DcPullPlanner::UpdateDynamicPullMode(PlayerbotAI* botAI, AiObjectContext* c
             }
         }
 
+        // A patrol that will walk into the fight within PullPatrolForecastSec: the
+        // tank lets it come instead, once a pack, then sizes up what it sees. From
+        // a little before commit range, which a re-check may otherwise jump over.
+        uint32 const horizonMs = uint32(DcSettings::GetFloat(bot, "PullPatrolForecastSec") * 1000.0f);
+        if (horizonMs && !advanced &&
+            DcPatrolForecast::Holds(true, pull.forecastSince, getMSTime(), horizonMs) &&
+            bot->GetExactDist2d(target) <= DcEngageGeometry::PullCommitRange(bot, target, DC_PULL_START_RANGE) + 6.0f)
+        {
+            Creature* patrol = nullptr;
+            uint32 const coming = PatrolsComing(bot, target, horizonMs, patrol);
+            obs.patrolComing = coming && cls.fullCount + coming > cls.ceiling;
+            if (obs.patrolComing && !pull.forecastSince)
+            {
+                pull.forecastSince = std::max<uint32>(1, getMSTime());
+                DC_PULL_INFO("[DC:{}] patrol forecast: {} (entry {}) walks into the fight with pack {} soon -> hold",
+                             bot->GetName(), patrol->GetName(), patrol->GetEntry(), target->GetGUID().ToString());
+            }
+        }
+
         DcPullDecision::PullVerdict const v = DcPullDecision::DecidePull(obs);
         record(obs, v);
         switch (v)
         {
             case DcPullDecision::PullVerdict::PatrolWaitHold:
                 apply(false, DcPullDecisionCode::PatrolHold);  // hold at commit range; pull mode off, no tag
-                DC_PULL_INFO("[DC:{}] dynamic: pack {} patrol-contended (full {} > "
+                if (!obs.patrolComing)
+                    DC_PULL_INFO("[DC:{}] dynamic: pack {} patrol-contended (full {} > "
                              "ceiling {}, reduced {}) -> WAITING for patrol",
                              bot->GetName(), target->GetGUID().ToString(),
                              cls.fullCount, cls.ceiling, cls.reducedCount);
@@ -992,6 +1092,7 @@ void DcPullPlanner::UpdateDynamicPullMode(PlayerbotAI* botAI, AiObjectContext* c
 
     // New pack: size it up fresh and stamp the latch + re-check clock.
     pull.patrolWaitSince = 0;
+    pull.forecastSince = 0;
     DcPullClassification cls;
     bool const advanced = ClassifyPullAdvanced(botAI, target, &cls) || forceAdv;
     pull.decisionTarget = target->GetGUID();

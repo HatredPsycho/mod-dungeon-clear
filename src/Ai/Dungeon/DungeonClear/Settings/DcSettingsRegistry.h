@@ -710,6 +710,11 @@ inline constexpr DcSettingDef kDcSettings[] =
     { "PullPatrolWait",        DcType::Bool,   1,   0,   1,  true  },
     { "PullPatrolWaitSec",     DcType::Float,  8,   1,  30,  true,  18 },
 
+    // How far ahead (seconds) the tank reads the patrols' waypoints before a
+    // Leeroy: one that would walk into the fight and make it too big is let in
+    // first. 0 = off. See DcPatrolForecast.
+    { "PullPatrolForecastSec", DcType::Float,  0,   0,  30,  true  },
+
     // Chase leash. Patrol-wait above handles a patroller that CONTENDS a pack we
     // are pulling; this handles the patroller that IS the pack. A pull target is
     // latched by GUID and read live, so a mob that walks turns the approach into a

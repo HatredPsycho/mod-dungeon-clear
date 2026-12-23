@@ -145,6 +145,15 @@ TEST(DcPullDecision, PatrolContendedApproachingWalksInAsLeeroy)
     EXPECT_EQ(DecidePull(o), PullVerdict::ApproachAsLeeroy);
 }
 
+TEST(DcPullDecision, PatrolOnItsWayHoldsTheChargeOnly)
+{
+    PullObservation o = Base();
+    o.patrolComing = true;
+    EXPECT_EQ(DecidePull(o), PullVerdict::PatrolWaitHold);
+    o.advanced = true;
+    EXPECT_EQ(DecidePull(o), PullVerdict::Advanced);
+}
+
 TEST(DcPullDecision, PatrolContendedAtCommitHolds)
 {
     PullObservation o = Base();

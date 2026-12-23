@@ -1360,6 +1360,19 @@ DungeonClear.PullPatrolWait = 1
 DungeonClear.PullPatrolWaitSec = 8.0
 
 #
+#    DungeonClear.PullPatrolForecastSec
+#        Dynamic mode only. How many seconds ahead the tank follows the patrols'
+#        routes before it charges a pack: when one would walk into the fight and
+#        make it too big to charge, the tank stays out and lets it come, then sizes
+#        the pack up again. At most this long plus 8 seconds, once a pack. 20 is a
+#        good value. 0 = off.
+#
+#        Default: 0
+#
+
+DungeonClear.PullPatrolForecastSec = 0
+
+#
 #    DungeonClear.PullChaseLeash
 #        How far (yards) a pull/engage target may drift from the spot it was
 #        standing on when the tank picked it, before the tank stops walking at it
