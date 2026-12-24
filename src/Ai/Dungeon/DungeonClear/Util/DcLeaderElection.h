@@ -42,6 +42,17 @@ namespace DcLeaderElection
         return best;
     }
 
+    // The runs a `dc on` for `starter` ends: one run per group on a map. Two tanks that own one (the first was dead when
+    // the second started) would be ranked by gear again.
+    inline std::vector<int> RunsToEnd(std::vector<Tank> const& tanks, std::uint64_t starter)
+    {
+        std::vector<int> out;
+        for (int i = 0; i < static_cast<int>(tanks.size()); ++i)
+            if (tanks[i].ownsRun && tanks[i].guid != starter)
+                out.push_back(i);
+        return out;
+    }
+
     // The tank a run goes over to, or -1: the raid's Main Tank, when another tank owns the run. `busy` while the run
     // is paused, pulling or fighting: its owner keeps it until then, so that the bots always have a tank to follow.
     inline int HandOverTo(std::vector<Tank> const& tanks, bool isRaid, bool busy)

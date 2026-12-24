@@ -40,6 +40,17 @@ namespace
             return i < 0 ? nullptr : who[i];
         }
 
+        // What `dc on` does for the tank `who`: the dead ones count.
+        void Start(std::size_t who)
+        {
+            std::vector<DcLeaderElection::Tank> tanks;
+            for (Bot const& bot : bots)
+                tanks.push_back(bot.tank);
+            for (int const i : DcLeaderElection::RunsToEnd(tanks, bots[who].tank.guid))
+                bots[i].tank.ownsRun = false;
+            bots[who].tank.ownsRun = true;
+        }
+
         // What DcLeaderSignal::HandOverRuns does each second.
         bool HandOver(bool busy)
         {
@@ -110,6 +121,23 @@ TEST(DcLeaderElectionTest, TheOwnerLeadsAgainOnceRaised)
         party.bots[0].alive = true;
         EXPECT_EQ(party.LeaderName(), "first") << "raid " << isRaid;
         EXPECT_TRUE(party.FollowsTheClear());
+    }
+}
+
+TEST(DcLeaderElectionTest, OneRunPerGroupWhenAnotherTankStartsOne)
+{
+    for (bool const isRaid : {true, false})
+    {
+        Party party = TwoTanks(isRaid);
+        party.bots[0].alive = false;
+        party.Start(1);  // `dc on` with the first tank dead
+        ASSERT_EQ(party.LeaderName(), "second");
+
+        party.bots[0].alive = true;  // better geared than the second
+        EXPECT_EQ(party.LeaderName(), "second") << "raid " << isRaid;
+        EXPECT_FALSE(party.bots[0].tank.ownsRun);
+        party.bots[0].tank.guid = 1;  // nor by its guid
+        EXPECT_EQ(party.LeaderName(), "second") << "raid " << isRaid;
     }
 }
 
