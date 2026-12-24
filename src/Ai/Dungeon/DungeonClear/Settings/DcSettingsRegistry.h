@@ -248,6 +248,12 @@ inline constexpr DcSettingDef kDcSettings[] =
     // 0 waits for `dc skip`. See DcBlockWatch.
     { "UnreachableBossTimeout", DcType::UInt,  60,   0, 3600, false },
 
+    // The run stops and says so when nothing comes of the boss it stands at: this
+    // many fights that never hurt him, or this many seconds beside him without one.
+    // 0 = that limit is off; both at 0 = nothing is watched. See DcBossImpasseWatch.
+    { "BossImpasseTries",       DcType::UInt,   5,   0,  100, false },
+    { "BossImpasseSeconds",     DcType::UInt, 180,   0, 3600, false },
+
     { "PreventBotRelease",     DcType::Bool,   1,   0,   1,  true  },
 
     // Diagnostics: record every boss-approach decision (the pure DecideApproach

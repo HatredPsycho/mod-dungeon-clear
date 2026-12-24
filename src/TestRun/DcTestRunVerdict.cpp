@@ -55,6 +55,10 @@ namespace DcTestRun
         if (o.noHealerForMs >= l.noHealerMs)
             return Verdict::FailPartyWiped;
 
+        // DC gave its own verdict, and nobody will lift the pause here.
+        if (o.impasse)
+            return Verdict::FailStalledTimeout;
+
         if (o.paused && o.pausedForMs >= l.pauseGraceMs)
             return Verdict::FailPausedTimeout;
 

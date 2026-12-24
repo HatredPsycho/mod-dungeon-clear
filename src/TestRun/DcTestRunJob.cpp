@@ -2948,6 +2948,9 @@ void DcTestRunJob::TickMonitoring(uint32 dt)
             _pausedForMs = 0;
         }
         obs.paused = rs.paused;
+        obs.impasse = rs.paused && rs.impasseBoss;
+        if (obs.impasse)
+            stallReason = rs.impasseSaid;
         obs.pausedForMs = _pausedForMs;
 
         // Wipe tracker. The in-run death bailout (DungeonClearPartyDiedTrigger)
@@ -3017,7 +3020,8 @@ void DcTestRunJob::TickMonitoring(uint32 dt)
                     !member->getAttackers().empty())
                     partyFighting = true;
 
-        stallReason = ctx->GetValue<std::string&>(DcKey::StallReason)->Get();
+        if (!obs.impasse)
+            stallReason = ctx->GetValue<std::string&>(DcKey::StallReason)->Get();
         if (!stallReason.empty() && partyFighting)
             ;  // held, not reset: the stall resumes counting when the fight ends
         else if (!stallReason.empty())
@@ -3091,8 +3095,9 @@ void DcTestRunJob::TickMonitoring(uint32 dt)
                          "s: " + (pauseReason.empty() ? "(no reason)" : pauseReason);
             break;
         case DcTestRun::Verdict::FailStalledTimeout:
-            failReason = "stalled for over " + std::to_string(_limits.stallGraceMs / 1000) +
-                         "s: " + (stallReason.empty() ? "(no reason)" : stallReason);
+            failReason = (obs.impasse ? std::string("stopped at a boss: ")
+                                      : "stalled for over " + std::to_string(_limits.stallGraceMs / 1000) + "s: ") +
+                         (stallReason.empty() ? "(no reason)" : stallReason);
             break;
         case DcTestRun::Verdict::FailNoProgress:
             failReason = "no boss/objective progress for " +

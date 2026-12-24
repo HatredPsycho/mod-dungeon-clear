@@ -638,6 +638,9 @@ bool DcSkipAction::Execute(Event event)
         return false;
     }
 
+    // The run was paused for this boss: leaving him lifts it.
+    if (DcRunState& run = DcRun::Of(context); run.paused && run.impasseBoss)
+        run.OnResume();
     DcActionShared::SkipBoss(botAI, *current);
     return true;
 }
@@ -1294,7 +1297,7 @@ bool DcGoAction::Execute(Event event)
 
     // Explicitly targeting a boss is a "go now" intent — clear any pause so the
     // tank actually starts moving toward it instead of holding.
-    DcRun::Of(context).paused = false;
+    DcRun::Of(context).OnResume();
     // Abort any in-flight pull on the old target before routing to the new one.
     ResetPullTransient(context);
 

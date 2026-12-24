@@ -503,6 +503,32 @@ DungeonClear.WaitAtBoss = 0
 DungeonClear.UnreachableBossTimeout = 60
 
 #
+#    DungeonClear.BossImpasseTries
+#        How many fights in a row a boss may leave without having lost any
+#        health before the tank stops, says why in party chat and pauses the
+#        run. Resume tries again; `dc skip` leaves the boss. The run never
+#        goes on by itself.
+#            0 = no such limit
+#
+#        Default: 5
+#
+
+DungeonClear.BossImpasseTries = 5
+
+#
+#    DungeonClear.BossImpasseSeconds
+#        How long (seconds) the tank stands at a boss without a fight before it
+#        stops in the same way: a boss that something still hides or protects,
+#        or a pull that never starts. Resting, looting, resurrections, events
+#        and waits for a player do not count.
+#            0 = no such limit
+#
+#        Default: 180
+#
+
+DungeonClear.BossImpasseSeconds = 180
+
+#
 #    DungeonClear.PartyMaxSpread
 #        Max distance (yards) the tank may lead a party member while clearing
 #        before it holds its advance and waits for everyone to catch up. Lower

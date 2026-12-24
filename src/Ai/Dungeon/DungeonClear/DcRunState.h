@@ -18,6 +18,7 @@
 #include "Timer.h"
 
 #include "Ai/Dungeon/DungeonClear/Util/DcBlockNotice.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcBossImpasse.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcChessConductor.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunProgress.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunWing.h"
@@ -247,6 +248,12 @@ struct DcRunState
     std::vector<DcBlockNotice::Said> stallsSaid;
     DcBlockNotice::Clock blockNotice;
     DcBlockNotice::GiveUps giveUps;
+    // The boss the run stopped at because nothing came of it (0 = none), and what
+    // the players were told. Only means anything while paused. See DcBossImpasseWatch.
+    uint32 impasseBoss = 0;
+    std::string impasseSaid;
+    DcBossImpasse::Clock bossImpasse;
+    uint32 bossImpasseMs = 0;  // last sample
     std::unordered_set<uint32> givenUp;  // the skipped bosses nobody asked to skip, for the run log;
                                          // kept with the skipped ones. Survives Reset()
 
@@ -912,6 +919,9 @@ struct DcRunState
         paused = false;
         pauseReason.clear();
         pausedDoor.Clear();
+        impasseBoss = 0;
+        impasseSaid.clear();
+        bossImpasse = {};
     }
 };
 

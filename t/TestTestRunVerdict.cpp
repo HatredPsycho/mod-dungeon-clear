@@ -472,3 +472,14 @@ TEST(DcTestRunVerdictTest, NoHealerUnderItsLimitContinues)
     o.noHealerForMs = DefaultLimits().noHealerMs - 1;
     EXPECT_EQ(Classify(o, DefaultLimits()), Verdict::Continue);
 }
+
+// DC stopped at a boss nothing came of and said why: no grace, nobody will press Resume here.
+TEST(DcTestRunVerdictTest, AnImpasseAtABossFailsAtOnce)
+{
+    Observation o = Healthy();
+    o.paused = true;
+    o.impasse = true;
+    EXPECT_EQ(Classify(o, DefaultLimits()), Verdict::FailStalledTimeout);
+    o.impasse = false;
+    EXPECT_EQ(Classify(o, DefaultLimits()), Verdict::Continue);
+}
