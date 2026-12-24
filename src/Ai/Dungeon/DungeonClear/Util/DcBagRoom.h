@@ -53,8 +53,15 @@ namespace DcBagRoom
         if (HasRoomFor(bot, itemEntry))
             return true;
         // Nor a bot of a guild with a player in it, whoever it plays with.
-        if (!MayGiveUpItems(PartyIsAllBots(bot), DcPlayerGuilds::Keeps(bot)))
+        bool const guildHasPlayer = DcPlayerGuilds::Keeps(bot);
+        if (!MayGiveUpItems(PartyIsAllBots(bot), guildHasPlayer))
+        {
+            if (guildHasPlayer)
+                LOG_INFO("playerbots.dungeonclear",
+                         "[DC:{}] bags full, and its guild has a player in it: it gives nothing up, no room for item {} ({})",
+                         bot->GetName(), itemEntry, why);
             return false;
+        }
 
         struct Where
         {
