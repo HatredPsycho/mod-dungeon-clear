@@ -194,7 +194,10 @@ private:
     // A DRAW, not a scan. Taking the first free character of a class would
     // hand the same named bot to every fill that ever rolls that class, which
     // is most of the way to "I keep getting the same party" on its own.
-    ObjectGuid ClaimPoolCharacter(std::uint8_t classId);
+    // `reach`: for a bot that keeps its own level, how far from the player's (RESERVE_REACH).
+    ObjectGuid ClaimPoolCharacter(std::uint8_t classId, std::uint32_t reach);
+    // A free character of one of `specs`: its index and `guid`, or -1. See ClaimNearestClass.
+    int ClaimAnyOf(std::vector<DcTestComp::Slot> const& specs, ObjectGuid& guid);
 
     // A CoA slot's claim: a free character of any CoA class able to play the
     // slot's role, preferring a class not in `used`. Sets slot.guid and

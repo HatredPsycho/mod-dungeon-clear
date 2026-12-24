@@ -231,6 +231,22 @@ namespace DcDungeonQueueFillPlanner
         return (level > player ? level - player : player - level) <= reach;
     }
 
+    // The first of `classes`, in their order, that `claim(classId, reach)` finds a character of: every class near the
+    // player's level before any class farther. Its index, or -1. Where the bots are levelled, one pass over the classes.
+    template <typename Claim>
+    int ClaimNearestClass(std::vector<std::uint8_t> const& classes, bool keepsOwnLevel, Claim&& claim)
+    {
+        for (std::uint32_t const reach : RESERVE_REACH)
+        {
+            for (std::size_t i = 0; i < classes.size(); ++i)
+                if (claim(classes[i], reach))
+                    return static_cast<int>(i);
+            if (!keepsOwnLevel)
+                break;
+        }
+        return -1;
+    }
+
     // "this is a self-found realm and no reserve bot is between level 18 and 23".
     inline std::string NoSelfFoundBotInBand(std::uint32_t lo, std::uint32_t hi)
     {

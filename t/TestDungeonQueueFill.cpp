@@ -832,3 +832,41 @@ TEST(DcDungeonQueueFillPlanner, TheReserveIsSearchedNearThePlayerFirst)
     EXPECT_TRUE(WithinReach(50, 60, RESERVE_REACH[1]));
     EXPECT_TRUE(WithinReach(15, 60, RESERVE_REACH[2]));
 }
+
+// Every class of the role near the player's level, then the planned class farther off.
+TEST(DcDungeonQueueFillPlanner, AnotherClassNearThePlayerBeatsThePlannedOneFarOff)
+{
+    std::vector<std::pair<std::uint8_t, std::uint32_t>> reserve = {{1, 15}, {2, 60}};  // class, level
+    std::vector<std::uint8_t> const classes = {1, 2};  // the planned one first
+    std::uint32_t const player = 60;
+    std::uint32_t taken = 0;
+    int calls = 0;
+    auto const claim = [&](std::uint8_t classId, std::uint32_t reach)
+    {
+        ++calls;
+        for (auto const& [owner, level] : reserve)
+            if (owner == classId && WithinReach(level, player, reach))
+            {
+                taken = level;
+                return true;
+            }
+        return false;
+    };
+    EXPECT_EQ(ClaimNearestClass(classes, true, claim), 1);
+    EXPECT_EQ(taken, 60u);
+
+    // Both near: the planned one.
+    reserve = {{1, 57}, {2, 60}};
+    EXPECT_EQ(ClaimNearestClass(classes, true, claim), 0);
+
+    // Nobody near: the far one still fills the place.
+    reserve = {{1, 15}};
+    EXPECT_EQ(ClaimNearestClass(classes, true, claim), 0);
+    EXPECT_EQ(taken, 15u);
+
+    // The bots are levelled: one pass, in the order of the classes.
+    reserve.clear();
+    calls = 0;
+    EXPECT_EQ(ClaimNearestClass(classes, false, claim), -1);
+    EXPECT_EQ(calls, 2);
+}

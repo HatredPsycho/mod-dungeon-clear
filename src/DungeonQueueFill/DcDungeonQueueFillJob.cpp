@@ -485,17 +485,24 @@ std::vector<ObjectGuid> DcDungeonQueueFillJob::BotGuids() const
 // The LFG queue is partitioned by TeamId (LFGMgr::GetQueue), so a Horde bot
 // could never match an Alliance player's proposal however well provisioned: the
 // faction is not a nicety here, it is the whole reason the fill works.
-ObjectGuid DcDungeonQueueFillJob::ClaimPoolCharacter(std::uint8_t classId)
+ObjectGuid DcDungeonQueueFillJob::ClaimPoolCharacter(std::uint8_t classId, std::uint32_t reach)
 {
-    for (std::uint32_t const reach : DcDungeonQueueFillPlanner::RESERVE_REACH)
-    {
-        ObjectGuid const found = DcPoolBots::ClaimPoolCharacter(
-            _isAlliance, classId, _drawState, _avoidGuids,
-            [this, reach](ObjectGuid guid) { return HoldsBot(guid) || !ReserveFits(guid, reach); });
-        if (found || !_reserveKeepsLevel)
-            return found;
-    }
-    return ObjectGuid::Empty;
+    return DcPoolBots::ClaimPoolCharacter(
+        _isAlliance, classId, _drawState, _avoidGuids,
+        [this, reach](ObjectGuid guid) { return HoldsBot(guid) || !ReserveFits(guid, reach); });
+}
+
+int DcDungeonQueueFillJob::ClaimAnyOf(std::vector<DcTestComp::Slot> const& specs, ObjectGuid& guid)
+{
+    std::vector<std::uint8_t> classes;
+    for (DcTestComp::Slot const& spec : specs)
+        classes.push_back(spec.classId);
+    return DcDungeonQueueFillPlanner::ClaimNearestClass(classes, _reserveKeepsLevel,
+        [&](std::uint8_t classId, std::uint32_t reach)
+        {
+            guid = ClaimPoolCharacter(classId, reach);
+            return !guid.IsEmpty();
+        });
 }
 
 bool DcDungeonQueueFillJob::ClaimCoaSlot(Slot& slot, std::set<std::uint8_t> const& used)
@@ -522,23 +529,24 @@ bool DcDungeonQueueFillJob::ClaimFromReserve(Slot& slot, std::set<std::uint8_t> 
 {
     if (slot.plan.anyCoaClass)
         return ClaimCoaSlot(slot, used);
-    slot.guid = ClaimPoolCharacter(slot.plan.classId);
+    slot.guid = ClaimPoolCharacter(slot.plan.classId, DcDungeonQueueFillPlanner::RESERVE_REACH[0]);
     if (slot.guid)
         return true;
+    DcTestComp::Slot planned{};
+    planned.classId = slot.plan.classId;
+    std::vector<DcTestComp::Slot> specs = {planned};
     DcTestComp::Roster const roster = DcDungeonQueueFillPlanner::RosterFor(_level, _expansion);
     for (DcTestComp::Slot const& alt : ShuffledRolePool(slot.plan.role, roster))
+        if (alt.classId != slot.plan.classId && !used.count(alt.classId))
+            specs.push_back(alt);
+    int const found = ClaimAnyOf(specs, slot.guid);
+    if (found > 0)
     {
-        if (alt.classId == slot.plan.classId || used.count(alt.classId))
-            continue;
-        slot.guid = ClaimPoolCharacter(alt.classId);
-        if (!slot.guid)
-            continue;
-        slot.plan.classId = alt.classId;
-        slot.plan.specName = alt.specName;
-        slot.plan.fallbackSpec = alt.fallbackSpec;
-        return true;
+        slot.plan.classId = specs[found].classId;
+        slot.plan.specName = specs[found].specName;
+        slot.plan.fallbackSpec = specs[found].fallbackSpec;
     }
-    return false;
+    return found >= 0;
 }
 
 std::set<std::uint8_t> DcDungeonQueueFillJob::ClassesBesides(std::size_t i) const
@@ -643,14 +651,14 @@ bool DcDungeonQueueFillJob::RedrawSlot(std::size_t i)
         return ReplaceByLastResort(i);
 
     DcTestComp::Roster const roster = DcDungeonQueueFillPlanner::RosterFor(_level, _expansion);
+    std::vector<DcTestComp::Slot> others;
     for (DcTestComp::Slot const& alt : ShuffledRolePool(slot.plan.role, roster))
+        if (alt.classId != slot.plan.classId)
+            others.push_back(alt);
+    ObjectGuid guid;
+    if (int const found = ClaimAnyOf(others, guid); found >= 0)
     {
-        if (alt.classId == slot.plan.classId)
-            continue;
-        ObjectGuid const guid = ClaimPoolCharacter(alt.classId);
-        if (!guid)
-            continue;
-
+        DcTestComp::Slot const& alt = others[found];
         LOG_INFO("playerbots.dungeonclear.queuefill", "QUEUEFILL {} re-drawing {} as {} instead of {}",
                  _id, slot.plan.role, DcBotProvisioning::ClassToken(alt.classId),
                  DcBotProvisioning::ClassToken(slot.plan.classId));
@@ -924,7 +932,6 @@ void DcDungeonQueueFillJob::ReturnWorldBot(Slot const& slot, Player* bot)
 // answer is the same: seed the pool.
 void DcDungeonQueueFillJob::TickClaiming()
 {
-    DcTestComp::Roster const roster = DcDungeonQueueFillPlanner::RosterFor(_level, _expansion);
     // Self-found: the factory will not bring a reserve bot to the player's
     // level, so the claim takes only those already in the dungeon's band.
     _reserveKeepsLevel = PlayerbotFactory::SelfFoundAt(_level);
@@ -963,24 +970,15 @@ void DcDungeonQueueFillJob::TickClaiming()
             return;
         }
 
-        slot.guid = ClaimPoolCharacter(slot.plan.classId);
-        if (slot.guid)
-            continue;
-
-        for (DcTestComp::Slot const& alt : ShuffledRolePool(slot.plan.role, roster))
+        std::uint8_t const planned = slot.plan.classId;
+        if (ClaimFromReserve(slot, used))
         {
-            if (alt.classId == slot.plan.classId || used.count(alt.classId))
-                continue;
-            ObjectGuid const guid = ClaimPoolCharacter(alt.classId);
-            if (!guid)
-                continue;
-            used.erase(slot.plan.classId);
-            used.insert(alt.classId);
-            slot.plan.classId = alt.classId;
-            slot.plan.specName = alt.specName;
-            slot.plan.fallbackSpec = alt.fallbackSpec;
-            slot.guid = guid;
-            break;
+            if (slot.plan.classId != planned)
+            {
+                used.erase(planned);
+                used.insert(slot.plan.classId);
+            }
+            continue;
         }
 
         if (!slot.guid && BorrowLastResort(slot))
