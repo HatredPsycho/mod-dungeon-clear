@@ -102,3 +102,22 @@ TEST(DcDoorOffer, ResumedWithNoWaitSetTheDoorStaysThePlayers)
     EXPECT_EQ(offer.Ask(7, 5000, 0), Answer::Leave);
     EXPECT_EQ(offer.Ask(7, 900000, 0), Answer::Leave);
 }
+
+// While the offer runs the tank stays at the door instead of pulling what is behind it.
+TEST(DcDoorOffer, WaitingLastsAsLongAsTheOffer)
+{
+    DcDoorOffer offer;
+    EXPECT_FALSE(offer.Waiting(1000));
+    EXPECT_EQ(offer.Ask(7, 1000, 30000), Answer::Wait);
+    EXPECT_TRUE(offer.Waiting(2000));
+    EXPECT_FALSE(offer.Waiting(1000 + DcDoorOffer::FORGET_MS + 1));  // left the door
+
+    EXPECT_EQ(offer.Ask(7, 3000, 30000), Answer::Wait);
+    EXPECT_TRUE(offer.Refuse(4000));
+    EXPECT_FALSE(offer.Waiting(4000));
+
+    offer = {};
+    EXPECT_EQ(offer.Ask(7, 5000, 1000), Answer::Wait);
+    EXPECT_EQ(offer.Ask(7, 6000, 1000), Answer::Open);
+    EXPECT_FALSE(offer.Waiting(6000));
+}

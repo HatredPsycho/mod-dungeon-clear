@@ -45,10 +45,13 @@ struct DcDoorOffer
         return waiting ? Answer::Wait : Answer::Open;
     }
 
+    // Said, not answered, and the party still at the door.
+    bool Waiting(std::uint32_t nowMs) const { return waiting && nowMs - seenMs <= FORGET_MS; }
+
     // The player paused: true when that was the answer to an offer still running.
     bool Refuse(std::uint32_t nowMs)
     {
-        if (!waiting || nowMs - seenMs > FORGET_MS)
+        if (!Waiting(nowMs))
             return false;
         waiting = false;
         refused = true;

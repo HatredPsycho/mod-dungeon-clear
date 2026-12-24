@@ -1018,6 +1018,13 @@ bool DungeonClearStalledTrigger::IsActive()
     if (reason.empty())
         return false;
 
+    // The tank has offered to open the door and gives the players time to answer:
+    // it waits there. The nearest hostile stands behind the door as often as not,
+    // no path knows about doors, and no player can follow through a shut one.
+    if (AI_VALUE(DcApproachState&, DcKey::ApproachState).doorOwnsStallReason &&
+        DcRun::Of(context).doorOffer.Waiting(getMSTime()))
+        return false;
+
     // Wait between pulls for loot, party catch-up, and rest before pulling
     // anything new — same gating the trash/boss triggers use.
     return IsBetweenPullsReady(bot, context);
