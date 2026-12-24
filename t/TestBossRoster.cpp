@@ -1325,6 +1325,40 @@ TEST(BossRosterRegistryTest, MaraudonDropsRotgrip)
     EXPECT_EQ(princess->encounterIndex, 7u);
 }
 
+// --- Apply: Razorfen Kraul takes the two Mythic bosses on the way ---------
+
+TEST(BossRosterRegistryTest, KraulTakesTheMythicBossesOnTheWay)
+{
+    std::vector<DungeonBossInfo> const normal = {
+        Boss(6168, 0, "Roogug", 47),
+        Boss(4424, 1, "Aggem Thorncurse", 47),
+        Boss(4428, 2, "Death Speaker Jargba", 47),
+        Boss(4420, 3, "Overlord Ramtusk", 47),
+        Boss(4421, 4, "Charlga Razorflank", 47),
+        Boss(4422, 5, "Agathelos the Raging", 47),
+    };
+    std::vector<DungeonBossInfo> mythic = normal;
+    mythic.push_back(Boss(4425, 6, "Blind Hunter", 47));
+    mythic.push_back(Boss(4842, 7, "Earthcaller Halmgar", 47));
+
+    std::vector<DungeonBossInfo> const same =
+        BossRosterRegistry::Apply(47, DcDiffKey::Dungeon(DUNGEON_DIFFICULTY_NORMAL), normal);
+    ASSERT_EQ(same.size(), normal.size());
+    for (size_t i = 0; i < same.size(); ++i)
+        EXPECT_EQ(same[i].entry, normal[i].entry) << "slot " << i;
+
+    std::vector<DungeonBossInfo> const out =
+        BossRosterRegistry::Apply(47, DcDiffKey::Dungeon(DUNGEON_DIFFICULTY_EPIC), mythic);
+    uint32 const expected[] = {6168, 4424, 4428, 4420, 4842, 4421, 4425, 4422};
+    ASSERT_EQ(out.size(), std::size(expected));
+    for (size_t i = 0; i < out.size(); ++i)
+        EXPECT_EQ(out[i].entry, expected[i]) << "slot " << i;
+
+    // Only the order: each keeps the number its kill is recorded under.
+    EXPECT_EQ(Find(out, 4842)->encounterIndex, 7u);
+    EXPECT_EQ(Find(out, 4422)->encounterIndex, 5u);
+}
+
 // --- Apply: Dire Maul North drops Cho'Rush -------------------------------
 
 // Cho'Rush the Observer carries a real DungeonEncounter row but his SmartAI

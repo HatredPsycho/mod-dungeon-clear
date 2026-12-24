@@ -5854,6 +5854,7 @@ void RegisterScarletMonasteryRoster(std::vector<BossRosterPatch>& t);
 void RegisterScholomanceRoster(std::vector<BossRosterPatch>& t);
 void RegisterSunkenTempleRoster(std::vector<BossRosterPatch>& t);
 void RegisterRazorfenDownsRoster(std::vector<BossRosterPatch>& t);
+void RegisterRazorfenKraulRoster(std::vector<BossRosterPatch>& t);
 void RegisterZulFarrakRoster(std::vector<BossRosterPatch>& t);
 void RegisterBlackrockDepthsRoster(std::vector<BossRosterPatch>& t);
 void RegisterBlackrockSpireRoster(std::vector<BossRosterPatch>& t);
