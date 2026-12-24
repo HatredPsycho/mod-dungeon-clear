@@ -647,7 +647,7 @@ namespace
             if (group && group == pulledGroup)
                 continue;
             float const reach = patrol->GetAggroRange(bot) + patrol->GetCombatReach() + spread;
-            auto const near = [&](DcPatrolForecast::Point const& at)
+            auto const inReach = [&](DcPatrolForecast::Point const& at)
             {
                 return std::fabs(at.z - target->GetPositionZ()) <= DC_Z_LEVEL_TOLERANCE &&
                        target->GetExactDist2d(at.x, at.y) <= reach &&
@@ -658,7 +658,7 @@ namespace
             };
             DcPatrolForecast::Point const from{patrol->GetPositionX(), patrol->GetPositionY(),
                                                patrol->GetPositionZ()};
-            if (near(from))
+            if (inReach(from))
                 continue;
 
             // Only a path of the database: a script's own is not known to end where it began.
@@ -679,7 +679,7 @@ namespace
                 if (node.Id == reached.first)
                     next = nodes.size();
             }
-            if (!DcPatrolForecast::ArrivesIn(from, nodes, next, horizonMs, near))
+            if (!DcPatrolForecast::ArrivesIn(from, nodes, next, horizonMs, inReach))
                 continue;
 
             if (!first)

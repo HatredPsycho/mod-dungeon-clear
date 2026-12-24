@@ -31,12 +31,12 @@ namespace DcPatrolForecast
         std::uint32_t delayMs = 0;  // spent on it
     };
 
-    // The first moment within `horizonMs` at which `near(point)` holds, a step at a time, for a patrol that stands at
+    // The first moment within `horizonMs` at which `inReach(point)` holds, a step at a time, for a patrol that stands at
     // `from` and walks to nodes[next], then on, round and round. 0 = it never does; a patrol already there is not
     // asked about, the caller sees it.
     template <typename Near>
     std::uint32_t ArrivesIn(Point const& from, std::vector<Node> const& nodes, std::size_t next,
-                            std::uint32_t horizonMs, Near const& near)
+                            std::uint32_t horizonMs, Near const& inReach)
     {
         if (nodes.empty())
             return 0;
@@ -76,7 +76,7 @@ namespace DcPatrolForecast
                 next = (next + 1) % nodes.size();
                 ++hops;
             }
-            if (near(at))
+            if (inReach(at))
                 return ms;
         }
         return 0;
