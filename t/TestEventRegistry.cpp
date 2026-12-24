@@ -2509,3 +2509,13 @@ TEST(DungeonEventIntegrityTest, SuppressionCrossingOwnsThePull)
     // the whelps guarantee.
     EXPECT_TRUE(ev->persistent);
 }
+
+// Timmy's guards: a pull that takes the tank out of the corner makes the event
+// not due for a moment, and a latched one would leave the guards standing for good.
+TEST(DungeonEventRegistryTest, TimmysGuardsAreNotLatchedByAPull)
+{
+    DungeonEvent const* ev = DungeonEventRegistry::Find(329, 6);
+    ASSERT_NE(ev, nullptr);
+    EXPECT_TRUE(ev->repeatable);
+    EXPECT_EQ(ev->panelGatesBossEntry, 10808u);
+}
