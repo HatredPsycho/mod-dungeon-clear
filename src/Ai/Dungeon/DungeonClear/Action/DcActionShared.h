@@ -178,8 +178,8 @@ namespace DcActionShared
     void SkipBoss(PlayerbotAI* botAI, DungeonBossInfo const& current);
 
     // Ends the run of a tank without a word to the players around it: they were
-    // told, or another tank has it. `there` is anyone of its `group` where the run
-    // was, or nullptr.
+    // told, or another tank has it. `there` is anyone where the run was, a player of
+    // its `group` or the tank, or nullptr.
     void EndRun(PlayerbotAI* tankAI, Group* group, Player* there, std::string const& reason);
 
     // `to` goes on with the run of `from`: same bosses left, skipped or picked, same pull setting.

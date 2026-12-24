@@ -503,8 +503,17 @@ namespace
             DcStatusPublisher::SendAddonMessage(GET_PLAYERBOT_AI(anyBot),
                                                 "CHAT\t" + owner->GetName() +
                                                     " has left the group: the clear has no tank bot any more.");
+        // Whoever still stands there, a player alone or the tank itself: the creatures the run holds back are
+        // released through them.
+        auto const inside = [&run](Player* p) { return p->IsInWorld() && p->GetInstanceId() == run.runInstance; };
+        Player* there = anyBot;
+        for (GroupReference* ref = group->GetFirstMember(); ref && !there; ref = ref->next())
+            if (Player* const member = ref->GetSource(); member && inside(member))
+                there = member;
+        if (!there && inside(owner))
+            there = owner;
         // Not DisableDungeonClear: it would tell the group the tank is in now.
-        DcActionShared::EndRun(ownerAI, group, anyBot, "the tank left the group");
+        DcActionShared::EndRun(ownerAI, group, there, "the tank left the group");
         DcTestRunManager::Instance().OnRunDisabled(owner, "the tank left the group");
         return true;
     }
