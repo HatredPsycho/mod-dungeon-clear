@@ -550,6 +550,7 @@ namespace
             RegisterGundrakEvents(t);
             RegisterMoltenCoreEvents(t);
             RegisterZulGurubEvents(t);
+            RegisterRagefireChasmEvents(t);
             RegisterVioletHoldEvents(t);
             RegisterBlackwingLairEvents(t);
             RegisterHallsOfStoneEvents(t);

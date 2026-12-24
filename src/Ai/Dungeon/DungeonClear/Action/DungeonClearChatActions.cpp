@@ -590,12 +590,13 @@ bool DcOnAction::Execute(Event event)
     std::string leftOut;
     bool const skipRares = DcSettings::GetBool(bot, "SkipRareBosses");
     bool const summonGrilek = DcSettings::GetBool(bot, "SummonGrilek");
-    if (!again && (skipRares || !summonGrilek))
+    bool const summonZelemar = DcSettings::GetBool(bot, "SummonZelemar");
+    if (!again && (skipRares || !summonGrilek || !summonZelemar))
         leftOut = DcRareBosses::LeaveOut(
             AI_VALUE(std::vector<DungeonBossInfo>, DcKey::DungeonBosses),
             context->GetValue<std::unordered_set<uint32>&>(DcKey::Skipped)->Get(),
             [this] { DcTargeting::ResetCompletionLatchesForNewInstance(bot, context); },
-            [=](uint32 entry) { return DcRareBosses::LeftOut(entry, skipRares, summonGrilek); });
+            [=](uint32 entry) { return DcRareBosses::LeftOut(entry, skipRares, summonGrilek, summonZelemar); });
 
     // Real-run log (runs.jsonl for the dashboard): the run starts here, after
     // the cleared-anchor set was emptied above. A no-op for `.dc test` / lab

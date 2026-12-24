@@ -68,6 +68,7 @@ namespace
             RegisterVioletHoldRoster(t);
             RegisterMoltenCoreRoster(t);
             RegisterZulGurubRoster(t);
+            RegisterRagefireChasmRoster(t);
             RegisterHallsOfStoneRoster(t);
             RegisterUtgardePinnacleRoster(t);
             RegisterPitOfSaronRoster(t);

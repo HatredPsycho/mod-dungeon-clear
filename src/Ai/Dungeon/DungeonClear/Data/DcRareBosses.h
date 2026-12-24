@@ -58,10 +58,13 @@ constexpr bool IsRare(std::uint32_t entry)
 
 // Gri'lek, Zul'Gurub: optional too, called by the tank (DungeonClear.SummonGrilek).
 inline constexpr std::uint32_t GRILEK = 15082;
+// Zelemar the Wrathful, Ragefire Chasm: the same (DungeonClear.SummonZelemar).
+inline constexpr std::uint32_t ZELEMAR = 17830;
 
-constexpr bool LeftOut(std::uint32_t entry, bool skipRares, bool summonGrilek)
+constexpr bool LeftOut(std::uint32_t entry, bool skipRares, bool summonGrilek, bool summonZelemar)
 {
-    return (skipRares && IsRare(entry)) || (!summonGrilek && entry == GRILEK);
+    return (skipRares && IsRare(entry)) || (!summonGrilek && entry == GRILEK) ||
+           (!summonZelemar && entry == ZELEMAR);
 }
 
 // Skip the bosses of `bosses` that `leave` names; their names, for the player. `enterInstance`

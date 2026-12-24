@@ -49,11 +49,14 @@ TEST(DcRareBosses, TheFirstRunInANewInstanceKeepsThemLeftOut)
 TEST(DcRareBosses, EachSettingLeavesOutItsOwn)
 {
     constexpr std::uint32_t bruegal = 1720, hakkar = 14834;
-    EXPECT_FALSE(DcRareBosses::LeftOut(bruegal, false, true));
-    EXPECT_FALSE(DcRareBosses::LeftOut(DcRareBosses::GRILEK, false, true));
-    EXPECT_FALSE(DcRareBosses::LeftOut(DcRareBosses::GRILEK, true, true));
-    EXPECT_TRUE(DcRareBosses::LeftOut(bruegal, true, true));
-    EXPECT_TRUE(DcRareBosses::LeftOut(DcRareBosses::GRILEK, false, false));
-    EXPECT_FALSE(DcRareBosses::LeftOut(bruegal, false, false));
-    EXPECT_FALSE(DcRareBosses::LeftOut(hakkar, true, false));
+    EXPECT_FALSE(DcRareBosses::LeftOut(bruegal, false, true, true));
+    EXPECT_FALSE(DcRareBosses::LeftOut(DcRareBosses::GRILEK, false, true, true));
+    EXPECT_FALSE(DcRareBosses::LeftOut(DcRareBosses::GRILEK, true, true, true));
+    EXPECT_TRUE(DcRareBosses::LeftOut(bruegal, true, true, true));
+    EXPECT_TRUE(DcRareBosses::LeftOut(DcRareBosses::GRILEK, false, false, true));
+    EXPECT_FALSE(DcRareBosses::LeftOut(bruegal, false, false, true));
+    EXPECT_FALSE(DcRareBosses::LeftOut(hakkar, true, false, true));
+    EXPECT_FALSE(DcRareBosses::LeftOut(DcRareBosses::ZELEMAR, true, false, true));
+    EXPECT_TRUE(DcRareBosses::LeftOut(DcRareBosses::ZELEMAR, false, true, false));
+    EXPECT_FALSE(DcRareBosses::LeftOut(DcRareBosses::GRILEK, false, true, false));
 }

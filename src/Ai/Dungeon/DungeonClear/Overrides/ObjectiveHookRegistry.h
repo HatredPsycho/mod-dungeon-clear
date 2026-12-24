@@ -120,6 +120,10 @@ void RegisterSunkenTempleHooks(ObjectiveHookRegistry::HookTable& out);
 // Lives beside the events in ZulGurubEvents.cpp.
 void RegisterZulGurubHooks(ObjectiveHookRegistry::HookTable& out);
 
+// Ragefire Chasm: goes on without Zelemar when the orb calls nobody.
+// Lives beside the event in RagefireChasmEvents.cpp.
+void RegisterRagefireChasmHooks(ObjectiveHookRegistry::HookTable& out);
+
 // Stratholme (map 329) — ziggurat crystal repair (ids 44-46). Lives beside the
 // ziggurat events in StratholmeEvents.cpp, which owns the chamber geometry.
 void RegisterStratholmeHooks(ObjectiveHookRegistry::HookTable& out);

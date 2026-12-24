@@ -126,6 +126,7 @@ if (BUILD_TESTING)
             "${MOD_PATH}/t/TestRaidMuster.cpp"
             "${MOD_PATH}/t/TestMoltenCore.cpp"
             "${MOD_PATH}/t/TestClassicRaids.cpp"
+            "${MOD_PATH}/t/TestRagefireChasm.cpp"
             "${MOD_PATH}/t/TestEmbryoWaves.cpp"
             "${MOD_PATH}/t/TestKarazhan.cpp"
     "${MOD_PATH}/t/TestKarazhanChess.cpp"
