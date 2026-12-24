@@ -295,6 +295,8 @@ DungeonClear.RestManaPct = 0
 #        Longest wait, in seconds, between two packs when nobody lacks anything but
 #        the damage dealers' mana. The tank and the healer are always waited for, and
 #        everyone is before a boss. Not used with SmartRest. 30 is a good value.
+#        `dc pull fast` hardly waits for it at all, whatever this says, and charges
+#        every pack: for a party that outgears the dungeon.
 #            0 = wait for the damage dealers as for the others (120 seconds at most)
 #
 #        Default: 0
