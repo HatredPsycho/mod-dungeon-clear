@@ -83,6 +83,13 @@ namespace DcRezDecision
         return m.isDead && m.corpseUnsafe && !m.drivesRun;
     }
 
+    // One of several dead is up again: the next one gets a whole budget, or the walk
+    // to it is cut short by the time the first one took. A raid has its own clocks.
+    inline bool RestartsClock(std::uint32_t deadBefore, std::uint32_t deadNow, bool raid)
+    {
+        return !raid && deadNow != 0 && deadNow < deadBefore;
+    }
+
     struct Inputs
     {
         bool          enabled = true;         // DungeonClear.PostCombatRez

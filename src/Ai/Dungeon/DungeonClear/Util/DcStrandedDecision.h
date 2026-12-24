@@ -134,6 +134,22 @@ namespace DcStrandedDecision
         return gateSpread > 0.0f && distToGate >= 0.0f && distToGate > gateSpread;
     }
 
+    // What the bot elected to raise a dead member is up to. Its steps are measured,
+    // not its distance to the body: the way to another floor often leads away from it.
+    struct RezzerDoing
+    {
+        bool casting = false;
+        bool sitting = false;                  // drinks for the mana of the spell
+        bool atBody = false;                   // near a body and in sight of it
+        std::uint32_t msSinceStep = 0;         // since it last got 5 yards further
+    };
+    constexpr std::uint32_t kRezzerStuckMs = 10000;
+
+    inline bool RezzerBusy(RezzerDoing const& d)
+    {
+        return d.casting || d.sitting || d.atBody || d.msSinceStep < kRezzerStuckMs;
+    }
+
     // The bot elected to raise a dead member is out of range on purpose: it walks to
     // the body. The party waits for it, so the wait clock is already spent, and every
     // step past maxSpread brought it back to the tank at once: nine times in a row in
@@ -141,10 +157,9 @@ namespace DcStrandedDecision
     // timed out and ended the run with four members alive.
     //
     // It is left alone for the first half of the recovery's budget, and after it for
-    // as long as it gets somewhere or stands by the body (`busy`: walking, casting or
-    // drinking there). Only a rezzer stuck on its way is brought back, ONCE, and has
-    // what is left to walk from the tank. The distance to the body says nothing about
-    // progress: the way to another floor often leads away from it. `hauledForMs` is the recovery (its
+    // as long as it is `busy` (see RezzerBusy). Only a rezzer stuck on its way is
+    // brought back, ONCE for each body, and has what is left to walk from the tank.
+    // `hauledForMs` is the recovery (its
     // pendingSinceMs) it was last brought back in. With the tank dead the strays are
     // gathered at its body, which only helps: no exception there.
     inline bool SparesRezzer(bool elected, bool anchorDead, std::uint32_t pendingSinceMs, std::uint32_t nowMs,

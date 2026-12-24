@@ -69,8 +69,7 @@ namespace
                (liquid.Status & MAP_LIQUID_STATUS_IN_CONTACT) != 0;
     }
 
-    constexpr float REZZER_STEP = 5.0f;             // less than this in REZZER_STUCK_MS: stuck
-    constexpr uint32 REZZER_STUCK_MS = 10 * IN_MILLISECONDS;
+    constexpr float REZZER_STEP = 5.0f;
     constexpr float REZZER_AT_BODY = 30.0f;
 
     // Stamps the steps of the bot on its way to a body. Not in a raid: several walk
@@ -103,10 +102,15 @@ namespace
     {
         if (!DcRezRecovery::IsElectedRezzer(member))
             return false;
-        bool const busy = getMSTimeDiff(run.rezzerMovedMs, getMSTime()) < REZZER_STUCK_MS || StandsByABody(member);
+        DcStrandedDecision::RezzerDoing doing;
+        doing.casting = member->IsNonMeleeSpellCast(false);
+        doing.sitting = member->IsSitState();
+        doing.atBody = StandsByABody(member);
+        doing.msSinceStep = getMSTimeDiff(run.rezzerMovedMs, getMSTime());
         return DcStrandedDecision::SparesRezzer(
             true, anchor->isDead(), run.rezPendingSinceMs, getMSTime(),
-            DcSettings::GetUInt(member, "PostCombatRezTimeoutSecs") * 1000, run.rezzerHauledForMs, busy);
+            DcSettings::GetUInt(member, "PostCombatRezTimeoutSecs") * 1000, run.rezzerHauledForMs,
+            DcStrandedDecision::RezzerBusy(doing));
     }
 
     void BuildSnapshot(Player* anchor, Position const* camp, DcRunState& run,

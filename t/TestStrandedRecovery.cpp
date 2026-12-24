@@ -449,3 +449,24 @@ TEST(DcStrandedRecoveryTest, ARezzerIsBroughtBackOnceAtHalfTheBudget)
     EXPECT_FALSE(SparesRezzer(true, true, 1000, 1001, 90000, 0, false));              // the tank's body is the place
     EXPECT_TRUE(SparesRezzer(true, false, 4294967000u, 100u, 90000, 0, false));       // the clock wraps
 }
+
+TEST(DcStrandedRecoveryTest, ABusyRezzerIsNeverBroughtBack)
+{
+    using DcStrandedDecision::RezzerBusy;
+    using DcStrandedDecision::RezzerDoing;
+    RezzerDoing stuck;
+    stuck.msSinceStep = DcStrandedDecision::kRezzerStuckMs;
+    EXPECT_FALSE(RezzerBusy(stuck));
+    RezzerDoing d = stuck;
+    d.casting = true;
+    EXPECT_TRUE(RezzerBusy(d));
+    d = stuck;
+    d.sitting = true;
+    EXPECT_TRUE(RezzerBusy(d));
+    d = stuck;
+    d.atBody = true;
+    EXPECT_TRUE(RezzerBusy(d));
+    d = stuck;
+    d.msSinceStep -= 1;  // still getting on, whatever its distance to the body
+    EXPECT_TRUE(RezzerBusy(d));
+}
