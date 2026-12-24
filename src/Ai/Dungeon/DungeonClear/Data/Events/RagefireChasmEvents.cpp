@@ -9,7 +9,6 @@
 #include <cmath>
 #include <optional>
 
-#include "GameObject.h"
 #include "Log.h"
 #include "Player.h"
 #include "Playerbots.h"
@@ -66,8 +65,7 @@ namespace
     constexpr uint32 kZelemarComesMs = 10000;
 
     constexpr uint32 kEventTouchOrb = 1;
-    constexpr uint32 HOOK_ORB_THERE = 71;
-    constexpr uint32 HOOK_ZELEMAR_CAME = 72;
+    constexpr uint32 HOOK_ZELEMAR_CAME = 71;
 
     // Only when he is the boss the clear is on: dead or skipped, he is left alone.
     std::optional<DungeonBossInfo> ZelemarNext(AiObjectContext* context)
@@ -102,25 +100,17 @@ namespace
         DcActionShared::SkipBoss(botAI, *zelemar);
         return ObjectiveArriveResult::Done;
     }
-
-    // The orb was used and he is gone: no need to clear the place for him.
-    ObjectiveArriveResult OrbThere(Player* bot, AiObjectContext* context, DungeonBossInfo const& info)
-    {
-        GameObject const* orb = bot->FindNearestGameObject(kBloodFilledOrb, kOrbSearch, /*onlySpawned*/ true);
-        return orb ? ObjectiveArriveResult::Done : ZelemarCame(bot, context, info);
-    }
 }
 
 void RegisterRagefireChasmEvents(std::vector<DungeonEvent>& out)
 {
-    // TOUCH THE ORB: see that it is there, clear around it, one click, then see that he came. REPEATABLE so
+    // TOUCH THE ORB: clear around it, one click, then see that he came. REPEATABLE so
     // it stays pending, which keeps the not-spawned stall off his anchor.
     out.push_back(EventBuilder(kMapId, kEventTouchOrb, "Touch the Blood Filled Orb")
                       .Conditional(&OrbDue)
                       .Repeatable()
                       .PanelBeforeBoss(kZelemar)
                       .SummonHoldRadius(kOrbHoldRadius)
-                      .Custom(HOOK_ORB_THERE)
                       .ClearRadius(kOrbX, kOrbY, kOrbZ, kOrbClearRadius, kOrbFloorBand)
                           .Timeout(kOrbClearMs).ContinueOnTimeout()
                       .UseGO(kBloodFilledOrb, kOrbSearch).OnlyIfSpawned().StartsEncounter()
@@ -133,12 +123,16 @@ void RegisterRagefireChasmEvents(std::vector<DungeonEvent>& out)
 void RegisterRagefireChasmHooks(ObjectiveHookRegistry::HookTable& out)
 {
     ObjectiveHookRegistry::AddHook(out, HOOK_ZELEMAR_CAME, &ZelemarCame);
-    ObjectiveHookRegistry::AddHook(out, HOOK_ORB_THERE, &OrbThere);
 }
 
 void RegisterRagefireChasmRoster(std::vector<BossRosterPatch>& t)
 {
     using namespace DcRoster;
+
+    BossRosterPatch order;
+    order.mapId = kMapId;
+    order.reorder = {{kBazzalan, kOrderBazzalan}};
+    t.push_back(std::move(order));
 
     for (DcDifficultyGate const gate : {DcDifficultyGate::NormalOnly, DcDifficultyGate::HeroicOnly})
     {
@@ -148,7 +142,6 @@ void RegisterRagefireChasmRoster(std::vector<BossRosterPatch>& t)
         p.add.push_back(MakeBossWithBit(kZelemar, kMapId, "Zelemar the Wrathful", kOrbX, kOrbY, kOrbZ,
                                         kEncounterZelemar, kOrderZelemar));
         p.add.back().sharedIndex = gate == DcDifficultyGate::NormalOnly;  // his number says nothing there
-        p.reorder = {{kBazzalan, kOrderBazzalan}};
         t.push_back(std::move(p));
     }
 }

@@ -6,6 +6,7 @@
 #include "Ai/Dungeon/DungeonClear/Overrides/BossRosterRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Overrides/ObjectiveHookRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcBossOrdering.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcPlayerLedEventDecision.h"
 
 namespace
 {
@@ -71,20 +72,30 @@ TEST(DcRagefireChasm, TheOrbCallsHimAndEveryStepEnds)
     EXPECT_EQ(ev->activation, EventActivation::Conditional);
     EXPECT_TRUE(ev->repeatable);
     EXPECT_EQ(ev->panelGatesBossEntry, ZELEMAR);
-    ASSERT_EQ(ev->steps.size(), 5u);
-    // An orb already used calls nobody: skipped before the place is cleared, never clicked.
-    EXPECT_EQ(ev->steps[0].kind, EventStepKind::Custom);
-    EXPECT_TRUE(ObjectiveHookRegistry::Has(ev->steps[0].hookId));
-    EXPECT_EQ(ev->steps[1].kind, EventStepKind::ClearRadius);
-    EXPECT_EQ(ev->steps[2].goEntry, 182024u);
-    EXPECT_TRUE(ev->steps[2].onlyIfSpawned);
-    EXPECT_EQ(ev->steps[3].kind, EventStepKind::WaitForSpawn);
-    for (std::size_t i = 1; i < 4; ++i)
+    ASSERT_EQ(ev->steps.size(), 4u);
+    EXPECT_EQ(ev->steps[0].kind, EventStepKind::ClearRadius);
+    EXPECT_EQ(ev->steps[1].goEntry, 182024u);
+    EXPECT_TRUE(ev->steps[1].onlyIfSpawned);  // one already used is never clicked
+    EXPECT_EQ(ev->steps[2].kind, EventStepKind::WaitForSpawn);
+    for (std::size_t i = 0; i < 3; ++i)
     {
         EXPECT_GT(ev->steps[i].timeoutMs, 0u) << i;
         EXPECT_TRUE(ev->steps[i].continueOnTimeout) << i;
     }
     // Nobody came: the last step skips him.
-    EXPECT_EQ(ev->steps[4].kind, EventStepKind::Custom);
-    EXPECT_TRUE(ObjectiveHookRegistry::Has(ev->steps[4].hookId));
+    EXPECT_EQ(ev->steps[3].kind, EventStepKind::Custom);
+    EXPECT_TRUE(ObjectiveHookRegistry::Has(ev->steps[3].hookId));
+}
+
+// With a player as Main Tank DC runs no custom step: none may stand before the click, which waits for the go.
+TEST(DcRagefireChasm, AMainTankCanOrderTheOrb)
+{
+    using namespace DcPlayerLedEventDecision;
+    DungeonEvent const* ev = DungeonEventRegistry::Find(389, 1);
+    ASSERT_NE(ev, nullptr);
+    ASSERT_EQ(ev->steps.size(), 4u);
+    for (std::size_t i = 0; i < 3; ++i)
+        EXPECT_NE(ClassifyInEvent(*ev, i), StepActor::Audit) << i;
+    EXPECT_EQ(ClassifyInEvent(*ev, 1), StepActor::Bot);
+    EXPECT_TRUE(StartsEncounter(ev->steps[1]));
 }
