@@ -48,8 +48,8 @@
 //     180327) has no lock and always calls him: one click, no Gurubashi Mojo
 //     Madness, and the other three never come. He is optional
 //     (DungeonClear.SummonGrilek) and does nothing for Hakkar, so he goes where
-//     the way passes, between Thekal and Mandokir. After a wipe the core brings him
-//     back by himself, and the brazier refuses a second call.
+//     the way passes, between Thekal and Mandokir. The brazier serves once: after
+//     a wipe he is at his place again without it (ResetEncounter, boss_grilek_coa).
 //   * GAHZ'RANKA (15114) needs a Mudskunk Lure fished up at the Pool of Muckrot.
 //     Optional, and bots cannot farm the lure: off the roster.
 //
