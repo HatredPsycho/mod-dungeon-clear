@@ -609,6 +609,18 @@ bool DcSkipAction::Execute(Event event)
         return false;
     }
 
+    // The run paused itself at this boss: he is what the player leaves behind, even
+    // when the event that should open him is still due. Leaving him lifts the pause.
+    if (DcRunState& run = DcRun::Of(context); run.paused && run.impasseAt)
+        if (std::optional<DungeonBossInfo> const stuck =
+                AI_VALUE(std::optional<DungeonBossInfo>, DcKey::NextDungeonBoss);
+            stuck && stuck->entry == run.impasseAt)
+        {
+            run.OnResume();
+            DcActionShared::SkipBoss(botAI, *stuck);
+            return true;
+        }
+
     // A due off-path CONDITIONAL event preempts the boss pull (trigger rel 31),
     // so a `dc skip` while one is active should retire THAT event — latch its
     // synthetic key cleared+skipped so it stops firing — rather than skipping the
@@ -638,9 +650,6 @@ bool DcSkipAction::Execute(Event event)
         return false;
     }
 
-    // The run was paused for this boss: leaving him lifts it.
-    if (DcRunState& run = DcRun::Of(context); run.paused && run.impasseBoss)
-        run.OnResume();
     DcActionShared::SkipBoss(botAI, *current);
     return true;
 }

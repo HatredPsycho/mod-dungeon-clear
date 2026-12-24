@@ -250,9 +250,13 @@ inline constexpr DcSettingDef kDcSettings[] =
 
     // The run stops and says so when nothing comes of the boss it stands at: this
     // many fights that never hurt him, or this many seconds beside him without one.
-    // 0 = that limit is off; both at 0 = nothing is watched. See DcBossImpasseWatch.
+    // The fights of an objective are counted too. 0 = that limit is off; both at 0 =
+    // nothing is watched. Without an answer from a player the run ends after
+    // BossImpasseGiveUpMinutes (0 = never); without a player it ends at once. See
+    // DcBossImpasseWatch.
     { "BossImpasseTries",       DcType::UInt,   5,   0,  100, false },
     { "BossImpasseSeconds",     DcType::UInt, 180,   0, 3600, false },
+    { "BossImpasseGiveUpMinutes", DcType::UInt, 10,  0,  120, false },
 
     { "PreventBotRelease",     DcType::Bool,   1,   0,   1,  true  },
 

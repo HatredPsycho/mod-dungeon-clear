@@ -507,7 +507,10 @@ DungeonClear.UnreachableBossTimeout = 60
 #        How many fights in a row a boss may leave without having lost any
 #        health before the tank stops, says why in party chat and pauses the
 #        run. Resume tries again; `dc skip` leaves the boss. The run never
-#        goes on by itself.
+#        goes on by itself. Only fights that start from where the boss is
+#        pulled count, and one is forgotten after ten minutes. At an
+#        objective, the fights in a row that end without a kill count.
+#        A group of bots alone ends its run instead of pausing.
 #            0 = no such limit
 #
 #        Default: 5
@@ -527,6 +530,20 @@ DungeonClear.BossImpasseTries = 5
 #
 
 DungeonClear.BossImpasseSeconds = 180
+
+#
+#    DungeonClear.BossImpasseGiveUpMinutes
+#        How long (minutes) a run paused by one of the two limits above waits
+#        for a player to answer before Dungeon Clear turns itself off. The
+#        bots stay in the group, and `dc on` takes the run up again. The
+#        reason is said again after 1, 3 and 7 minutes, whatever
+#        DungeonClear.UnreachableBossTimeout is.
+#            0 = wait for ever
+#
+#        Default: 10
+#
+
+DungeonClear.BossImpasseGiveUpMinutes = 10
 
 #
 #    DungeonClear.PartyMaxSpread

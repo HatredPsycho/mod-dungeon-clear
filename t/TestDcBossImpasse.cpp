@@ -6,6 +6,9 @@
 
 #include "gtest/gtest.h"
 
+#include <cstdint>
+#include <vector>
+
 using namespace DcBossImpasse;
 
 namespace
@@ -22,8 +25,8 @@ namespace
         Watched()
         {
             in.now = 1000;
-            in.boss = 9499;
-            in.atBoss = true;
+            in.target = 9499;
+            in.atTarget = true;
         }
 
         // The first verdict within `seconds`.
@@ -41,11 +44,13 @@ namespace
         // A fight of `seconds`, then `rest` seconds out of combat. He is back at full health after it.
         Why Fight(int seconds, float healthPct, int rest)
         {
-            in.partyFights = in.bossFights = true;
-            in.bossHealthPct = healthPct;
-            Why why = For(seconds);
-            in.partyFights = in.bossFights = false;
-            in.bossHealthPct = 100.0f;
+            if (!clock.target)
+                For(1);  // the group stands there first
+            in.partyFights = in.targetFights = true;
+            in.healthPct = healthPct;
+            Why const why = For(seconds);
+            in.partyFights = in.targetFights = false;
+            in.healthPct = 100.0f;
             return why != Why::Nothing ? why : For(rest);
         }
     };
@@ -93,13 +98,14 @@ TEST(DcBossImpasse, AFightThatHurtHimStartsTheCountAgain)
 TEST(DcBossImpasse, AnEventInTheFightDoesNotForgetThatHeWasHurt)
 {
     Watched run;
-    run.in.partyFights = run.in.bossFights = true;
-    run.in.bossHealthPct = 90.0f;
+    EXPECT_EQ(run.For(2), Why::Nothing);
+    run.in.partyFights = run.in.targetFights = true;
+    run.in.healthPct = 90.0f;
     EXPECT_EQ(run.For(5), Why::Nothing);
-    ++run.in.eventSeq;
+    ++run.in.progress;
     EXPECT_EQ(run.For(5), Why::Nothing);
-    run.in.partyFights = run.in.bossFights = false;
-    run.in.bossHealthPct = 100.0f;
+    run.in.partyFights = run.in.targetFights = false;
+    run.in.healthPct = 100.0f;
     EXPECT_EQ(run.For(5), Why::Nothing);
     EXPECT_EQ(run.clock.tries, 0u);
 }
@@ -117,10 +123,10 @@ TEST(DcBossImpasse, AFlickerOfCombatIsOneTry)
 TEST(DcBossImpasse, LeavesAFightAlone)
 {
     Watched run;
-    run.in.partyFights = run.in.bossFights = true;
+    run.in.partyFights = run.in.targetFights = true;
     run.in.attackable = false;
     EXPECT_EQ(run.For(3600), Why::Nothing);
-    run.in.bossFights = false;
+    run.in.targetFights = false;
     EXPECT_EQ(run.For(3600), Why::Nothing);
 }
 
@@ -131,7 +137,7 @@ TEST(DcBossImpasse, AWaitWithAReasonDoesNotCount)
     run.in.busy = true;
     EXPECT_EQ(run.For(3600), Why::Nothing);
     run.in.busy = false;
-    run.in.atBoss = false;
+    run.in.atTarget = false;
     EXPECT_EQ(run.For(3600), Why::Nothing);
 }
 
@@ -139,15 +145,15 @@ TEST(DcBossImpasse, ProgressStartsTheWaitAgain)
 {
     Watched run;
     EXPECT_EQ(run.For(170), Why::Nothing);
-    ++run.in.eventSeq;  // an event moved on
+    ++run.in.progress;  // an event moved on
     EXPECT_EQ(run.For(170), Why::Nothing);
     run.in.partyFights = true;  // a pack on the way
     EXPECT_EQ(run.For(1), Why::Nothing);
     run.in.partyFights = false;
     EXPECT_EQ(run.For(170), Why::Nothing);
-    run.in.boss = 9019;  // another boss
+    run.in.target = 9019;  // another boss
     EXPECT_EQ(run.For(170), Why::Nothing);
-    run.in.boss = 0;  // an event or the player has him
+    run.in.target = 0;  // an event or the player has him
     EXPECT_EQ(run.For(3600), Why::Nothing);
 }
 
@@ -167,4 +173,117 @@ TEST(DcBossImpasse, AGapBetweenSamplesCountsLittle)
     EXPECT_EQ(run.For(10), Why::Nothing);
     run.in.now += 600000;
     EXPECT_EQ(run.For(1), Why::Nothing);
+}
+
+// Hooked from afar while the way to him is cleared: no try of the group's.
+TEST(DcBossImpasse, OnlyFightsThatStartAtHimAreTries)
+{
+    Watched run;
+    run.in.atTarget = false;
+    for (int i = 0; i < 20; ++i)
+        EXPECT_EQ(run.Fight(3, 100.0f, 10), Why::Nothing);
+    EXPECT_EQ(run.clock.tries, 0u);
+}
+
+TEST(DcBossImpasse, AnOldTryIsForgotten)
+{
+    Watched run;
+    for (int i = 0; i < 4; ++i)
+        EXPECT_EQ(run.Fight(3, 100.0f, 10), Why::Nothing);
+    run.in.busy = true;
+    EXPECT_EQ(run.For(600), Why::Nothing);
+    run.in.busy = false;
+    EXPECT_EQ(run.Fight(3, 100.0f, 10), Why::Nothing);
+    EXPECT_EQ(run.clock.tries, 1u);
+}
+
+// The Tomb of the Seven: each fight ends within seconds and starts again, nobody dies.
+TEST(DcBossImpasse, SaysThatAnObjectiveStartsOver)
+{
+    Watched run;
+    run.in.objective = true;
+    for (int i = 0; i < 4; ++i)
+        EXPECT_EQ(run.Fight(4, 100.0f, 10), Why::Nothing);
+    EXPECT_EQ(run.Fight(4, 100.0f, 10), Why::StartsOver);
+}
+
+// Waves: each fight brings deaths. And a scripted wait, however long, is not counted.
+TEST(DcBossImpasse, LeavesAnObjectiveThatGetsOnAlone)
+{
+    Watched run;
+    run.in.objective = true;
+    for (int i = 0; i < 30; ++i)
+    {
+        run.in.partyFights = run.in.targetFights = true;
+        EXPECT_EQ(run.For(5), Why::Nothing);
+        ++run.in.progress;
+        EXPECT_EQ(run.For(5), Why::Nothing);
+        run.in.partyFights = run.in.targetFights = false;
+        EXPECT_EQ(run.For(20), Why::Nothing);
+    }
+    EXPECT_EQ(run.For(3600), Why::Nothing);
+}
+
+// Each reason to leave the run alone, one at a time.
+TEST(DcBossImpasse, EveryExclusionCounts)
+{
+    Facts const fine{.alive = true, .leaderAlive = true};
+    EXPECT_TRUE(Judged(fine));
+    EXPECT_FALSE(Busy(fine));
+
+    auto const with = [&fine](bool Facts::*flag, bool value)
+    {
+        Facts f = fine;
+        f.*flag = value;
+        return f;
+    };
+    EXPECT_FALSE(Judged(with(&Facts::alive, false)));
+    EXPECT_FALSE(Judged(with(&Facts::leaderAlive, false)));
+    EXPECT_FALSE(Judged(with(&Facts::playerDrives, true)));
+    EXPECT_FALSE(Judged(with(&Facts::eventRuns, true)));
+    EXPECT_FALSE(Judged(with(&Facts::encounterDriver, true)));
+    for (bool Facts::*flag : {&Facts::pullRuns, &Facts::patrolHold, &Facts::muster, &Facts::stalled, &Facts::rezPending,
+                              &Facts::looting, &Facts::partyNotReady, &Facts::doorShut, &Facts::roomClear})
+    {
+        EXPECT_TRUE(Busy(with(flag, true)));
+        EXPECT_TRUE(Judged(with(flag, true)));
+    }
+}
+
+// A repeatable event is never noted as done. With the boss up, it must not keep the watch away from him.
+TEST(DcBossImpasse, AnEventThatOpensTheBossDoesNotHideHim)
+{
+    EXPECT_FALSE(EventHasTheRun(false, 0, 10808));
+    EXPECT_FALSE(EventHasTheRun(false, 10808, 10808));  // Repeatable, not due: he stands there
+    EXPECT_FALSE(EventHasTheRun(true, 10808, 10808));   // due, and a guard nobody can reach
+    EXPECT_TRUE(EventHasTheRun(true, 0, 10808));
+    EXPECT_TRUE(EventHasTheRun(true, 10438, 10808));
+}
+
+TEST(DcBossImpasse, RemindsLessAndLessThenEnds)
+{
+    std::vector<std::uint32_t> remindedAt;
+    std::uint32_t reminded = 0;
+    std::uint32_t minute = 0;
+    for (std::uint32_t ms = 0; ms <= 3600000; ms += 1000)
+    {
+        Then const then = WhilePaused(ms, reminded, true, 600000);
+        if (then == Then::Remind)
+        {
+            ++reminded;
+            remindedAt.push_back(ms / 60000);
+        }
+        minute = ms / 60000;
+        if (then == Then::End)
+            break;
+    }
+    EXPECT_EQ(remindedAt, (std::vector<std::uint32_t>{1, 3, 7}));
+    EXPECT_EQ(minute, 10u);
+}
+
+TEST(DcBossImpasse, EndsAtOnceWithoutAPlayer)
+{
+    EXPECT_EQ(WhilePaused(0, 0, false, 600000), Then::End);
+    EXPECT_EQ(WhilePaused(0, 0, false, 0), Then::End);
+    EXPECT_EQ(WhilePaused(3599000, 6, true, 0), Then::Nothing);  // 0 = waits for ever
 }

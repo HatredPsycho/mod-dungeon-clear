@@ -1,10 +1,10 @@
 /*
  * mod-dungeon-clear — DcBossImpasse.h
  *
- * When a run that stands at a boss without getting anywhere has to say so and
- * stop. The other stalls are declared by the rung that failed; this one is for
- * the silent case, where each rung waits for another one. Pure (no core types),
- * unit tested in t/TestDcBossImpasse.cpp; DcBossImpasseWatch feeds it.
+ * When a run that stands at a boss or an objective without getting anywhere has
+ * to say so and stop. The other stalls are declared by the rung that failed; this
+ * one is for the silent case, where each rung waits for another one. Pure (no core
+ * types), unit tested in t/TestDcBossImpasse.cpp; DcBossImpasseWatch feeds it.
  */
 
 #ifndef _DC_BOSS_IMPASSE_H
@@ -18,6 +18,8 @@ namespace DcBossImpasse
     // Two fights closer than this are one try: a boss that leaves combat may be
     // tagged again at once.
     inline constexpr std::uint32_t TRY_GAP_MS = 5000;
+    // A failed try this old says nothing about the present any more.
+    inline constexpr std::uint32_t TRY_FORGET_MS = 600000;
     // Longer without a sample than this, only this much is counted.
     inline constexpr std::uint32_t MAX_STEP_MS = 2000;
 
@@ -27,30 +29,73 @@ namespace DcBossImpasse
         std::uint32_t waitMs = 0;  // time at him without a fight; 0 = no limit
     };
 
+    // What the world says, one flag for each reason not to count.
+    struct Facts
+    {
+        // The target is not ours to judge: the clock starts again.
+        bool alive = false;           // the boss stands, or the objective is not done
+        bool leaderAlive = false;
+        bool playerDrives = false;    // the player moves the tank
+        bool eventRuns = false;       // an event is due that does not hold this very boss back
+        bool encounterDriver = false; // a driver of its own holds the raid (Razorgore's eggs)
+
+        // The tank waits for something that ends by itself or has its own limit.
+        bool pullRuns = false;
+        bool patrolHold = false;
+        bool muster = false;
+        bool stalled = false;         // said already, by the rung that failed
+        bool rezPending = false;
+        bool looting = false;
+        bool partyNotReady = false;
+        bool doorShut = false;
+        bool roomClear = false;
+    };
+
+    constexpr bool Judged(Facts const& f)
+    {
+        return f.alive && f.leaderAlive && !f.playerDrives && !f.eventRuns && !f.encounterDriver;
+    }
+
+    constexpr bool Busy(Facts const& f)
+    {
+        return f.pullRuns || f.patrolHold || f.muster || f.stalled || f.rezPending || f.looting || f.partyNotReady ||
+               f.doorShut || f.roomClear;
+    }
+
+    // A due event has the run, except the one that opens the very boss the run is
+    // after: when nobody gets on with that one, he is what the run is stuck at.
+    constexpr bool EventHasTheRun(bool due, std::uint32_t gatesBoss, std::uint32_t target)
+    {
+        return due && gatesBoss != target;
+    }
+
     struct Sample
     {
         std::uint32_t now = 0;
-        std::uint32_t boss = 0;      // the boss the run is after; 0 = none, or the player is in charge
-        std::uint32_t eventSeq = 0;  // DcRunState::eventProgressSeq
-        bool atBoss = false;         // the tank is where the boss is pulled from
-        bool busy = false;           // rest, loot, resurrection, a pull under way...: the wait has a reason
+        std::uint32_t target = 0;    // the boss or objective the run is after; 0 = none, or not ours to judge
+        std::uint32_t progress = 0;  // anything that changes when the run gets on
+        bool atTarget = false;       // the tank is where the fight starts from, or pulls the boss
+        bool busy = false;
         bool partyFights = false;
-        bool bossFights = false;
+        bool targetFights = false;   // for an objective: the party does
         bool attackable = true;
-        float bossHealthPct = 100.0f;
+        bool objective = false;      // only its fights are counted: a scripted wait has its own limit
+        float healthPct = 100.0f;
     };
 
     struct Clock
     {
-        std::uint32_t boss = 0;
-        std::uint32_t eventSeq = 0;
+        std::uint32_t target = 0;
+        std::uint32_t progress = 0;
         std::uint32_t lastMs = 0;
         std::uint32_t waitedMs = 0;
         std::uint32_t tries = 0;
         std::uint32_t lastTryMs = 0;
         float healthPct = 100.0f;
-        bool fighting = false;
-        bool hurt = false;  // the fight in hand took health off him
+        bool wasAt = false;     // where the tank was before the fight
+        bool fighting = false;  // a fight that started from there
+        bool seen = false;      // he fought at the last sample
+        bool hurt = false;      // the fight in hand took health off him
     };
 
     enum class Why
@@ -59,35 +104,37 @@ namespace DcBossImpasse
         NotAttackable,  // something still protects or hides him
         KeepsLeaving,   // every fight ended before he lost any health
         NoPull,         // he can be attacked, and nobody does
+        StartsOver,     // the fights of an objective end without bringing it on
     };
 
     inline Why Observe(Clock& clock, Sample const& in, Limits const& limits)
     {
-        bool const same = in.boss && clock.boss == in.boss;
-        bool const hurt = in.bossHealthPct < (same ? clock.healthPct : 100.0f);
-        if (!same || clock.eventSeq != in.eventSeq || hurt)
+        bool const same = in.target && clock.target == in.target;
+        bool const hurt = in.healthPct < (same ? clock.healthPct : 100.0f);
+        if (!same || clock.progress != in.progress || hurt)
         {
-            bool const hurtBefore = same && clock.hurt;
+            Clock const before = clock;
             clock = Clock{};
-            clock.boss = in.boss;
-            clock.eventSeq = in.eventSeq;
+            clock.target = in.target;
+            clock.progress = in.progress;
             clock.lastMs = in.now;
-            clock.healthPct = in.bossHealthPct;
-            clock.fighting = in.boss && in.bossFights;
-            clock.hurt = clock.fighting && (hurt || hurtBefore);
+            clock.healthPct = in.healthPct;
+            clock.wasAt = in.partyFights ? same && before.wasAt : in.atTarget;
+            clock.seen = in.target && in.targetFights;
+            clock.fighting = same && clock.seen && (before.fighting || (!before.seen && before.wasAt));
+            clock.hurt = clock.fighting && (hurt || before.hurt || clock.progress != before.progress);
             return Why::Nothing;
         }
         std::uint32_t const step = std::min(in.now - clock.lastMs, MAX_STEP_MS);
         clock.lastMs = in.now;
-        clock.healthPct = in.bossHealthPct;
+        clock.healthPct = in.healthPct;
+        if (clock.tries && in.now - clock.lastTryMs >= TRY_FORGET_MS)
+            clock.tries = 0;
 
-        if (in.partyFights)
-        {
-            clock.waitedMs = 0;
-            if (in.bossFights)
-                clock.fighting = true;
-        }
-        if (clock.fighting && !in.bossFights)
+        if (in.targetFights && !clock.seen && clock.wasAt)
+            clock.fighting = true;
+        clock.seen = in.targetFights;
+        if (clock.fighting && !in.targetFights)
         {
             bool const wasHurt = clock.hurt;
             clock.fighting = clock.hurt = false;
@@ -98,15 +145,39 @@ namespace DcBossImpasse
             clock.lastTryMs = in.now;
         }
         if (in.partyFights)
+        {
+            clock.waitedMs = 0;
             return Why::Nothing;
+        }
+        clock.wasAt = in.atTarget;
 
         if (limits.tries && clock.tries >= limits.tries)
-            return in.attackable ? Why::KeepsLeaving : Why::NotAttackable;
-        if (in.atBoss && !in.busy)
+            return in.objective ? Why::StartsOver : in.attackable ? Why::KeepsLeaving : Why::NotAttackable;
+        if (in.objective)
+            return Why::Nothing;
+        if (in.atTarget && !in.busy)
             clock.waitedMs += step;
         if (limits.waitMs && clock.waitedMs >= limits.waitMs)
             return in.attackable ? Why::NoPull : Why::NotAttackable;
         return Why::Nothing;
+    }
+
+    // --- after the stop --------------------------------------------------------
+
+    enum class Then
+    {
+        Nothing,
+        Remind,
+        End,  // nobody is left to answer, or nobody did
+    };
+
+    // Reminders come further and further apart: after 1, 3, 7, 15... minutes.
+    inline Then WhilePaused(std::uint32_t pausedMs, std::uint32_t reminded, bool playerInGroup, std::uint32_t giveUpMs)
+    {
+        if (!playerInGroup || (giveUpMs && pausedMs >= giveUpMs))
+            return Then::End;
+        std::uint64_t const nextMs = ((std::uint64_t(2) << std::min<std::uint32_t>(reminded, 20)) - 1) * 60000;
+        return pausedMs >= nextMs ? Then::Remind : Then::Nothing;
     }
 }
 

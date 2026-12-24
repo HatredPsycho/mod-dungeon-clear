@@ -86,7 +86,6 @@ namespace DcTestRun
         bool partyWiped = false;
         bool paused = false;
         bool stalled = false;
-        bool impasse = false;  // DC stopped at a boss nothing came of: no grace
         std::uint32_t wipedForMs = 0;
         std::uint32_t pausedForMs = 0;
         std::uint32_t stalledForMs = 0;

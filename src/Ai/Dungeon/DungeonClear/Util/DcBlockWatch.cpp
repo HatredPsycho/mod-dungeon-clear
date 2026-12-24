@@ -122,11 +122,9 @@ void DcBlockWatch::Tick(PlayerbotAI* ownerAI)
 
     if (run.paused)
     {
-        // A pause the player asked for needs no reminder; one at a door does, and
-        // so does one at a boss nothing came of.
-        in.blocked = !run.pausedDoor.IsEmpty() || run.impasseBoss;
-        in.what = run.impasseBoss;
-        why = run.impasseBoss ? run.impasseSaid : "Still waiting: " + run.pauseReason + ".";
+        // A pause the player asked for needs no reminder; one at a door does.
+        in.blocked = !run.pausedDoor.IsEmpty();
+        why = "Still waiting: " + run.pauseReason + ".";
     }
     else if (bot->IsAlive() && !PartyFights(bot) && !DcRezRecovery::IsPending(bot))
     {

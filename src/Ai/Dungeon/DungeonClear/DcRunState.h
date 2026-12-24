@@ -248,10 +248,14 @@ struct DcRunState
     std::vector<DcBlockNotice::Said> stallsSaid;
     DcBlockNotice::Clock blockNotice;
     DcBlockNotice::GiveUps giveUps;
-    // The boss the run stopped at because nothing came of it (0 = none), and what
-    // the players were told. Only means anything while paused. See DcBossImpasseWatch.
-    uint32 impasseBoss = 0;
+    // The boss or objective the run stopped at because nothing came of it (0 = none),
+    // what the players were told, since when, and how often they were reminded. Only
+    // means anything while paused. See DcBossImpasseWatch.
+    uint32 impasseAt = 0;
+    std::string impasseName;
     std::string impasseSaid;
+    uint32 impasseSinceMs = 0;
+    uint32 impasseReminders = 0;
     DcBossImpasse::Clock bossImpasse;
     uint32 bossImpasseMs = 0;  // last sample
     std::unordered_set<uint32> givenUp;  // the skipped bosses nobody asked to skip, for the run log;
@@ -919,8 +923,11 @@ struct DcRunState
         paused = false;
         pauseReason.clear();
         pausedDoor.Clear();
-        impasseBoss = 0;
+        impasseAt = 0;
+        impasseName.clear();
         impasseSaid.clear();
+        impasseSinceMs = 0;
+        impasseReminders = 0;
         bossImpasse = {};
     }
 };
