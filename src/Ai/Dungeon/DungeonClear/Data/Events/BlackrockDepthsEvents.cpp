@@ -468,8 +468,29 @@ namespace
     // reopens the entrance and drops the state to NOT_STARTED. A garrison on a
     // `>= DONE` gate would then hold an empty tomb until it timed out.
 
-    // The core's marker on a finished dungeon map (CoADungeonCompletion.cpp).
-    std::string const CORE_COMPLETED_DUNGEON_KEY = "CoADungeonCompleted";
+    // The core's markers on a finished dungeon (CoADungeonCompletion.cpp): one on
+    // the map, one on each player, the clock of its last blow.
+    std::string const CORE_COMPLETED_MAP_KEY = "CoADungeonCompleted";
+    std::string const CORE_COMPLETED_PLAYER_KEY = "CoADungeonCompletedCombat";
+
+    // CoA flags the whole map as a completed dungeon when Argelmach dies (his own
+    // Dungeon Finder entry ends there), and from then on the core ends the combat
+    // of any player who has traded no damage for 3s. The ghosts run 80yd to the
+    // party: the first one lost his fight on the way, and the tomb reset 15s later,
+    // forever. The dungeon is not over: drop the flag right before the challenge.
+    // The Emperor's death sets it again. Nothing else reads it: the Dungeon Finder
+    // reward and the loot are settled elsewhere.
+    void DropCompletedDungeonFlag(Player* bot, Group* group)
+    {
+        Map* const map = bot->GetMap();
+        bool const dropped = map->CustomData.Erase(CORE_COMPLETED_MAP_KEY);
+        // A player in combat right now would keep its own clock.
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+            if (Player* member = ref->GetSource(); member && member->FindMap() == map)
+                member->CustomData.Erase(CORE_COMPLETED_PLAYER_KEY);
+        LOG_INFO("playerbots.dungeonclear", "[DC:{}] Tomb of the Seven — completed-dungeon flag {}",
+                 bot->GetName(), dropped ? "dropped before the challenge" : "not set on this map");
+    }
 
     // --- TombMuster (hook 51) ----------------------------------------------
     // Running until every living party member stands within TOMB_MUSTER_RADIUS of
@@ -487,14 +508,6 @@ namespace
         uint32 const state = inst->GetData(TYPE_TOMB_OF_SEVEN);
         if (state == STATE_IN_PROGRESS || state == STATE_DONE)
             return ObjectiveArriveResult::Done;
-
-        // CoA flags the whole map as a completed dungeon when Argelmach dies (his
-        // own Dungeon Finder entry ends there), and from then on the core ends the
-        // combat of any player who has traded no damage for 3s. The ghosts run
-        // 80yd to the party: the first one lost his fight on the way, every time,
-        // and the tomb reset 15s later, forever. The dungeon is not over: drop the
-        // flag before the challenge. The Emperor's death sets it again.
-        bot->GetMap()->CustomData.Erase(CORE_COMPLETED_DUNGEON_KEY);
 
         Group* group = bot->GetGroup();
         if (!group)
@@ -518,6 +531,7 @@ namespace
                          member->GetExactDist2d(TOMB_HOLD_X, TOMB_HOLD_Y));
             return ObjectiveArriveResult::Running;
         }
+        DropCompletedDungeonFlag(bot, group);
         return ObjectiveArriveResult::Done;
     }
 
