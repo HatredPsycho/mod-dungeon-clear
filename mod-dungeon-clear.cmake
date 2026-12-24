@@ -108,6 +108,8 @@ if (BUILD_TESTING)
             "${MOD_PATH}/t/TestStayReturn.cpp"
             "${MOD_PATH}/t/TestDcTextQuery.cpp"
             "${MOD_PATH}/t/TestDcBlockNotice.cpp"
+            "${MOD_PATH}/t/TestDcChatText.cpp"
+            "${MOD_PATH}/t/TestPatrolForecast.cpp"
             "${MOD_PATH}/t/TestDcAddonDetect.cpp"
             "${MOD_PATH}/t/TestDcZoneLine.cpp"
             "${MOD_PATH}/t/TestBossRoster.cpp"
