@@ -44,8 +44,11 @@
 // zulgurub.h, the DBC bit numbers are not pinned anywhere in this module (same
 // call as Molten Core's Majordomo / Ragnaros).
 //
-// ORDER: 7, between Thekal and Jin'do, matching the DBC encounter order the
-// statics sort by. Order is a travel preference only; it never gates completion.
+// ORDER: the five priests, then Mandokir and Jin'do, Hakkar last. He gains one
+// Hakkar Power (24692: more damage, health and size) and one Aspect spell for
+// each of the five still alive (boss_hakkar.cpp). The key does not come from the
+// DBC: the CoA one numbers Arlokk 3 and Hakkar 5, the original one 7 and 9, and
+// Arlokk kept at the original 7 came after Hakkar on CoA.
 
 namespace
 {
@@ -53,6 +56,11 @@ namespace
 
     constexpr uint32 kArlokk = 14515;
     constexpr uint32 kJeklik = 14517;
+    constexpr uint32 kHakkar = 14834;
+
+    // Clear order, see ORDER above: 3 is before Hakkar and past Mar'li in both DBCs, 10 is past every encounter.
+    constexpr int32 kOrderArlokk = 3;
+    constexpr int32 kOrderHakkar = 10;
 
     // Jeklik's pull-back camp; must match her BossPullbackRegistry row.
     constexpr float kJeklikCampX = -12286.9f, kJeklikCampY = -1384.0f, kJeklikCampZ = 132.9f;
@@ -125,6 +133,7 @@ void RegisterZulGurubRoster(std::vector<BossRosterPatch>& t)
                              /*completionFrom*/ kJeklik));
     p.add.push_back(MakeBoss(kArlokk, kMapId, "High Priestess Arlokk",
                              kGongX, kGongY, kGongZ, /*completionFrom*/ 0,
-                             /*orderOverride*/ 7, kSlotArlokk));
+                             kOrderArlokk, kSlotArlokk));
+    p.reorder = {{kHakkar, kOrderHakkar}};
     t.push_back(std::move(p));
 }
