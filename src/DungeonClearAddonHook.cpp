@@ -28,6 +28,7 @@
 #include "PlayerbotAI.h"
 
 #include "DcModuleEnable.h"
+#include "DcAddonDetect.h"
 #include "DungeonClearDispatch.h"
 #include "StringFormat.h"
 #include "Util/DcSpectator.h"
@@ -229,6 +230,12 @@ public:
         // command reaches a tank bot in any subgroup — on PARTY it would only
         // reach the sender's own subgroup. The matching relay-suppression lives
         // in OnPlayerCanUseChat above; here we only act on the command.
+        // SquidBots Lite types the `.dc` commands and never sends "DC\tCMD": it is
+        // known by its other addon messages, the first a few seconds after login.
+        // Unknown, it would show each sentence twice, on its own and in party chat.
+        if (lang == LANG_ADDON && player && DcAddonDetect::IsSquidBotsLite(msg))
+            DcStatusPublisher::NoteAddon(player->GetGUID());
+
         if (!IsDcAddonCommand(type, lang, msg))
             return;
         DcStatusPublisher::NoteAddon(player->GetGUID());

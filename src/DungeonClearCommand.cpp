@@ -35,6 +35,7 @@
 #include "PlayerbotAIConfig.h"
 
 #include "DcModuleEnable.h"
+#include "DcAddonDetect.h"
 #include "DungeonClearDispatch.h"
 #include "BgQueueFill/DcBgQueueFillManager.h"
 #include "DungeonQueueFill/DcDungeonQueueFillManager.h"
@@ -83,6 +84,10 @@ namespace
             handler->SendSysMessage("This command must be used in-game.");
             return true;
         }
+
+        // Only an addon asks for an answer without chat lines.
+        if (DcAddonDetect::IsAddonAnswer(param))
+            DcStatusPublisher::NoteAddon(issuer->GetGUID());
 
         if (!DungeonClearDispatch::DispatchToTankBots(issuer, action, param))
             // Without a tank the bot-side refusal never runs: say the reason here.
