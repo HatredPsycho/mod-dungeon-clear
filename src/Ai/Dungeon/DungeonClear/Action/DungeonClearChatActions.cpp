@@ -1590,8 +1590,10 @@ bool DcPauseAction::Execute(Event event)
     // Rebuild the transient navigation cache and clear the pause flags. Boss
     // progress is preserved (see ResetForResume).
     ResetForResume(context);
-    // Asked to go on: a door the players had kept for themselves is offered again.
+    // Asked to go on: a door the players had kept for themselves is offered again,
+    // and said again however short the pause was.
     DcRun::Of(context).doorOffer = {};
+    DcRun::Of(context).stallsSaid.clear();
 
     std::optional<DungeonBossInfo> next = AI_VALUE(std::optional<DungeonBossInfo>, DcKey::NextDungeonBoss);
     std::string const target = next.has_value() ? next->name : "the next boss";
