@@ -195,10 +195,18 @@ namespace DcDungeonQueueFillPlanner
         return "no bot can play " + word;
     }
 
-    // The levels the dungeons take, `lo` to `hi` from the client's table. The core let the player in, and it may take
-    // more than that table says (a Classic dungeon the client ends at 59, for a level 60): his own level is always in.
-    inline std::pair<std::uint32_t, std::uint32_t> BandWithPlayer(std::uint32_t lo, std::uint32_t hi, std::uint32_t player)
+    // The levels every one of `dungeons` (lowest, highest) takes. The core let the player in, so his own level is always
+    // in the band; with no level in common, it is the only one.
+    inline std::pair<std::uint32_t, std::uint32_t> LevelBand(
+        std::vector<std::pair<std::uint32_t, std::uint32_t>> const& dungeons, std::uint32_t player)
     {
+        std::uint32_t lo = 0;
+        std::uint32_t hi = 255;
+        for (auto const& [lowest, highest] : dungeons)
+        {
+            lo = lowest > lo ? lowest : lo;
+            hi = highest < hi ? highest : hi;
+        }
         if (lo > hi)
             return {player, player};
         return {lo < player ? lo : player, hi > player ? hi : player};

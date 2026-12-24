@@ -815,10 +815,12 @@ TEST(DcDungeonQueueFillPlanner, SelfFoundReserveMustAlreadyBeInTheBand)
 TEST(DcDungeonQueueFillPlanner, ThePlayersOwnLevelIsAlwaysInTheBand)
 {
     using Band = std::pair<std::uint32_t, std::uint32_t>;
-    EXPECT_EQ(BandWithPlayer(15, 59, 60), Band(15, 60));  // a Classic dungeon the client ends at 59
-    EXPECT_EQ(BandWithPlayer(18, 23, 20), Band(18, 23));
-    EXPECT_EQ(BandWithPlayer(18, 23, 16), Band(16, 23));  // let in earlier, by the target level
-    EXPECT_EQ(BandWithPlayer(40, 30, 35), Band(35, 35));  // dungeons with no level in common
+    EXPECT_EQ(LevelBand({{15, 60}}, 58), Band(15, 60));  // the core's highest level, not the client's 59
+    EXPECT_EQ(LevelBand({{15, 59}}, 60), Band(15, 60));
+    EXPECT_EQ(LevelBand({{18, 23}}, 16), Band(16, 23));  // let in earlier, by the target level
+    EXPECT_EQ(LevelBand({{15, 60}, {18, 23}}, 20), Band(18, 23));
+    EXPECT_EQ(LevelBand({{40, 50}, {20, 30}}, 35), Band(35, 35));  // no level in common
+    EXPECT_EQ(LevelBand({}, 35), Band(0, 255));
 }
 
 // A self-found bot near the player's level is looked for first, any level of the band last.

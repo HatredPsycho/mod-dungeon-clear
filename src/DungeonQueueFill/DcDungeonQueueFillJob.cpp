@@ -711,15 +711,16 @@ namespace
     std::pair<std::uint32_t, std::uint32_t> WorldBotBand(std::vector<std::uint32_t> const& dungeons,
                                                          std::uint32_t playerLevel)
     {
-        std::uint32_t lo = 0;
-        std::uint32_t hi = 255;
+        // The highest level is the core's: it raises what the client's table says of the Classic dungeons. The lowest
+        // stays the table's, the core also lets in players some levels under it.
+        std::vector<std::pair<std::uint32_t, std::uint32_t>> levels;
         for (std::uint32_t const d : dungeons)
             if (LFGDungeonEntry const* const e = sLFGDungeonStore.LookupEntry(d & 0x00FFFFFF))
             {
-                lo = std::max<std::uint32_t>(lo, e->MinLevel);
-                hi = std::min<std::uint32_t>(hi, e->MaxLevel);
+                LFGDungeonData const* const data = sLFGMgr->GetLFGDungeon(e->ID);
+                levels.emplace_back(e->MinLevel, data ? data->maxlevel : e->MaxLevel);
             }
-        return DcDungeonQueueFillPlanner::BandWithPlayer(lo, hi, playerLevel);
+        return DcDungeonQueueFillPlanner::LevelBand(levels, playerLevel);
     }
 }
 
