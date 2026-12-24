@@ -492,7 +492,8 @@ DungeonClear.WaitAtBoss = 0
 #        door nearby that nobody opens by hand (his death may open it). One
 #        boss at a time: no second one is left before something gets done. Only
 #        when a player is in the dungeon with the bots.
-#            0 = off (the run waits for `dc skip`)
+#        While the run stands still, the reason is also said again every minute.
+#            0 = off (the run waits for `dc skip`, without these reminders)
 #
 #        Default: 60
 #

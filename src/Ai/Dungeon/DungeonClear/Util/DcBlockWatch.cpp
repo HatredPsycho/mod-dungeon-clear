@@ -106,6 +106,13 @@ void DcBlockWatch::Tick(PlayerbotAI* ownerAI)
     DcRunState& run = DcRun::Of(context);
     if (!run.enabled)
         return;
+    uint32 const moveOnMs = DcSettings::GetUInt(bot, "UnreachableBossTimeout") * IN_MILLISECONDS;
+    // Off: no reminder either.
+    if (!moveOnMs)
+    {
+        run.blockNotice = {};
+        return;
+    }
 
     DcBlockNotice::Sample in;
     in.now = getMSTime();
@@ -141,7 +148,7 @@ void DcBlockWatch::Tick(PlayerbotAI* ownerAI)
             {
                 in.what = next->entry;
                 if (run.stallCanMoveOn && MayGiveUpOn(ownerAI, run, *next))
-                    in.moveOnMs = DcSettings::GetUInt(bot, "UnreachableBossTimeout") * IN_MILLISECONDS;
+                    in.moveOnMs = moveOnMs;
             }
         }
     }
