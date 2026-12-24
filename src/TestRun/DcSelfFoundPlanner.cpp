@@ -36,6 +36,7 @@
 #include "StringFormat.h"
 
 #include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
+#include "DungeonQueueFill/DcWorldBotApi.h"
 #include "TestRun/DcTestDriver.h"
 #include "TestRun/DcTestDungeonRegistry.h"
 #include "TestRun/DcTestRunManager.h"
@@ -211,7 +212,7 @@ namespace
         uint32 instance = 0;   // in a dungeon, raid or battleground
         uint32 lfg = 0;        // Dungeon Finder past the queue (proposal, in a dungeon...)
         uint32 cooldown = 0;   // after a failed run
-        uint32 busy = 0;       // held, in another run, offered to a player by "lfg bot"
+        uint32 busy = 0;       // held, in another run, offered to a player by "lfg bot", in a world activity
         uint32 queued = 0;     // free, but in a BG/LFG queue (taken out at launch)
         uint32 free = 0;
     };
@@ -270,8 +271,10 @@ namespace
             ++census.lfg;
             return false;
         }
+        // A bot on its way to a simulated dungeon still looks free: it would be
+        // logged out in the middle of ours when that one starts.
         if (RandomBotLevelMgr::IsHeld(guid) || DcTestRunManager::Instance().IsReserved(guid) ||
-            CoaLfgOfferedToOther(bot, nullptr))
+            CoaLfgOfferedToOther(bot, nullptr) || WorldBotApi().IsTakenByWorld(guid))
         {
             ++census.busy;
             return false;
