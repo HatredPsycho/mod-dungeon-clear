@@ -39,6 +39,7 @@
 #include "Ai/Dungeon/DungeonClear/DcValueKeys.h"
 #include "Ai/Dungeon/DungeonClear/Overrides/ObjectiveHookRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcBagRoom.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcPlayerbotCompat.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcStatusPublisher.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTargeting.h"
@@ -891,7 +892,7 @@ namespace
                                                       FORCED_MOVEMENT_NONE, 0.0f, 0.0f,
                                                       /*generatePath*/ true, false);
                 }
-                bool const fetch = holder != bot &&
+                bool const fetch = holder != bot && !DcPlayerbotCompat::IsSelfBot(holder) &&
                                    getMSTimeDiff(prog.stepStartMs, getMSTime()) >= BRD_TORCH_FETCH_MS &&
                                    tankInReach;
                 if (fetch)

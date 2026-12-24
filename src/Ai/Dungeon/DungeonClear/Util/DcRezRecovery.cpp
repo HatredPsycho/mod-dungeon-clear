@@ -916,7 +916,9 @@ namespace DcRezRecovery
             return false;
         Player* owner = ResolveRunOwner(bot);
         PlayerbotAI* ownerAI = owner ? GET_PLAYERBOT_AI(owner) : nullptr;
-        if (!ownerAI)
+        // A player's own character leads: it is not raised for them, and the run
+        // cannot go on from the entrance without it.
+        if (!ownerAI || DcPlayerbotCompat::IsSelfBot(owner))
             return false;
         Map* map = owner->FindMap();
         if (!map)
@@ -958,8 +960,9 @@ namespace DcRezRecovery
             if (!member || !member->IsInWorld() || member->FindMap() != map)
                 return;
             PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
-            if (!memberAI)
-                return;  // never revive/relocate a human — they release normally
+            // Never a player's own character, self-bot included: they release normally.
+            if (!memberAI || DcPlayerbotCompat::IsSelfBot(member))
+                return;
 
             // End the lost fight from both sides before moving anyone: threat
             // and combat refs first, then the TARGET — CombatStop leaves

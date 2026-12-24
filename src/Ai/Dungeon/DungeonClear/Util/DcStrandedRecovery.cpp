@@ -15,6 +15,7 @@
 #include "Ai/Dungeon/DungeonClear/Util/DcCombatFlag.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcLeaderSignal.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPartyState.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcPlayerbotCompat.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPullPlanner.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunProgress.h"
@@ -88,7 +89,7 @@ namespace
                 continue;
 
             DcStrandedDecision::Member m;
-            m.isBot = GET_PLAYERBOT_AI(member) != nullptr;
+            m.isBot = !DcPlayerbotCompat::IsHumanControlled(member);
             m.isAlive = member->IsAlive();
             m.onMap = member->FindMap() == anchor->FindMap();
             m.isTank = member == anchor;
@@ -330,7 +331,7 @@ namespace DcStrandedRecovery
                 continue;                       // dead members are the rez recovery's job
             if (member->FindMap() != leader->FindMap())
                 continue;
-            if (!GET_PLAYERBOT_AI(member))       // bots only, never a human
+            if (DcPlayerbotCompat::IsHumanControlled(member))  // bots only, never a player's own character
                 continue;
             // Never a rider. NearTeleportTo ejects a passenger and leaves the
             // vehicle where it stood — on Trial of the Champion that is a horse at

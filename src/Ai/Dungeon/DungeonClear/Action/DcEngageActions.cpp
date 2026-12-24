@@ -4,6 +4,7 @@
  */
 
 #include "DungeonClearActions.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcPlayerbotCompat.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 
 #include <algorithm>
@@ -2945,7 +2946,7 @@ bool DungeonClearDisableOnDeathAction::Execute(Event /*event*/)
                 for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
                 {
                     Player* m = ref->GetSource();
-                    if (!m || m->IsAlive() || !GET_PLAYERBOT_AI(m))
+                    if (!m || m->IsAlive() || DcPlayerbotCompat::IsHumanControlled(m))
                         continue;
                     if (m->FindMap() != alive->FindMap())
                         m->TeleportTo(alive->GetMapId(), alive->GetPositionX(), alive->GetPositionY(),

@@ -8,6 +8,7 @@
 #if !DC_MODULE_OWNS_BREATH_GUARD
 
 #include "Ai/Dungeon/DungeonClear/Util/DcLeaderSignal.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcPlayerbotCompat.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 
 #include "Group.h"
@@ -62,7 +63,8 @@ namespace DcBreathGuard
     {
         for (auto const& [guid, player] : ObjectAccessor::GetPlayers())
         {
-            if (!player || !player->IsInWorld() || !player->IsAlive() || !GET_PLAYERBOT_AI(player))
+            if (!player || !player->IsInWorld() || !player->IsAlive() ||
+                DcPlayerbotCompat::IsHumanControlled(player))
                 continue;
             Map* map = player->GetMap();
             if (!map || !map->IsDungeon())

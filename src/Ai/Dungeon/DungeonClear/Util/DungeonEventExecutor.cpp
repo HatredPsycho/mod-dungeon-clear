@@ -26,6 +26,7 @@
 #include "Ai/Dungeon/DungeonClear/Util/DcBagRoom.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcBossStandDown.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcFormGate.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcPlayerbotCompat.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTargeting.h"
 #include "Log.h"
 #include "MotionMaster.h"
@@ -219,7 +220,7 @@ namespace
                 continue;
             if (member->FindMap() != leader->FindMap())
                 continue;
-            if (!GET_PLAYERBOT_AI(member))  // only relocate bots, never a human
+            if (DcPlayerbotCompat::IsHumanControlled(member))  // only bots, never a player's own character
                 continue;
             // Never a rider: NearTeleportTo ejects a passenger and leaves the vehicle
             // where it stood. On The Oculus that is a bot dropped into the air above
