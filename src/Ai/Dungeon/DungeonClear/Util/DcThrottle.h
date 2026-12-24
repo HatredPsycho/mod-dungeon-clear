@@ -56,6 +56,7 @@ enum class DcThrottle : uint8
 
     // --- log throttles (time only) -----------------------------------------
     TransitLog,          // BwlTransitLog — one crossing telemetry line per 3s
+    PullbackWaitLog,     // the tank waits on the anchor of a pull-back boss
     RazorgoreLog,        // the BWL egg-run step line
     TimmyGuardsLog,      // the guards Timmy the Cruel still waits for
     VhTravelLog,         // VhTravelLog
