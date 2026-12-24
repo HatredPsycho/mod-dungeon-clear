@@ -472,6 +472,8 @@ namespace
     // the map, one on each player, the clock of its last blow.
     std::string const CORE_COMPLETED_MAP_KEY = "CoADungeonCompleted";
     std::string const CORE_COMPLETED_PLAYER_KEY = "CoADungeonCompletedCombat";
+    // Ours, on the map: the flag was looked for once in this instance.
+    std::string const TOMB_FLAG_CHECKED_KEY = "DcTombFlagChecked";
 
     // CoA flags the whole map as a completed dungeon when a Dungeon Finder entry
     // ends on it: the Ring of Law for the Detention Block, Argelmach for his own.
@@ -485,7 +487,16 @@ namespace
     {
         Map* const map = bot->GetMap();
         Group* const group = bot->GetGroup();
-        if (!map->CustomData.Erase(CORE_COMPLETED_MAP_KEY) || !group)
+        bool const dropped = map->CustomData.Erase(CORE_COMPLETED_MAP_KEY);
+        // The first challenge of a run always finds the flag, after the Ring of Law
+        // or Argelmach: none there means that the core renamed its key.
+        bool const first = !map->CustomData.Get<DataMap::Base>(TOMB_FLAG_CHECKED_KEY);
+        if (first)
+            map->CustomData.Set(TOMB_FLAG_CHECKED_KEY, new DataMap::Base());
+        if (!dropped && first)
+            LOG_INFO("playerbots.dungeonclear",
+                     "[DC:{}] Tomb of the Seven — completed-dungeon flag not set on this map", bot->GetName());
+        if (!dropped || !group)
             return;
         // A player in combat right now would keep its own clock.
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
