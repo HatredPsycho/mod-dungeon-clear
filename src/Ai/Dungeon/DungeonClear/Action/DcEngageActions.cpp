@@ -1257,11 +1257,19 @@ bool DungeonClearEngageBossAction::Execute(Event /*event*/)
             return true;
         }
 
-        LOG_DEBUG("playerbots.dungeonclear",
-                  "[DC:{}] {} is a pull-back boss and the pull pipeline is not "
-                  "holding it this tick — waiting on the anchor rather than walking "
-                  "in (boss {:.1f}yd away)",
-                  bot->GetName(), next->name, bot->GetExactDist(boss));
+        if (!DcRun::Of(context).Throttled(DcThrottle::PullbackWaitLog, 10000))
+        {
+            Unit* const kept = ObjectAccessor::GetUnit(*bot, pull.decisionTarget);
+            LOG_INFO("playerbots.dungeonclear",
+                     "[DC:{}] {} is a pull-back boss and no pull runs: waiting on the anchor rather than "
+                     "walking in (boss {:.1f}yd away, attackable {}; pull phase {}, decision {}, target {} "
+                     "fighting {}; between pulls ready {}, room clear {})",
+                     bot->GetName(), next->name, bot->GetExactDist(boss), bot->IsValidAttackTarget(boss),
+                     static_cast<uint32>(pull.phase), static_cast<uint32>(pull.decision),
+                     kept ? kept->GetEntry() : 0, kept && kept->IsInCombat(),
+                     DcTickMemoAccess::BetweenPullsReady(bot, context, false),
+                     DcTargeting::IsRoomClearActive(bot, context));
+        }
         return true;
     }
 

@@ -48,12 +48,14 @@ ObjectGuid DungeonClearPullTargetValue::Calculate()
     // Except for a PULL-BACK boss that is due: he comes ahead of any pack, as in
     // FindPullTarget below. A pack kept from an earlier look, up to 45yd off, hid him
     // from the pull; the pull never started, and the boss rung, which must not walk in
-    // on him, held the tank in silence for good.
+    // on him, held the tank in silence for good. A pack that already fights keeps its
+    // place: pulling him on top of it would give the party both.
     bool const pullbackBoss = pull.bossPullback || DcTargeting::IsPullbackBossDue(bot, context);
-    if (!pullbackBoss && !pull.decisionTarget.IsEmpty())
+    if (!pull.decisionTarget.IsEmpty())
     {
         Unit* sticky = ObjectAccessor::GetUnit(*bot, pull.decisionTarget);
-        if (sticky && DcTargeting::IsStickyPullTargetValid(bot, context, sticky))
+        if (sticky && (!pullbackBoss || sticky->IsInCombat()) &&
+            DcTargeting::IsStickyPullTargetValid(bot, context, sticky))
             return pull.decisionTarget;
     }
 
