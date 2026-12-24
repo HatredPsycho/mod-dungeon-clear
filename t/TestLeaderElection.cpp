@@ -156,6 +156,26 @@ TEST(DcLeaderElectionTest, OneRunPerGroupWhenAnotherTankStartsOne)
     }
 }
 
+// The first tank, dead, is the Main Tank or not; the second starts a run. One run at any time, whoever leads.
+TEST(DcLeaderElectionTest, OneRunPerGroupWithAMainTank)
+{
+    for (std::size_t const mainTank : {0u, 1u})
+    {
+        Party raid = TwoTanks(true);
+        raid.bots[mainTank].tank.mainTank = true;
+        raid.bots[0].alive = false;
+        raid.Start(1);
+        raid.bots[0].alive = true;
+        for (bool const busy : {true, false, false})
+        {
+            raid.HandOver(busy);
+            EXPECT_NE(raid.bots[0].tank.ownsRun, raid.bots[1].tank.ownsRun);
+            EXPECT_TRUE(raid.FollowsTheClear());
+        }
+        EXPECT_EQ(raid.LeaderName(), raid.bots[mainTank].name);
+    }
+}
+
 TEST(DcLeaderElectionTest, TheRunStaysWithTheGroupItsTankLeaves)
 {
     for (bool const isRaid : {true, false})
