@@ -317,7 +317,8 @@ private:
     // (self-found): only reserve bots already in _band may be claimed.
     bool _reserveKeepsLevel = false;
     std::pair<std::uint32_t, std::uint32_t> _band{0, 255};
-    bool ReserveFits(ObjectGuid guid) const;
+    // `reach`: how many levels from the player's it may be (RESERVE_REACH).
+    bool ReserveFits(ObjectGuid guid, std::uint32_t reach) const;
     void ReleaseNoSelfFoundBot(Slot const& slot);
     // A proposal that fails re-queues the survivors; the core will try again.
     // Sit through exactly one of those before giving up.

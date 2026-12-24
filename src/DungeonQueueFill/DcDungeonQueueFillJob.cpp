@@ -487,16 +487,29 @@ std::vector<ObjectGuid> DcDungeonQueueFillJob::BotGuids() const
 // faction is not a nicety here, it is the whole reason the fill works.
 ObjectGuid DcDungeonQueueFillJob::ClaimPoolCharacter(std::uint8_t classId)
 {
-    return DcPoolBots::ClaimPoolCharacter(_isAlliance, classId, _drawState, _avoidGuids,
-                                          [this](ObjectGuid guid) { return HoldsBot(guid) || !ReserveFits(guid); });
+    for (std::uint32_t const reach : DcDungeonQueueFillPlanner::RESERVE_REACH)
+    {
+        ObjectGuid const found = DcPoolBots::ClaimPoolCharacter(
+            _isAlliance, classId, _drawState, _avoidGuids,
+            [this, reach](ObjectGuid guid) { return HoldsBot(guid) || !ReserveFits(guid, reach); });
+        if (found || !_reserveKeepsLevel)
+            return found;
+    }
+    return ObjectGuid::Empty;
 }
 
 bool DcDungeonQueueFillJob::ClaimCoaSlot(Slot& slot, std::set<std::uint8_t> const& used)
 {
     std::uint8_t classId = 0;
-    ObjectGuid const guid = DcPoolBots::ClaimCoaPoolCharacter(
-        _isAlliance, slot.plan.roleMask, used, _drawState, _avoidGuids,
-        [this](ObjectGuid g) { return HoldsBot(g) || !ReserveFits(g); }, classId);
+    ObjectGuid guid;
+    for (std::uint32_t const reach : DcDungeonQueueFillPlanner::RESERVE_REACH)
+    {
+        guid = DcPoolBots::ClaimCoaPoolCharacter(
+            _isAlliance, slot.plan.roleMask, used, _drawState, _avoidGuids,
+            [this, reach](ObjectGuid g) { return HoldsBot(g) || !ReserveFits(g, reach); }, classId);
+        if (guid || !_reserveKeepsLevel)
+            break;
+    }
     if (!guid)
         return false;
     slot.guid = guid;
@@ -718,12 +731,13 @@ void DcDungeonQueueFillJob::ReleaseNoSelfFoundBot(Slot const& slot)
             /*notifyPlayer*/ true, DcDungeonQueueFillPlanner::NoSelfFoundBotInBand(_band.first, _band.second));
 }
 
-bool DcDungeonQueueFillJob::ReserveFits(ObjectGuid guid) const
+bool DcDungeonQueueFillJob::ReserveFits(ObjectGuid guid, std::uint32_t reach) const
 {
     if (!_reserveKeepsLevel)
         return true;
     CharacterCacheEntry const* const entry = sCharacterCache->GetCharacterCacheByGuid(guid);
-    return entry && DcDungeonQueueFillPlanner::ReserveLevelFits(true, entry->Level, _band.first, _band.second);
+    return entry && DcDungeonQueueFillPlanner::ReserveLevelFits(true, entry->Level, _band.first, _band.second) &&
+           DcDungeonQueueFillPlanner::WithinReach(entry->Level, _level, reach);
 }
 
 bool DcDungeonQueueFillJob::BorrowLastResort(Slot& slot)

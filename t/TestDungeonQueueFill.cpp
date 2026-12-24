@@ -820,3 +820,13 @@ TEST(DcDungeonQueueFillPlanner, ThePlayersOwnLevelIsAlwaysInTheBand)
     EXPECT_EQ(BandWithPlayer(18, 23, 16), Band(16, 23));  // let in earlier, by the target level
     EXPECT_EQ(BandWithPlayer(40, 30, 35), Band(35, 35));  // dungeons with no level in common
 }
+
+// A self-found bot near the player's level is looked for first, any level of the band last.
+TEST(DcDungeonQueueFillPlanner, TheReserveIsSearchedNearThePlayerFirst)
+{
+    EXPECT_TRUE(WithinReach(55, 60, RESERVE_REACH[0]));
+    EXPECT_FALSE(WithinReach(54, 60, RESERVE_REACH[0]));
+    EXPECT_TRUE(WithinReach(25, 20, RESERVE_REACH[0]));
+    EXPECT_TRUE(WithinReach(50, 60, RESERVE_REACH[1]));
+    EXPECT_TRUE(WithinReach(15, 60, RESERVE_REACH[2]));
+}

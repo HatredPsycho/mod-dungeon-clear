@@ -214,6 +214,15 @@ namespace DcDungeonQueueFillPlanner
         return !keepsOwnLevel || (level >= lo && level <= hi);
     }
 
+    // How far from the player's level a self-found bot of the reserve is looked for: near him first, then anywhere in
+    // the dungeons' band. A Classic dungeon takes level 15 to 60, and a bot of 15 is no help beside a player of 60.
+    inline constexpr std::uint32_t RESERVE_REACH[] = {5, 10, 255};
+
+    inline bool WithinReach(std::uint32_t level, std::uint32_t player, std::uint32_t reach)
+    {
+        return (level > player ? level - player : player - level) <= reach;
+    }
+
     // "this is a self-found realm and no reserve bot is between level 18 and 23".
     inline std::string NoSelfFoundBotInBand(std::uint32_t lo, std::uint32_t hi)
     {
