@@ -5,9 +5,11 @@
 
 #include "DungeonClearActions.h"
 #include "Ai/Dungeon/DungeonClear/Data/HealLeashRegistry.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcBossOrdering.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcHazard.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRealRunTracker.h"
+#include "Ai/Dungeon/DungeonClear/Value/NextDungeonBossValue.h"
 #include "TestRun/DcTestRunManager.h"
 
 #include <algorithm>
@@ -431,6 +433,11 @@ namespace DcActionShared
         {
             DcStatusPublisher::SendAddonMessage(botAI, "CHAT\tSkipped " + current.name + ". Heading to " + after->name +
                                                            ".");
+            if (DcBossOrdering::StrengthensHakkar(current.entry))
+                for (DungeonBossInfo const& left : NextDungeonBossValue::Remaining(botAI->GetBot(), context))
+                    if (left.entry == DcBossOrdering::HAKKAR)
+                        DcStatusPublisher::SendAddonMessage(botAI, "CHAT\tHakkar is stronger while " + current.name +
+                                                                       " lives. Say 'dc go <boss>' to go back.");
         }
         else
         {
