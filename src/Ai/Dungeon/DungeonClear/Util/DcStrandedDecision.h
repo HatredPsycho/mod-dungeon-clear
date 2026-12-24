@@ -140,17 +140,19 @@ namespace DcStrandedDecision
     // Lower Blackrock Spire, a body one floor above the tank, until the recovery
     // timed out and ended the run with four members alive.
     //
-    // It is left alone for the first half of the recovery's budget. Then it may be
-    // brought back ONCE, in case it is really stuck where it stands, and has the
-    // second half to walk from the tank. `hauledForMs` is the recovery (its
+    // It is left alone for the first half of the recovery's budget, and after it for
+    // as long as it gets somewhere or stands by the body (`busy`: walking, casting or
+    // drinking there). Only a rezzer stuck on its way is brought back, ONCE, and has
+    // what is left to walk from the tank. The distance to the body says nothing about
+    // progress: the way to another floor often leads away from it. `hauledForMs` is the recovery (its
     // pendingSinceMs) it was last brought back in. With the tank dead the strays are
     // gathered at its body, which only helps: no exception there.
     inline bool SparesRezzer(bool elected, bool anchorDead, std::uint32_t pendingSinceMs, std::uint32_t nowMs,
-                             std::uint32_t budgetMs, std::uint32_t hauledForMs)
+                             std::uint32_t budgetMs, std::uint32_t hauledForMs, bool busy)
     {
         if (!elected || anchorDead)
             return false;
-        if (pendingSinceMs == 0 || hauledForMs == pendingSinceMs)
+        if (busy || pendingSinceMs == 0 || hauledForMs == pendingSinceMs)
             return true;
         return nowMs - pendingSinceMs < budgetMs / 2;
     }

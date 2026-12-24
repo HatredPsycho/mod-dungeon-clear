@@ -69,15 +69,47 @@ namespace
                (liquid.Status & MAP_LIQUID_STATUS_IN_CONTACT) != 0;
     }
 
+    constexpr float REZZER_STEP = 5.0f;             // less than this in REZZER_STUCK_MS: stuck
+    constexpr uint32 REZZER_STUCK_MS = 10 * IN_MILLISECONDS;
+    constexpr float REZZER_AT_BODY = 30.0f;
+
+    // Stamps the steps of the bot on its way to a body. Not in a raid: several walk
+    // at a time there, and half of the budget is their only grace.
+    void NoteRezzerStep(Player* member, DcRunState& run)
+    {
+        if (member->GetMap()->IsRaid() || !DcRezRecovery::IsElectedRezzer(member))
+            return;
+        if (run.rezzerMovedMs && member->GetExactDist(run.rezzerX, run.rezzerY, run.rezzerZ) < REZZER_STEP)
+            return;
+        run.rezzerX = member->GetPositionX();
+        run.rezzerY = member->GetPositionY();
+        run.rezzerZ = member->GetPositionZ();
+        run.rezzerMovedMs = std::max<uint32>(getMSTime(), 1);
+    }
+
+    bool StandsByABody(Player* member)
+    {
+        Group* group = member->GetGroup();
+        for (GroupReference* ref = group ? group->GetFirstMember() : nullptr; ref; ref = ref->next())
+            if (Player* dead = ref->GetSource(); dead && dead->isDead() && dead->FindMap() == member->FindMap() &&
+                                                 member->IsWithinDistInMap(dead, REZZER_AT_BODY) &&
+                                                 member->IsWithinLOSInMap(dead))
+                return true;
+        return false;
+    }
+
     // DcStrandedDecision::SparesRezzer for one member.
     bool WalksToBody(Player* member, Player* anchor, DcRunState const& run)
     {
+        if (!DcRezRecovery::IsElectedRezzer(member))
+            return false;
+        bool const busy = getMSTimeDiff(run.rezzerMovedMs, getMSTime()) < REZZER_STUCK_MS || StandsByABody(member);
         return DcStrandedDecision::SparesRezzer(
-            DcRezRecovery::IsElectedRezzer(member), anchor->isDead(), run.rezPendingSinceMs, getMSTime(),
-            DcSettings::GetUInt(member, "PostCombatRezTimeoutSecs") * 1000, run.rezzerHauledForMs);
+            true, anchor->isDead(), run.rezPendingSinceMs, getMSTime(),
+            DcSettings::GetUInt(member, "PostCombatRezTimeoutSecs") * 1000, run.rezzerHauledForMs, busy);
     }
 
-    void BuildSnapshot(Player* anchor, Position const* camp, DcRunState const& run,
+    void BuildSnapshot(Player* anchor, Position const* camp, DcRunState& run,
                        std::vector<DcStrandedDecision::Member>& out, bool& partyEngaged)
     {
         partyEngaged = DcCombatFlag::AnyPartyEngagement(anchor);
@@ -105,6 +137,7 @@ namespace
             m.distToTank = anchor->GetDistance(member);
             m.distToGate = camp ? member->GetDistance(*camp) : -1.0f;
             m.inMagma = InMagma(member);
+            NoteRezzerStep(member, run);
             m.walksToBody = m.isBot && m.isAlive && m.onMap && member != anchor && WalksToBody(member, anchor, run);
             out.push_back(m);
         }

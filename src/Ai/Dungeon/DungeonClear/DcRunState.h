@@ -232,6 +232,8 @@ struct DcRunState
 
     uint32 rezzerReturnMs = 0;   // last time a dead rezzer came back from the entrance
     uint32 rezzerHauledForMs = 0;  // the recovery (rezPendingSinceMs) its rezzer was brought back to the tank in
+    float  rezzerX = 0.0f, rezzerY = 0.0f, rezzerZ = 0.0f;  // where the rezzer on its way was last seen to get on
+    uint32 rezzerMovedMs = 0;      // ...and when; 0 = never
 
     // === choices kept after a wipe ================================================
     // The instance in which a run ended on a death, and the pull setting it
