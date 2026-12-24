@@ -242,6 +242,10 @@ inline constexpr DcSettingDef kDcSettings[] =
     // unannounced. Once per boss per run. See DcWaitAtBossDecision.h.
     { "WaitAtBoss",             DcType::Bool,   0,   0,   1,  true  },
 
+    // Leave the rare bosses out of the run (Mythic lists most of them). Read when
+    // the run starts. See DcRareBosses.h.
+    { "SkipRareBosses",         DcType::Bool,   0,   0,   1,  true  },
+
     // Seconds a run with a player in it stands before a boss it cannot reach (not
     // spawned, no route) before it goes on to the next one, announced at half
     // time. Never past the last boss, nor an event the player has to finish.
