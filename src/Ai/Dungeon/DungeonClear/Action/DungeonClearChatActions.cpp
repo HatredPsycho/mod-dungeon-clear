@@ -26,6 +26,7 @@
 #include "Map.h"
 #include "MotionMaster.h"
 #include "ObjectGuid.h"
+#include "ObjectMgr.h"
 #include "Player.h"
 #include "InstanceScript.h"
 #include "Ai/Dungeon/DungeonClear/Action/DcActionShared.h"
@@ -1278,25 +1279,58 @@ bool DcGoAction::Execute(Event event)
     }
 
     std::optional<uint32> const wantedEntry = DcTextQuery::Entry(param);
-    std::string const query = DcTextQuery::Lower(param);
+    std::string const query = DcTextQuery::Fold(param);
 
-    // Entry match first, then a case-insensitive name substring.
+    // Entry match first, then the name or a part of it, in English or in any
+    // language the client can be in. `severalNames` is set when it fits several.
+    std::string severalNames;
     auto const findIn = [&](std::vector<DungeonBossInfo> const& list) -> DungeonBossInfo const*
     {
+        severalNames.clear();
         if (wantedEntry)
             for (auto const& info : list)
                 if (info.entry == *wantedEntry)
                     return &info;
+
+        std::vector<std::vector<std::string>> names;
+        names.reserve(list.size());
         for (auto const& info : list)
         {
-            if (DcTextQuery::Lower(info.name).find(query) != std::string::npos)
-                return &info;
+            names.push_back({info.name});
+            if (CreatureLocale const* locale = sObjectMgr->GetCreatureLocale(info.entry))
+                names.back().insert(names.back().end(), locale->Name.begin(), locale->Name.end());
         }
-        return nullptr;
+        std::vector<std::size_t> const found = DcTextQuery::Matching(names, param);
+        if (found.empty())
+            return nullptr;
+        if (found.size() > 1)
+        {
+            Player const* const asker = event.getOwner();
+            LocaleConstant const language =
+                asker && asker->GetSession() ? asker->GetSession()->GetSessionDbLocaleIndex() : LOCALE_enUS;
+            for (std::size_t const i : found)
+            {
+                std::string name = list[i].name;
+                if (CreatureLocale const* locale = sObjectMgr->GetCreatureLocale(list[i].entry))
+                    ObjectMgr::GetLocaleString(locale->Name, language, name);
+                severalNames += (severalNames.empty() ? "" : ", ") + name;
+            }
+            return nullptr;
+        }
+        return &list[found.front()];
     };
 
     std::vector<DungeonBossInfo> bosses = AI_VALUE(std::vector<DungeonBossInfo>, DcKey::DungeonBosses);
     DungeonBossInfo const* matched = findIn(bosses);
+    auto const refuseSeveral = [&]() -> bool
+    {
+        if (severalNames.empty())
+            return false;
+        DcRefuse(botAI, bot, "Several bosses match: " + severalNames);
+        return true;
+    };
+    if (refuseSeveral())
+        return false;
 
     // ANOTHER WING'S BOSS (Blackrock Spire: the panel lists UBRS during an LBRS
     // run). Going there switches the run wing — an explicit choice, so it beats
@@ -1307,7 +1341,10 @@ bool DcGoAction::Execute(Event event)
     if (!matched && ExplicitWingLayout(bot))
     {
         std::vector<DungeonBossInfo> const all = DungeonBossesValue::AllWings(bot);
-        if (DungeonBossInfo const* other = findIn(all))
+        DungeonBossInfo const* other = findIn(all);
+        if (refuseSeveral())
+            return false;
+        if (other)
             if (DungeonWing const* wing = DungeonWingRegistry::WingOf(bot->GetMapId(), other->entry))
             {
                 uint32 const entry = other->entry;
@@ -1352,7 +1389,7 @@ bool DcGoAction::Execute(Event event)
             bool const keyMatch =
                 wantedEntry && *wantedEntry == DungeonEventExecutor::ConditionalLatchKey(ev->id);
             bool const nameMatch =
-                !wantedEntry && DcTextQuery::Lower(ev->name).find(query) != std::string::npos;
+                !wantedEntry && DcTextQuery::Fold(ev->name).find(query) != std::string::npos;
             if (!keyMatch && !nameMatch)
                 continue;
 
