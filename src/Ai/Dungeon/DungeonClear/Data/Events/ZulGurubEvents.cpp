@@ -44,11 +44,13 @@
 // zulgurub.h, the DBC bit numbers are not pinned anywhere in this module (same
 // call as Molten Core's Majordomo / Ragnaros).
 //
-// ORDER: the five priests, then Mandokir and Jin'do, Hakkar last. He gains one
-// Hakkar Power (24692: more damage, health and size) and one Aspect spell for
-// each of the five still alive (boss_hakkar.cpp). The key does not come from the
-// DBC: the CoA one numbers Arlokk 3 and Hakkar 5, the original one 7 and 9, and
-// Arlokk kept at the original 7 came after Hakkar on CoA.
+// ORDER: Hakkar last. He gains one Hakkar Power (24692: more damage, health and
+// size) and one Aspect spell for each of the five priests still alive
+// (boss_hakkar.cpp). The CoA DBC numbers him 5, before Mandokir and Jin'do, who
+// give him nothing: his key is set past every encounter, and Arlokk, who has no
+// row of her own here, gets hers from that DBC, 3. On CoA the five priests come
+// first, then Mandokir and Jin'do; with other DBC numbers those two may come
+// earlier, never after Hakkar.
 
 namespace
 {
@@ -58,7 +60,7 @@ namespace
     constexpr uint32 kJeklik = 14517;
     constexpr uint32 kHakkar = 14834;
 
-    // Clear order, see ORDER above: 3 is before Hakkar and past Mar'li in both DBCs, 10 is past every encounter.
+    // Clear order, see ORDER above.
     constexpr int32 kOrderArlokk = 3;
     constexpr int32 kOrderHakkar = 10;
 
