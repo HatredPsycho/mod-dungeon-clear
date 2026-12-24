@@ -500,6 +500,20 @@ DungeonClear.UnreachableCombatPurgeSecs = 60
 DungeonClear.WaitAtBoss = 0
 
 #
+#    DungeonClear.SkipRareBosses
+#        Leave the rare bosses out of the run: Bruegal Ironknuckle, the Blind
+#        Hunter, Skul, Tsu'zee... Mythic lists about twenty-five of them, all
+#        optional. Read when the run starts; the tank says which ones it leaves
+#        out, and `dc go <boss>` still goes for one.
+#            0 = every boss of the list (default)
+#            1 = without the rare ones
+#
+#        Default: 0
+#
+
+DungeonClear.SkipRareBosses = 0
+
+#
 #    DungeonClear.UnreachableBossTimeout
 #        How long (seconds) the tank stands before a boss it cannot reach (not
 #        spawned, no route to it) before it goes on to the next one. It says so

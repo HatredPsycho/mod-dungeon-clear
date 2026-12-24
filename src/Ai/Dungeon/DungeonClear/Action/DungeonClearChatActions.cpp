@@ -30,6 +30,7 @@
 #include "Player.h"
 #include "InstanceScript.h"
 #include "Ai/Dungeon/DungeonClear/Action/DcActionShared.h"
+#include "Ai/Dungeon/DungeonClear/Data/DcRareBosses.h"
 #include "Ai/Dungeon/DungeonClear/Data/DungeonBossInfo.h"
 #include "Ai/Dungeon/DungeonClear/Data/DungeonEventRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Data/RoomAggroRegistry.h"
@@ -584,6 +585,15 @@ bool DcOnAction::Execute(Event event)
     // teardown alongside the rest of the run state).
     context->GetValue<DungeonClearSwimState&>(DcKey::SwimState)->Get().Reset();
 
+    // The rare bosses, for a party that asked to leave them out: skipped as `dc
+    // skip` would, so `dc go <boss>` still goes for one.
+    std::string rares;
+    if (!again && DcSettings::GetBool(bot, "SkipRareBosses"))
+        rares = DcRareBosses::LeaveOut(
+            AI_VALUE(std::vector<DungeonBossInfo>, DcKey::DungeonBosses),
+            context->GetValue<std::unordered_set<uint32>&>(DcKey::Skipped)->Get(),
+            [this] { DcTargeting::ResetCompletionLatchesForNewInstance(bot, context); });
+
     // Real-run log (runs.jsonl for the dashboard): the run starts here, after
     // the cleared-anchor set was emptied above. A no-op for `.dc test` / lab
     // parties and for a `dc on` on the run already followed.
@@ -596,6 +606,9 @@ bool DcOnAction::Execute(Event event)
     std::string const wingNote = runWing ? " — " + runWing->name : "";
     DcStatusPublisher::SendAddonMessage(botAI, "CHAT\tDungeon clear enabled" + wingNote +
                                                    ". Heading to " + target + ".");
+    if (!rares.empty())
+        DcStatusPublisher::SendAddonMessage(botAI, "CHAT\tRare bosses left out: " + rares +
+                                                       ". Say 'dc go <boss>' to go for one.");
     if (again)
     {
         std::unordered_set<uint32> const& skipped =
