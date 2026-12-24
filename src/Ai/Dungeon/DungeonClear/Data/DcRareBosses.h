@@ -5,7 +5,7 @@
  * kills a party in a hurry may leave out (DungeonClear.SkipRareBosses). Their rank
  * in the database says "boss" like the others', hence the list. Bosses called by
  * an event and end bosses are not in it.
- * Pure (no core types), unit tested in t/TestDcRareBosses.cpp.
+ * Pure (no core objects), unit tested in t/TestDcRareBosses.cpp.
  */
 
 #ifndef _DC_RARE_BOSSES_H
@@ -14,6 +14,11 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <string>
+#include <unordered_set>
+#include <vector>
+
+#include "Ai/Dungeon/DungeonClear/Data/DungeonBossInfo.h"
 
 namespace DcRareBosses
 {
@@ -49,6 +54,24 @@ inline constexpr std::array<std::uint32_t, 26> ENTRIES = {
 constexpr bool IsRare(std::uint32_t entry)
 {
     return std::binary_search(ENTRIES.begin(), ENTRIES.end(), entry);
+}
+
+// Skip the rare bosses of `bosses`; their names, for the player. `enterInstance`
+// takes the run into this instance and comes first: the first time a bot is seen in
+// one, that empties the skips, and the next look at the boss list would do it.
+template <typename EnterInstance>
+std::string LeaveOut(std::vector<DungeonBossInfo> const& bosses, std::unordered_set<std::uint32_t>& skipped,
+                     EnterInstance&& enterInstance)
+{
+    enterInstance();
+    std::string names;
+    for (DungeonBossInfo const& info : bosses)
+        if (info.kind == DungeonAnchorKind::Boss && IsRare(info.entry))
+        {
+            skipped.insert(info.entry);
+            names += (names.empty() ? "" : ", ") + info.name;
+        }
+    return names;
 }
 }
 

@@ -527,12 +527,10 @@ bool DcOnAction::Execute(Event event)
     // skip` would, so `dc go <boss>` still goes for one.
     std::string rares;
     if (!again && DcSettings::GetBool(bot, "SkipRareBosses"))
-        for (DungeonBossInfo const& info : AI_VALUE(std::vector<DungeonBossInfo>, DcKey::DungeonBosses))
-            if (info.kind == DungeonAnchorKind::Boss && DcRareBosses::IsRare(info.entry))
-            {
-                context->GetValue<std::unordered_set<uint32>&>(DcKey::Skipped)->Get().insert(info.entry);
-                rares += (rares.empty() ? "" : ", ") + info.name;
-            }
+        rares = DcRareBosses::LeaveOut(
+            AI_VALUE(std::vector<DungeonBossInfo>, DcKey::DungeonBosses),
+            context->GetValue<std::unordered_set<uint32>&>(DcKey::Skipped)->Get(),
+            [this] { DcTargeting::ResetCompletionLatchesForNewInstance(bot, context); });
 
     // Real-run log (runs.jsonl for the dashboard): the run starts here, after
     // the cleared-anchor set was emptied above. A no-op for `.dc test` / lab
