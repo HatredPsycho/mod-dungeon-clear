@@ -473,23 +473,26 @@ namespace
     std::string const CORE_COMPLETED_MAP_KEY = "CoADungeonCompleted";
     std::string const CORE_COMPLETED_PLAYER_KEY = "CoADungeonCompletedCombat";
 
-    // CoA flags the whole map as a completed dungeon when Argelmach dies (his own
-    // Dungeon Finder entry ends there), and from then on the core ends the combat
-    // of any player who has traded no damage for 3s. The ghosts run 80yd to the
-    // party: the first one lost his fight on the way, and the tomb reset 15s later,
-    // forever. The dungeon is not over: drop the flag right before the challenge.
+    // CoA flags the whole map as a completed dungeon when a Dungeon Finder entry
+    // ends on it: the Ring of Law for the Detention Block, Argelmach for his own.
+    // From then on the core ends the combat of any player who has traded no damage
+    // for 3s. The ghosts run 80yd to the party: the first one lost his fight on the
+    // way, and the tomb reset 15s later, forever. The dungeon is not over: drop the
+    // flag right before the challenge, or as soon as a player has started it.
     // The Emperor's death sets it again. Nothing else reads it: the Dungeon Finder
     // reward and the loot are settled elsewhere.
-    void DropCompletedDungeonFlag(Player* bot, Group* group)
+    void DropCompletedDungeonFlag(Player* bot)
     {
         Map* const map = bot->GetMap();
-        bool const dropped = map->CustomData.Erase(CORE_COMPLETED_MAP_KEY);
+        Group* const group = bot->GetGroup();
+        if (!map->CustomData.Erase(CORE_COMPLETED_MAP_KEY) || !group)
+            return;
         // A player in combat right now would keep its own clock.
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
             if (Player* member = ref->GetSource(); member && member->FindMap() == map)
                 member->CustomData.Erase(CORE_COMPLETED_PLAYER_KEY);
-        LOG_INFO("playerbots.dungeonclear", "[DC:{}] Tomb of the Seven — completed-dungeon flag {}",
-                 bot->GetName(), dropped ? "dropped before the challenge" : "not set on this map");
+        LOG_INFO("playerbots.dungeonclear", "[DC:{}] Tomb of the Seven — completed-dungeon flag dropped",
+                 bot->GetName());
     }
 
     // --- TombMuster (hook 51) ----------------------------------------------
@@ -506,6 +509,8 @@ namespace
         if (!inst)
             return ObjectiveArriveResult::Running;
         uint32 const state = inst->GetData(TYPE_TOMB_OF_SEVEN);
+        if (state == STATE_IN_PROGRESS)  // a player took the challenge himself
+            DropCompletedDungeonFlag(bot);
         if (state == STATE_IN_PROGRESS || state == STATE_DONE)
             return ObjectiveArriveResult::Done;
 
@@ -531,7 +536,7 @@ namespace
                          member->GetExactDist2d(TOMB_HOLD_X, TOMB_HOLD_Y));
             return ObjectiveArriveResult::Running;
         }
-        DropCompletedDungeonFlag(bot, group);
+        DropCompletedDungeonFlag(bot);
         return ObjectiveArriveResult::Done;
     }
 
