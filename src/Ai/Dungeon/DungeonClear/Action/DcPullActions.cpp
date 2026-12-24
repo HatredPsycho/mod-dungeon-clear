@@ -621,7 +621,7 @@ namespace
                 return;
             pull.roomCampFight = true;
             pull.crowdPull = true;
-            pull.crowdHpSince = 0;
+            pull.crowdHold = {};
             DC_PULL_INFO("[DC:{}] crowded room: {} thirds expected against a ceiling of {} -> the "
                          "fight stays at the camp", bot->GetName(), pull.predictedThirds,
                          pull.predictedCeiling);
@@ -2228,16 +2228,16 @@ namespace
         return any;
     }
 
-    // Summed health of everything alive that attacks the party, each mob once.
-    float AttackersHealth(Player* bot)
+    // Everything alive that attacks the party, each mob once, with its health.
+    std::vector<std::pair<uint64, float>> AttackersHealth(Player* bot)
     {
         GuidSet seen;
-        float sum = 0.0f;
+        std::vector<std::pair<uint64, float>> attackers;
         auto add = [&](Player const* p)
         {
             for (Unit* a : p->getAttackers())
                 if (a && a->IsAlive() && seen.insert(a->GetGUID()).second)
-                    sum += a->GetHealthPct();
+                    attackers.emplace_back(a->GetGUID().GetRawValue(), a->GetHealthPct());
         };
         add(bot);
         if (Group* group = bot->GetGroup())
@@ -2245,7 +2245,7 @@ namespace
                 if (Player* member = ref->GetSource();
                     member && member != bot && member->IsAlive() && member->FindMap() == bot->FindMap())
                     add(member);
-        return sum;
+        return attackers;
     }
 
     // The NEAREST live member of this stage's pack standing outside `leash` of the
@@ -2501,17 +2501,12 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
     // A boxed room-clear's camp fight takes the same leash (roomCampFight): its
     // pack is tagged at range and a Phantom Guest formation holds 20-30yd off the
     // camp casting, so released-to-stock-combat means chased toward Moroes' dais.
-    // A crowded room's hold is worth keeping while the pack is dying. Once no health
-    // has moved for a while, what is left stands out of reach and will not come.
+    // A crowded room's hold is worth keeping while the pack is dying. Once nothing
+    // has gone lower for a while, what is left stands out of reach and will not come.
     if (pull.crowdPull && phase == DcPullPhase::Engage)
     {
-        float const hp = AttackersHealth(bot);
-        if (!pull.crowdHpSince || std::fabs(hp - pull.crowdHp) > 0.01f)
-        {
-            pull.crowdHp = hp;
-            pull.crowdHpSince = now;
-        }
-        else if (ScriptedPullStandoffStalled(pull.crowdHpSince, now))
+        pull.crowdHold.Observe(AttackersHealth(bot), now);
+        if (ScriptedPullStandoffStalled(pull.crowdHold.since, now))
         {
             DC_PULL_INFO("[DC:{}] crowded room: the fight at the camp stands still -> going to what is left",
                          bot->GetName());

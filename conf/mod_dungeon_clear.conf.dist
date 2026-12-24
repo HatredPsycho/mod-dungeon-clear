@@ -1277,9 +1277,11 @@ DungeonClear.PullDynamicMaxLeeroyMobs = 5
 #        is at least this many times PullDynamicMaxLeeroyMobs, the tank and the
 #        party stay at the camp instead of walking into the room after the
 #        casters that keep their distance, which wakes the next packs. They let go
-#        once no enemy has lost health for 8 seconds.
+#        once no enemy has been brought lower for 8 seconds: health that an enemy
+#        healed back and lost again does not count.
 #
-#        Default: 0 (off) on normal difficulty, 4 on heroic
+#        Default: 0 (off) on normal difficulty, 4 on heroic and mythic (both read
+#        the .Heroic line below)
 #
 
 DungeonClear.PullCrowdHoldRatio = 0

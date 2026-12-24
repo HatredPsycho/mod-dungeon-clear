@@ -434,3 +434,30 @@ TEST(PullCrowdTest, OffOrUnsizedNeverHolds)
     EXPECT_FALSE(WakesTheRoom(0, 0, 4.0f));
     EXPECT_FALSE(WakesTheRoom(66, 0, 4.0f));
 }
+
+TEST(PullCrowdTest, TheHoldLastsWhileAnEnemyGoesLower)
+{
+    DcCrowdHold hold;
+    hold.Observe({{1, 100.0f}, {2, 100.0f}}, 1000);
+    EXPECT_EQ(hold.since, 1000u);
+    hold.Observe({{1, 100.0f}, {2, 90.0f}}, 3000);
+    EXPECT_EQ(hold.since, 3000u);
+    hold.Observe({{1, 100.0f}, {2, 90.0f}}, 5000);
+    EXPECT_EQ(hold.since, 3000u);
+    hold.Observe({{1, 100.0f}, {2, 90.0f}, {3, 100.0f}}, 6000);  // one more came
+    EXPECT_EQ(hold.since, 6000u);
+    hold.Observe({{1, 100.0f}}, 7000);  // the others are gone
+    EXPECT_EQ(hold.since, 6000u);
+}
+
+TEST(PullCrowdTest, AnEnemyHealerDoesNotKeepTheHold)
+{
+    DcCrowdHold hold;
+    hold.Observe({{1, 60.0f}}, 1000);
+    hold.Observe({{1, 95.0f}}, 3000);
+    hold.Observe({{1, 60.0f}}, 5000);
+    hold.Observe({{1, 90.0f}}, 7000);
+    EXPECT_EQ(hold.since, 1000u);
+    hold.Observe({{1, 59.0f}}, 9000);
+    EXPECT_EQ(hold.since, 9000u);
+}

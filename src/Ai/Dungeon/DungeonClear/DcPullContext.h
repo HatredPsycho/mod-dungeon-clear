@@ -10,6 +10,7 @@
 
 #include "ObjectGuid.h"
 #include "Position.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcCrowdHold.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcLabTap.h"
 
 // Advanced-pull (LOS pull-to-camp) sub-phase. The leader's private control state
@@ -142,8 +143,7 @@ struct DcPullContext
                                                  // not for a camp box: this one lets
                                                  // go of the camp once the fight
                                                  // stands still.
-    float       crowdHp = 0.0f;                  // summed health of the attackers at
-    uint32      crowdHpSince = 0;                // the last change, and when.
+    DcCrowdHold crowdHold;                       // whether that fight still gets on.
     float       scriptedReturnBest = 0.0f;       // closest the tank has been to the
                                                  // camp on the CURRENT scripted
                                                  // drag-back. A ratchet: the drag
@@ -624,7 +624,7 @@ struct DcPullContext
             return;
         crowdPull = false;
         roomCampFight = false;
-        crowdHpSince = 0;
+        crowdHold = {};
     }
 
     // Move the camp AND stamp pull-machinery ownership in one step: a camp write
