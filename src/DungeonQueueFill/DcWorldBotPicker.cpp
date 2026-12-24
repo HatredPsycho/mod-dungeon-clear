@@ -58,6 +58,7 @@ namespace DcWorldBotPicker
             case Reject::Busy:     return "busy";
             case Reject::Cooldown: return "cooldown";
             case Reject::Held:     return "held";
+            case Reject::Arena:    return "arena team";
             case Reject::Role:     return "role";
         }
         return "?";
@@ -98,6 +99,8 @@ namespace DcWorldBotPicker
             return Reject::Cooldown;
         if (c.held)
             return Reject::Held;
+        if (c.keptForArena && !want.lastResort)
+            return Reject::Arena;
         return Reject::None;
     }
 

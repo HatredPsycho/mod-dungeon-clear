@@ -34,6 +34,10 @@ public:
     // Whether `bot` may be borrowed now; when not, `why` says what holds it.
     virtual bool IsWorldBotAvailable(Player* bot, std::string* why) = 0;
 
+    // Whether `bot` plays in an active arena team, which waits for it as long as
+    // it is lent: borrowed only when nobody else can fill the place.
+    virtual bool IsKeptForArena(Player* bot) = 0;
+
     // The fill borrows `guid` for `owner` (the fill job's id) for at most
     // `maxSeconds`: nothing in the bot module may randomise, teleport, log out
     // or reassign it until it is returned or the loan runs out. False when the

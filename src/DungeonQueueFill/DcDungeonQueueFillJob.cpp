@@ -694,7 +694,14 @@ bool DcDungeonQueueFillJob::ReserveFits(ObjectGuid guid) const
     return entry && DcDungeonQueueFillPlanner::ReserveLevelFits(true, entry->Level, _band.first, _band.second);
 }
 
-void DcDungeonQueueFillJob::ClaimWorldBots()
+bool DcDungeonQueueFillJob::BorrowLastResort(Slot const& slot)
+{
+    ClaimWorldBots(&slot);
+    return slot.world;
+}
+
+// Every place a world bot can take, or the one of `lastResort` alone.
+void DcDungeonQueueFillJob::ClaimWorldBots(Slot const* lastResort)
 {
     using namespace DcWorldBotPicker;
 
@@ -716,6 +723,7 @@ void DcDungeonQueueFillJob::ClaimWorldBots()
     std::vector<std::uint32_t> const dungeons(_dungeons.begin(), _dungeons.end());
     std::tie(want.minLevel, want.maxLevel) = WorldBotBand(dungeons, _level);
     want.playerLevel = _level;
+    want.lastResort = lastResort != nullptr;
 
     std::time_t const now = GameTime::GetGameTime().count();
     std::vector<Candidate> candidates;
@@ -747,21 +755,26 @@ void DcDungeonQueueFillJob::ClaimWorldBots()
         c.hasHumanMaster = botAI->GetMaster() != nullptr;
         auto const rest = gWorldBotRestUntil.find(bot->GetGUID().GetCounter());
         c.coolingDown = rest != gWorldBotRestUntil.end() && rest->second > now;
-        c.held = DcDungeonQueueFillManager::Instance().IsClaimed(bot->GetGUID());
+        c.held = DcDungeonQueueFillManager::Instance().IsClaimed(bot->GetGUID()) ||
+                 std::any_of(_slots.begin(), _slots.end(),
+                             [bot](Slot const& slot) { return slot.guid == bot->GetGUID(); });
 
         // The bot module's answer only for a bot the cheap checks keep: it
         // walks the module's own runs and holds.
         Reject const r = Check(c, want);
         if (r == Reject::None)
+        {
             c.busy = !WorldBotApi().IsWorldBotAvailable(bot, nullptr);
-        ++rejected[c.busy ? Reject::Busy : r];
+            c.keptForArena = !c.busy && WorldBotApi().IsKeptForArena(bot);
+        }
+        ++rejected[r == Reject::None ? Check(c, want) : r];
         candidates.push_back(c);
         bots.push_back(bot);
     }
 
     std::vector<std::uint8_t> roles;
     for (Slot const& slot : _slots)
-        roles.push_back(slot.plan.roleMask);
+        roles.push_back(!lastResort || &slot == lastResort ? slot.plan.roleMask : 0);
     std::vector<int> const picks = PickForSlots(roles, candidates, want, _seed);
 
     std::string taken;
@@ -800,7 +813,8 @@ void DcDungeonQueueFillJob::ClaimWorldBots()
         if (r != Reject::None)
             why += (why.empty() ? "" : ", ") + std::string(RejectName(r)) + " " + std::to_string(n);
     LOG_INFO("playerbots.dungeonclear.queuefill",
-             "QUEUEFILL {} world bots (mode {}, levels {}-{}): took {}; passed over: {}", _id,
+             "QUEUEFILL {} world bots{} (mode {}, levels {}-{}): took {}; passed over: {}", _id,
+             lastResort ? ", arena teams included" : "",
              static_cast<std::uint32_t>(mode), want.minLevel, want.maxLevel, taken.empty() ? "none" : taken,
              why.empty() ? "none" : why);
 }
@@ -866,7 +880,7 @@ void DcDungeonQueueFillJob::TickClaiming()
             continue;
         if (slot.plan.anyCoaClass)
         {
-            if (ClaimCoaSlot(slot, ClassesBesides(i)))
+            if (ClaimCoaSlot(slot, ClassesBesides(i)) || BorrowLastResort(slot))
                 continue;
             if (_reserveKeepsLevel)
             {
@@ -898,6 +912,12 @@ void DcDungeonQueueFillJob::TickClaiming()
             slot.plan.fallbackSpec = alt.fallbackSpec;
             slot.guid = guid;
             break;
+        }
+
+        if (!slot.guid && BorrowLastResort(slot))
+        {
+            used.insert(slot.plan.classId);
+            continue;
         }
 
         if (!slot.guid && _reserveKeepsLevel)

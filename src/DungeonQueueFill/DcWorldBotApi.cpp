@@ -48,6 +48,11 @@ namespace
             return reason == nullptr;
         }
 
+        bool IsKeptForArena(Player* /*bot*/) override
+        {
+            return false;
+        }
+
         bool LendWorldBot(ObjectGuid guid, std::string const& /*owner*/, std::uint32_t /*maxSeconds*/) override
         {
             RandomBotLevelMgr::SetHeld(guid, true);
@@ -74,6 +79,11 @@ namespace
         bool IsWorldBotAvailable(Player* bot, std::string* why) override
         {
             return CoaBotLoan::IsWorldBotAvailable(bot, why);
+        }
+
+        bool IsKeptForArena(Player* bot) override
+        {
+            return CoaBotLoan::IsKeptForArena(bot);
         }
 
         bool LendWorldBot(ObjectGuid guid, std::string const& owner, std::uint32_t maxSeconds) override

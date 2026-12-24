@@ -105,6 +105,25 @@ TEST(DcWorldBotPicker, TierPutsThePlayersGuildFirst)
     EXPECT_EQ(Tier(Bot(1, kGuild, kRoleTank), same), 0);
 }
 
+TEST(DcWorldBotPicker, ArenaTeamsAreTheLastResort)
+{
+    Want w = Wanting(Mode::Any);
+    Candidate c = Bot(1, kGuild, kRoleTank);
+    c.keptForArena = true;
+    EXPECT_EQ(Check(c, w), Reject::Arena);
+    EXPECT_EQ(PickForSlots({kRoleTank}, {c}, w, 1)[0], -1);
+
+    w.lastResort = true;
+    EXPECT_EQ(Check(c, w), Reject::None);
+    EXPECT_EQ(PickForSlots({kRoleTank}, {c}, w, 1)[0], 0);
+    // A place that is not asked for (no role) stays empty.
+    EXPECT_EQ(PickForSlots({0}, {c}, w, 1)[0], -1);
+
+    // Another reason still stands.
+    c.busy = true;
+    EXPECT_EQ(Check(c, w), Reject::Busy);
+}
+
 TEST(DcWorldBotPicker, OffPicksNothing)
 {
     std::vector<Candidate> const bots = {Bot(1, kGuild, kRoleTank), Bot(2, kGuild, kRoleHealer)};

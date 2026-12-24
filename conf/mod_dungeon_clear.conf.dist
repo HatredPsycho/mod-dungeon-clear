@@ -2244,7 +2244,9 @@ DungeonClear.DungeonQueueFill.LogoutOnRelease = 1
 #        guild and position are never changed. A bot that does not fit the
 #        dungeon (level outside its range, no spec for the missing role, in a
 #        group, an instance, a fight or a queue, or busy for the bot module)
-#        is passed over, and the role goes to the reserve. It is not logged
+#        is passed over, and the role goes to the reserve. A member of an
+#        active arena team is borrowed only when the reserve has nobody
+#        for the role: its team does not play meanwhile. It is not logged
 #        out when the player leaves: it walks back into its own life.
 #        What it is given, on every realm, Squid World and self-found mode
 #        included: the dungeon's entry requirements it lacks (the attunement

@@ -215,7 +215,9 @@ private:
     void RememberRoster();
     // Before the reserve: take online world bots for the slots they fit
     // (DcWorldBotPicker), lend them, and tell the player. Once per job.
-    void ClaimWorldBots();
+    void ClaimWorldBots(Slot const* lastResort = nullptr);
+    // The reserve has nobody for `slot`: a member of an active arena team.
+    bool BorrowLastResort(Slot const& slot);
     // On release: hand a world bot back where it was (the filet when the LFG
     // teleport out did not bring it home), and end the loan.
     void ReturnWorldBot(Slot const& slot, Player* bot);

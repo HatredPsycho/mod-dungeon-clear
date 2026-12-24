@@ -60,6 +60,7 @@ namespace DcWorldBotPicker
         bool busy = false;          // the bot module says so (simulated run, guild activity...)
         bool coolingDown = false;   // lent by a fill less than WorldBotCooldown ago
         bool held = false;          // already held by another fill job
+        bool keptForArena = false;  // in an active arena team
     };
 
     // What the fill wants of a world bot.
@@ -71,6 +72,9 @@ namespace DcWorldBotPicker
         std::uint32_t minLevel = 0;       // the dungeon's band, inclusive
         std::uint32_t maxLevel = 0;
         std::uint32_t playerLevel = 0;    // ties go to the bot nearest this level
+        // The reserve had nobody for the place: the members of active arena teams,
+        // passed over until then, may be borrowed too.
+        bool lastResort = false;
     };
 
     // Why a candidate is passed over, the first reason found (the order is the
@@ -90,6 +94,7 @@ namespace DcWorldBotPicker
         Busy,
         Cooldown,
         Held,
+        Arena,      // kept for its arena team
         Role,       // its spec plays no role the fill needs (checked per slot)
     };
 
