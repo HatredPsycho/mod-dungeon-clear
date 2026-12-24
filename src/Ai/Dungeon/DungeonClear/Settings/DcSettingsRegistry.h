@@ -147,6 +147,11 @@ inline constexpr DcSettingDef kDcSettings[] =
     // The pause stashes the door, so the run still auto-resumes the moment the
     // door really opens (event completes, or a player opens it).
     { "DoorBlockedTimeout",    DcType::UInt,   5,   3, 120,  true  },
+
+    // Seconds between saying it and opening a door whose event nobody started, with a
+    // player in the party (Shadowfang Keep's courtyard, Uldaman's seal). 0 = theirs
+    // to open: the run pauses there. Server-only.
+    { "EventDoorWaitSeconds",  DcType::UInt,  30,   0, 300,  false },
     { "RestHealthPct",         DcType::UInt,   0,   0, 100,  true  },
     { "RestManaPct",           DcType::UInt,   0,   0, 100,  true  },
     // Longest wait (seconds) between packs when only damage dealers lack mana.

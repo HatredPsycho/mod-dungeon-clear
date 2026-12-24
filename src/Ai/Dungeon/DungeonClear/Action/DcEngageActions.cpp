@@ -3142,15 +3142,44 @@ bool DungeonClearDoorBlockedAction::Execute(Event /*event*/)
                         return false;
             return true;
         };
+        // With a player in the party: say it, leave them the time to refuse with
+        // "dc pause", then open. Nothing when the door is theirs to open.
+        std::string offerText;
+        auto const mayOpenEventDoor = [&]() -> std::optional<bool>
+        {
+            if (allBotParty())
+                return true;
+            uint32 const seconds = DcSettings::GetUInt(bot, "EventDoorWaitSeconds");
+            switch (DcRun::Of(context).doorOffer.Ask(door->GetGUID().GetRawValue(), getMSTime(),
+                                                     seconds * IN_MILLISECONDS))
+            {
+                case DcDoorOffer::Answer::Open:
+                    return true;
+                case DcDoorOffer::Answer::Wait:
+                    offerText = "The door to " + target + " opens with an event nobody has started. I open it in " +
+                                std::to_string(seconds) +
+                                " seconds. To do it yourself, say \"dc pause\": I go on once it is open.";
+                    return false;
+                default:
+                    return std::nullopt;
+            }
+        };
+        auto const waitForAnswer = [&]()
+        {
+            StallDungeonClearForDoor(botAI, offerText);
+            return true;
+        };
 
         if (door && door->GetEntry() == 18895 && DcEngageGeometry::IsDoorClosed(door) &&
             !DcTargeting::FindLiveCreatureOnMap(bot, 3914))
         {
-            if (allBotParty())
+            if (std::optional<bool> const open = mayOpenEventDoor())
             {
+                if (!*open)
+                    return waitForAnswer();
                 door->SetGoState(GO_STATE_ACTIVE);
                 LOG_INFO("playerbots.dungeonclear",
-                         "[DC:{}] door-blocked: all-bot party, Rethilgore dead, prisoner event not fired -> "
+                         "[DC:{}] door-blocked: Rethilgore dead, prisoner event not fired -> "
                          "opening the Courtyard Door {}",
                          bot->GetName(), door->GetGUID().ToString());
                 return true;
@@ -3163,14 +3192,19 @@ bool DungeonClearDoorBlockedAction::Execute(Event /*event*/)
         // side (north of the door) is ever cut off from him; open it again.
         if (door && door->GetEntry() == 18895 && DcEngageGeometry::IsDoorClosed(door) &&
             next.has_value() && next->entry == 3914 &&
-            bot->GetPositionY() > door->GetPositionY() && allBotParty())
+            bot->GetPositionY() > door->GetPositionY())
         {
-            door->SetGoState(GO_STATE_ACTIVE);
-            LOG_INFO("playerbots.dungeonclear",
-                     "[DC:{}] door-blocked: all-bot party shut in the courtyard with Rethilgore "
-                     "alive behind the Courtyard Door {} -> reopening it",
-                     bot->GetName(), door->GetGUID().ToString());
-            return true;
+            if (std::optional<bool> const open = mayOpenEventDoor())
+            {
+                if (!*open)
+                    return waitForAnswer();
+                door->SetGoState(GO_STATE_ACTIVE);
+                LOG_INFO("playerbots.dungeonclear",
+                         "[DC:{}] door-blocked: party shut in the courtyard with Rethilgore "
+                         "alive behind the Courtyard Door {} -> reopening it",
+                         bot->GetName(), door->GetGUID().ToString());
+                return true;
+            }
         }
 
         if (door && (door->GetEntry() == 175372 || door->GetEntry() == 175377) &&
@@ -3202,19 +3236,23 @@ bool DungeonClearDoorBlockedAction::Execute(Event /*event*/)
         // Uldaman: the Seal of Khaz'Mul opens 27s after the Keystone (124371) is
         // used; the same SmartAI unseals Ironaya. The "Unseal Ironaya" event does
         // that click. On the NUC (25/10, 18 of 29 runs, e.g. tr-20261025-142357-86)
-        // the run reached the seal with the Keystone never used. In an all-bot
-        // party, use it as a player would and wait for the seal.
+        // the run reached the seal with the Keystone never used. Use it as a
+        // player would and wait for the seal.
         if (door && door->GetEntry() == 124372 && DcEngageGeometry::IsDoorClosed(door) &&
-            DcTargeting::FindLiveCreatureOnMap(bot, 7228) && allBotParty())
+            DcTargeting::FindLiveCreatureOnMap(bot, 7228))
         {
             if (GameObject* keystone = bot->FindNearestGameObject(124371, 100.0f))
             {
                 bool const used = keystone->GetGoState() != GO_STATE_READY;
-                if (!used && !keystone->HasGameObjectFlag(GO_FLAG_NOT_SELECTABLE))
+                std::optional<bool> const open =
+                    used || keystone->HasGameObjectFlag(GO_FLAG_NOT_SELECTABLE) ? std::nullopt : mayOpenEventDoor();
+                if (open && !*open)
+                    return waitForAnswer();
+                if (open)
                 {
                     keystone->Use(bot);
                     LOG_INFO("playerbots.dungeonclear",
-                             "[DC:{}] door-blocked: all-bot party at the Seal of Khaz'Mul, Keystone unused -> "
+                             "[DC:{}] door-blocked: at the Seal of Khaz'Mul, Keystone unused -> "
                              "using it (state now {})",
                              bot->GetName(), static_cast<uint32>(keystone->GetGoState()));
                 }

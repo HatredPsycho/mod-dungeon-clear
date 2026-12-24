@@ -1,0 +1,72 @@
+#include "Ai/Dungeon/DungeonClear/Util/DcDoorOffer.h"
+
+#include "gtest/gtest.h"
+
+using Answer = DcDoorOffer::Answer;
+
+TEST(DcDoorOffer, WaitsThenOpens)
+{
+    DcDoorOffer offer;
+    EXPECT_EQ(offer.Ask(7, 1000, 5000), Answer::Wait);
+    EXPECT_EQ(offer.Ask(7, 5999, 5000), Answer::Wait);
+    EXPECT_EQ(offer.Ask(7, 6000, 5000), Answer::Open);
+}
+
+TEST(DcDoorOffer, NoWaitSetLeavesTheDoorToThePlayers)
+{
+    DcDoorOffer offer;
+    EXPECT_EQ(offer.Ask(7, 1000, 0), Answer::Leave);
+    EXPECT_EQ(offer.Ask(7, 900000, 0), Answer::Leave);
+}
+
+TEST(DcDoorOffer, ARefusalHoldsForThatDoorOnly)
+{
+    DcDoorOffer offer;
+    offer.Ask(7, 1000, 5000);
+    EXPECT_TRUE(offer.Refuse(2000));
+    EXPECT_FALSE(offer.Refuse(2000));
+    EXPECT_EQ(offer.Ask(7, 900000, 5000), Answer::Leave);
+    EXPECT_EQ(offer.Ask(8, 900000, 5000), Answer::Wait);
+}
+
+TEST(DcDoorOffer, APauseRightAfterItOpenedIsNoRefusal)
+{
+    DcDoorOffer offer;
+    offer.Ask(7, 1000, 5000);
+    EXPECT_EQ(offer.Ask(7, 6000, 5000), Answer::Open);
+    EXPECT_FALSE(offer.Refuse(6500));
+    // Shut again: the tank asks again, and that can be refused.
+    EXPECT_EQ(offer.Ask(7, 60000, 5000), Answer::Wait);
+    EXPECT_TRUE(offer.Refuse(60500));
+}
+
+TEST(DcDoorOffer, ADoorLeftToThePlayersIsNothingToRefuse)
+{
+    DcDoorOffer offer;
+    offer.Ask(7, 1000, 0);
+    EXPECT_FALSE(offer.Refuse(1500));
+}
+
+TEST(DcDoorOffer, APauseElsewhereIsNoRefusal)
+{
+    DcDoorOffer offer;
+    EXPECT_FALSE(offer.Refuse(1000));
+    offer.Ask(7, 1000, 5000);
+    EXPECT_FALSE(offer.Refuse(1001 + DcDoorOffer::FORGET_MS));
+}
+
+TEST(DcDoorOffer, ComingBackLaterStartsTheWaitOver)
+{
+    DcDoorOffer offer;
+    offer.Ask(7, 1000, 5000);
+    EXPECT_EQ(offer.Ask(7, 60000, 5000), Answer::Wait);
+    EXPECT_EQ(offer.Ask(7, 65000, 5000), Answer::Open);
+}
+
+TEST(DcDoorOffer, SurvivesTheClockWrapping)
+{
+    DcDoorOffer offer;
+    EXPECT_EQ(offer.Ask(7, 0xFFFFF000u, 8192), Answer::Wait);
+    EXPECT_EQ(offer.Ask(7, 0x00000800u, 8192), Answer::Wait);
+    EXPECT_EQ(offer.Ask(7, 0x00001000u, 8192), Answer::Open);
+}

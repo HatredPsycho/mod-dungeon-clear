@@ -1537,7 +1537,15 @@ bool DcPauseAction::Execute(Event event)
             "paused at your request";
         // A manual hold is never tied to a door — clear any stale auto-paused
         // door so opening some unrelated door can't auto-resume this pause.
-        DcRun::Of(context).pausedDoor = ObjectGuid::Empty;
+        // Unless the pause answers the offer to open one: then the run goes on by
+        // itself once the players have opened it. One that already stands open is
+        // nothing to wait for.
+        DcDoorOffer& offer = DcRun::Of(context).doorOffer;
+        GameObject* const offered = offer.door ? bot->GetMap()->GetGameObject(ObjectGuid(offer.door)) : nullptr;
+        bool const refusedDoor = DcEngageGeometry::IsDoorClosed(offered) && offer.Refuse(getMSTime());
+        DcRun::Of(context).pausedDoor = refusedDoor ? ObjectGuid(offer.door) : ObjectGuid::Empty;
+        if (refusedDoor)
+            DcRun::Of(context).pauseReason = "a closed door is blocking the path";
         // Abort any in-flight pull so the party is released as we hold (the reaper
         // un-passives once the phase is no longer holding). Pull mode itself is
         // kept so resume re-enables the feature.
