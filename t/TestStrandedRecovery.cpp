@@ -423,3 +423,67 @@ TEST(DcStrandedRecoveryTest, NoLavaKeepsTheClock)
     Strand(party, 2, 60.0f);
     EXPECT_FALSE(Decide(FreshInputs(), party).recover);
 }
+
+TEST(DcStrandedRecoveryTest, ARezzerOnItsWayIsLeftAlone)
+{
+    std::vector<Member> party = BaseParty();
+    Strand(party, 2, 60.0f);
+    Inputs in = FreshInputs();
+    in.lastProgressMs = in.nowMs - in.noProgressTimeoutMs - 1;
+    EXPECT_TRUE(Decide(in, party).recover);
+    party[2].walksToBody = true;
+    EXPECT_FALSE(Decide(in, party).recover);
+    party[2].inMagma = true;  // lava still lifts it
+    EXPECT_TRUE(Decide(in, party).recover);
+}
+
+TEST(DcStrandedRecoveryTest, ARezzerIsBroughtBackOnceAtHalfTheBudget)
+{
+    using DcStrandedDecision::SparesRezzer;
+    EXPECT_TRUE(SparesRezzer(true, false, 1000, 1000 + 44999, 90000, 0, false));
+    EXPECT_FALSE(SparesRezzer(true, false, 1000, 1000 + 45000, 90000, 0, false));
+    EXPECT_TRUE(SparesRezzer(true, false, 1000, 1000 + 45001, 90000, 1000, false));   // brought back already
+    EXPECT_TRUE(SparesRezzer(true, false, 1000, 1000 + 80000, 90000, 0, true));        // still walking, or at the body
+    EXPECT_FALSE(SparesRezzer(true, false, 1000, 1000 + 45001, 90000, 500, false));   // in an earlier recovery
+    EXPECT_FALSE(SparesRezzer(false, false, 1000, 1001, 90000, 0, false));            // not the rezzer
+    EXPECT_FALSE(SparesRezzer(true, true, 1000, 1001, 90000, 0, false));              // the tank's body is the place
+    EXPECT_TRUE(SparesRezzer(true, false, 4294967000u, 100u, 90000, 0, false));       // the clock wraps
+}
+
+TEST(DcStrandedRecoveryTest, ABusyRezzerIsNeverBroughtBack)
+{
+    using DcStrandedDecision::RezzerBusy;
+    using DcStrandedDecision::RezzerDoing;
+    RezzerDoing stuck;
+    stuck.msSinceStep = DcStrandedDecision::kRezzerStuckMs;
+    EXPECT_FALSE(RezzerBusy(stuck));
+    RezzerDoing d = stuck;
+    d.casting = true;
+    EXPECT_TRUE(RezzerBusy(d));
+    d = stuck;
+    d.sitting = true;
+    EXPECT_TRUE(RezzerBusy(d));
+    d = stuck;
+    d.atBody = true;
+    EXPECT_TRUE(RezzerBusy(d));
+    d = stuck;
+    d.msSinceStep -= 1;  // still getting on, whatever its distance to the body
+    EXPECT_TRUE(RezzerBusy(d));
+}
+
+TEST(DcStrandedRecoveryTest, TheWalkToASecondBodyIsNotCutShort)
+{
+    using namespace DcStrandedDecision;
+    // Stood ten seconds by the first body, which is up at 50s; the other one is far.
+    EXPECT_TRUE(RezzerGotOn(true, 0.0f, true));  // so its last step is from just now
+    RezzerDoing d;
+    d.msSinceStep = 200;
+    // The recovery's clock not restarted yet, then restarted.
+    EXPECT_TRUE(SparesRezzer(true, false, 1000, 51000, 90000, 0, RezzerBusy(d)));
+    EXPECT_TRUE(SparesRezzer(true, false, 51000, 95999, 90000, 1000, false));
+    EXPECT_FALSE(SparesRezzer(true, false, 51000, 96000, 90000, 1000, false));
+
+    EXPECT_TRUE(RezzerGotOn(false, 0.0f, false));
+    EXPECT_FALSE(RezzerGotOn(true, 4.9f, false));
+    EXPECT_TRUE(RezzerGotOn(true, 5.0f, false));
+}

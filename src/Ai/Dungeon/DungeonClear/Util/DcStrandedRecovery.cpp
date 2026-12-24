@@ -17,6 +17,7 @@
 #include "Ai/Dungeon/DungeonClear/Util/DcPartyState.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPlayerbotCompat.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPullPlanner.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcRezRecovery.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunProgress.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcStatusPublisher.h"
@@ -68,7 +69,52 @@ namespace
                (liquid.Status & MAP_LIQUID_STATUS_IN_CONTACT) != 0;
     }
 
-    void BuildSnapshot(Player* anchor, Position const* camp,
+    constexpr float REZZER_AT_BODY = 30.0f;
+
+    bool StandsByABody(Player* member)
+    {
+        Group* group = member->GetGroup();
+        for (GroupReference* ref = group ? group->GetFirstMember() : nullptr; ref; ref = ref->next())
+            if (Player* dead = ref->GetSource(); dead && dead->isDead() && dead->FindMap() == member->FindMap() &&
+                                                 member->IsWithinDistInMap(dead, REZZER_AT_BODY) &&
+                                                 member->IsWithinLOSInMap(dead))
+                return true;
+        return false;
+    }
+
+    // Stamps the steps of the bot on its way to a body. Not in a raid: several walk
+    // at a time there, and half of the budget is their only grace.
+    void NoteRezzerStep(Player* member, DcRunState& run)
+    {
+        if (member->GetMap()->IsRaid() || !DcRezRecovery::IsElectedRezzer(member))
+            return;
+        if (!DcStrandedDecision::RezzerGotOn(run.rezzerMovedMs != 0,
+                                             member->GetExactDist(run.rezzerX, run.rezzerY, run.rezzerZ),
+                                             StandsByABody(member)))
+            return;
+        run.rezzerX = member->GetPositionX();
+        run.rezzerY = member->GetPositionY();
+        run.rezzerZ = member->GetPositionZ();
+        run.rezzerMovedMs = std::max<uint32>(getMSTime(), 1);
+    }
+
+    // DcStrandedDecision::SparesRezzer for one member.
+    bool WalksToBody(Player* member, Player* anchor, DcRunState const& run)
+    {
+        if (!DcRezRecovery::IsElectedRezzer(member))
+            return false;
+        DcStrandedDecision::RezzerDoing doing;
+        doing.casting = member->IsNonMeleeSpellCast(false);
+        doing.sitting = member->IsSitState();
+        doing.atBody = StandsByABody(member);
+        doing.msSinceStep = getMSTimeDiff(run.rezzerMovedMs, getMSTime());
+        return DcStrandedDecision::SparesRezzer(
+            true, anchor->isDead(), run.rezPendingSinceMs, getMSTime(),
+            DcSettings::GetUInt(member, "PostCombatRezTimeoutSecs") * 1000, run.rezzerHauledForMs,
+            DcStrandedDecision::RezzerBusy(doing));
+    }
+
+    void BuildSnapshot(Player* anchor, Position const* camp, DcRunState& run,
                        std::vector<DcStrandedDecision::Member>& out, bool& partyEngaged)
     {
         partyEngaged = DcCombatFlag::AnyPartyEngagement(anchor);
@@ -96,6 +142,8 @@ namespace
             m.distToTank = anchor->GetDistance(member);
             m.distToGate = camp ? member->GetDistance(*camp) : -1.0f;
             m.inMagma = InMagma(member);
+            NoteRezzerStep(member, run);
+            m.walksToBody = m.isBot && m.isAlive && m.onMap && member != anchor && WalksToBody(member, anchor, run);
             out.push_back(m);
         }
     }
@@ -244,7 +292,7 @@ namespace DcStrandedRecovery
         RescueBounds const bounds = ResolveRescueBounds(bot);
         std::vector<DcStrandedDecision::Member> members;
         bool partyEngaged = false;
-        BuildSnapshot(driver.anchor, bounds.camp, members, partyEngaged);
+        BuildSnapshot(driver.anchor, bounds.camp, run, members, partyEngaged);
 
         // A FIGHT re-arms the clock wholesale — a fight is progress, so neither a
         // long boss fight nor a between-pulls skirmish ever burns the budget. A
@@ -312,6 +360,7 @@ namespace DcStrandedRecovery
         if (!group)
             return;
 
+        DcRunState& run = DcRun::Of(leaderAI);
         RescueBounds const bounds = ResolveRescueBounds(bot);
         float const lx = leader->GetPositionX();
         float const ly = leader->GetPositionY();
@@ -347,6 +396,10 @@ namespace DcStrandedRecovery
             if (!lava && !DcStrandedDecision::IsStranded(strandedDist, campDist, bounds.maxSpread,
                                                          bounds.campSpread))
                 continue;                       // in range — not stranded
+            if (!lava && WalksToBody(member, leader, run))
+                continue;                       // on its way to a body
+            if (DcRezRecovery::IsElectedRezzer(member))
+                run.rezzerHauledForMs = run.rezPendingSinceMs;
 
             // Fan the strays out a little around the tank so they don't stack on
             // one point, and drop any stale follow spline that would otherwise drag
@@ -429,7 +482,6 @@ namespace DcStrandedRecovery
         // re-fire. Give the run a fresh window for follow-tank + advance to resume
         // real progress. Re-seed the closing-distance mark from the tank's current
         // spot too, so a re-measure isn't fooled by the old best.
-        DcRunState& run = DcRun::Of(leaderAI);
         DcRunProgress::Stamp(run.progress, getMSTime());
         run.progress.bestDist = -1.0f;
 

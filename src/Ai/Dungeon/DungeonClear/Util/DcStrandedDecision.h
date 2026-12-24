@@ -90,6 +90,7 @@ namespace DcStrandedDecision
         float distToTank = 0.0f;   // tank->GetDistance(member)
         float distToGate = -1.0f;  // member->GetDistance(camp) when the gate is camp-anchored; < 0 = n/a
         bool  inMagma = false;     // standing in lava/slime (MAP_LIQUID_TYPE_MAGMA|SLIME, in contact)
+        bool  walksToBody = false; // on its way to raise somebody: see SparesRezzer
     };
 
     struct Inputs
@@ -131,6 +132,51 @@ namespace DcStrandedDecision
         if (distToTank > maxSpread)
             return true;
         return gateSpread > 0.0f && distToGate >= 0.0f && distToGate > gateSpread;
+    }
+
+    // What the bot elected to raise a dead member is up to. Its steps are measured,
+    // not its distance to the body: the way to another floor often leads away from it.
+    struct RezzerDoing
+    {
+        bool casting = false;
+        bool sitting = false;                  // drinks for the mana of the spell
+        bool atBody = false;                   // near a body and in sight of it
+        std::uint32_t msSinceStep = 0;         // since it last got 5 yards further
+    };
+    constexpr std::uint32_t kRezzerStuckMs = 10000;
+
+    inline bool RezzerBusy(RezzerDoing const& d)
+    {
+        return d.casting || d.sitting || d.atBody || d.msSinceStep < kRezzerStuckMs;
+    }
+
+    // Whether its place and time are taken down anew. By a body they always are: the
+    // seconds it stood there casting are not held against its walk to the next one.
+    inline bool RezzerGotOn(bool everSeen, float distToLast, bool atBody)
+    {
+        return !everSeen || atBody || distToLast >= 5.0f;
+    }
+
+    // The bot elected to raise a dead member is out of range on purpose: it walks to
+    // the body. The party waits for it, so the wait clock is already spent, and every
+    // step past maxSpread brought it back to the tank at once: nine times in a row in
+    // Lower Blackrock Spire, a body one floor above the tank, until the recovery
+    // timed out and ended the run with four members alive.
+    //
+    // It is left alone for the first half of the recovery's budget, and after it for
+    // as long as it is `busy` (see RezzerBusy). Only a rezzer stuck on its way is
+    // brought back, ONCE for each body, and has what is left to walk from the tank.
+    // `hauledForMs` is the recovery (its
+    // pendingSinceMs) it was last brought back in. With the tank dead the strays are
+    // gathered at its body, which only helps: no exception there.
+    inline bool SparesRezzer(bool elected, bool anchorDead, std::uint32_t pendingSinceMs, std::uint32_t nowMs,
+                             std::uint32_t budgetMs, std::uint32_t hauledForMs, bool busy)
+    {
+        if (!elected || anchorDead)
+            return false;
+        if (busy || pendingSinceMs == 0 || hauledForMs == pendingSinceMs)
+            return true;
+        return nowMs - pendingSinceMs < budgetMs / 2;
     }
 
     // Recover's camp re-anchor: may the TRAIL camp (PullSetback behind the tank on
@@ -204,7 +250,7 @@ namespace DcStrandedDecision
         for (std::size_t i = 0; i < members.size(); ++i)
         {
             Member const& m = members[i];
-            if (m.isTank || !m.isBot || !m.isAlive || !m.onMap)
+            if (m.isTank || !m.isBot || !m.isAlive || !m.onMap || m.walksToBody)
                 continue;
             if (IsStranded(m.distToTank, m.distToGate, in.maxSpread, in.gateSpread))
                 r.strandedIdx.push_back(static_cast<int>(i));

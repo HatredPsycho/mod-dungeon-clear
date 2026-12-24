@@ -813,3 +813,13 @@ TEST(DcRezDecisionTest, TheReturnerDoesNotComeBackInALoop)
     EXPECT_EQ(DcRezDecision::PickReturner({ healer }, 5000 + again - 1, 5000), -1);
     EXPECT_EQ(DcRezDecision::PickReturner({ healer }, 5000 + again, 5000), 0);
 }
+
+TEST(DcRezDecisionTest, EachRaisedMemberRestartsTheClock)
+{
+    using DcRezDecision::RestartsClock;
+    EXPECT_TRUE(RestartsClock(2, 1, false));   // one of two is up: a whole budget for the other
+    EXPECT_FALSE(RestartsClock(1, 0, false));  // nobody left: the episode ends elsewhere
+    EXPECT_FALSE(RestartsClock(1, 1, false));
+    EXPECT_FALSE(RestartsClock(1, 2, false));  // another death is no progress
+    EXPECT_FALSE(RestartsClock(9, 8, true));   // raids keep their own clocks
+}

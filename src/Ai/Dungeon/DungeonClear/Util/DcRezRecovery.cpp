@@ -392,6 +392,8 @@ namespace
             }
             if (deadNow > run.rezLastDeadCount)
                 run.rezEpisodeDeaths += deadNow - run.rezLastDeadCount;
+            if (DcRezDecision::RestartsClock(run.rezLastDeadCount, deadNow, bot->GetMap() && bot->GetMap()->IsRaid()))
+                run.rezPendingSinceMs = 0;  // stamped again below
             run.rezLastDeadCount = deadNow;
         }
         if (run.rezEpisodeDeaths > members.size() + DC_REZ_LOOP_EXTRA_DEATHS)
