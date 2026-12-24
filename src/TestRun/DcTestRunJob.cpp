@@ -1174,6 +1174,11 @@ void DcTestRunJob::TickProvisioningRoster()
                           "the bench realm or drop regear");
                 return;
             }
+            if (DcPlayerGuilds::Keeps(bot))
+            {
+                FailSetup("regear refused: " + bot->GetName() + " is in a guild with a player in it and keeps its gear");
+                return;
+            }
             DcBotProvisioning::Regear(bot, ITEM_QUALITY_EPIC);
             LOG_INFO("playerbots.dungeonclear", "TESTRUN {} regeared {} (level {}, epic)",
                      _record.runId, bot->GetName(), bot->GetLevel());

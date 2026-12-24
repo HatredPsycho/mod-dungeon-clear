@@ -16,7 +16,7 @@ class Player;
 // run takes them, and the shared roll leaves them alone. PlayerbotGuildMgr::IsRealGuild
 // only knows the guilds a player LEADS, not the bot guilds a player joined.
 //
-// World thread only.
+// Any thread.
 namespace DcPlayerGuilds
 {
     // At least one member, online or not, is no bot of the random or addclass accounts.

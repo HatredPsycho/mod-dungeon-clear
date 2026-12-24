@@ -62,3 +62,12 @@ TEST(DcBagRoom, EmptyBags)
 {
     EXPECT_EQ(PickSacrifice({}, TORCH), -1);
 }
+
+// A self-found run may borrow a world bot of a guild a player joined.
+TEST(DcBagRoom, ABotOfAPlayersGuildGivesNothingUp)
+{
+    EXPECT_TRUE(MayGiveUpItems(/*partyIsAllBots*/ true, /*guildHasPlayer*/ false));
+    EXPECT_FALSE(MayGiveUpItems(true, true));
+    EXPECT_FALSE(MayGiveUpItems(false, false));
+    EXPECT_FALSE(MayGiveUpItems(false, true));
+}

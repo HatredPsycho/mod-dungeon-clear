@@ -5,6 +5,8 @@
 
 #include "Util/DcPlayerGuilds.h"
 
+#include <mutex>
+
 #include "Player.h"
 #include "PlayerbotGuildMgr.h"
 
@@ -44,7 +46,9 @@ bool DcPlayerGuilds::Has(std::uint32_t guildId)
 #if __has_include("CoaPlayerGuilds.h")
     return CoaPlayerGuilds::Has(guildId);
 #else
+    static std::mutex mutex;
     static Cache cache;
+    std::lock_guard<std::mutex> const lock(mutex);
     return cache.Has(guildId, getMSTime(), Load);
 #endif
 }

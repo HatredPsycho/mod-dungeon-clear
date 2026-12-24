@@ -81,6 +81,12 @@ namespace DcBotProvisioning
         // worn piece before searching). On a class the search finds nothing for
         // at this quality (several CoA classes at level 60 in epic), the old
         // piece stays; a still-empty slot is filled one quality lower.
+        if (DcPlayerGuilds::Keeps(bot))
+        {
+            LOG_WARN("playerbots.dungeonclear", "[DC] {} is in a guild with a player in it: not regeared, it keeps its gear",
+                     bot->GetName());
+            return;
+        }
         PlayerbotFactory factory(bot, bot->GetLevel(), quality, /*gearScoreLimit*/ 0);
         factory.InitEquipment(false, false);
         if (quality > ITEM_QUALITY_RARE)
