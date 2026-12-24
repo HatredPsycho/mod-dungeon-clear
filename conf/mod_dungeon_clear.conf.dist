@@ -269,8 +269,9 @@ DungeonClear.DoorBlockedTimeout = 5
 #        Keystone). When the party stands in front of one and the event never
 #        started, the tank says it will open the way, waits this many seconds,
 #        then does it. A player who wants to do it says "dc pause" in the
-#        meantime: the run goes on by itself once the door is open. Bots alone
-#        do not wait. 0 = the tank never opens them for a player, the run pauses.
+#        meantime: the run goes on by itself once the door is open, and resuming
+#        before that makes the tank offer again. Bots alone do not wait.
+#        0 = the tank never opens them for a player, the run pauses.
 #
 #        Default: 30
 #
