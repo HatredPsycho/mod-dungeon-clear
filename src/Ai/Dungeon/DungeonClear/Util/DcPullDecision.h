@@ -73,6 +73,15 @@ namespace DcPullDecision
     // standing decision untouched). Total: every input combination yields a
     // verdict.
     PullVerdict DecidePull(PullObservation const& o);
+
+    // Would fighting on top of this pack wake a whole room? True when the
+    // estimate is at least `ratio` times the party's ceiling (both in thirds of
+    // an elite). `ratio` 0 = never.
+    constexpr bool WakesTheRoom(std::uint32_t estimate, std::uint32_t ceiling, float ratio)
+    {
+        return ratio > 0.0f && ceiling > 0 &&
+               static_cast<float>(estimate) >= ratio * static_cast<float>(ceiling);
+    }
 }
 
 #endif  // _PLAYERBOT_DCPULLDECISION_H

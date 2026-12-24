@@ -50,6 +50,7 @@
 #include "Ai/Dungeon/DungeonClear/Util/DcMovement.h"
 #include "Ai/Dungeon/DungeonClear/Util/NavmeshSnap.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPathWorker.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcPullDecision.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTankForm.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcSocialQuarantine.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTargeting.h"
@@ -602,6 +603,7 @@ namespace
     {
         if (pull.phase == DcPullPhase::Idle)
         {
+            pull.DropCrowdHold();
             pull.roomCampFight = false;
             return;
         }
@@ -609,7 +611,22 @@ namespace
             pull.scriptedStage >= 0 || !pull.HasCamp())
             return;
         if (!DcTargeting::ActiveRoomCampBox(bot, ctx))
+        {
+            // A pack in a crowded room is fought at the camp too. Its casters stay
+            // where they were tagged, and a tank walking from one to the next wakes
+            // the room pack by pack (Scholomance heroic, first hall: 21 elites).
+            if (pull.bossPullback ||
+                !DcPullDecision::WakesTheRoom(pull.predictedThirds, pull.predictedCeiling,
+                                              DcSettings::GetFloat(bot, "PullCrowdHoldRatio")))
+                return;
+            pull.roomCampFight = true;
+            pull.crowdPull = true;
+            pull.crowdHold = {};
+            DC_PULL_INFO("[DC:{}] crowded room: {} thirds expected against a ceiling of {} -> the "
+                         "fight stays at the camp", bot->GetName(), pull.predictedThirds,
+                         pull.predictedCeiling);
             return;
+        }
         pull.roomCampFight = true;
         DC_PULL_INFO("[DC:{}] room-clear camp fight: anchored to camp ({:.1f},{:.1f},"
                      "{:.1f}) — tank leash {:.0f}yd, party leash {:.0f}yd",
@@ -2147,6 +2164,7 @@ namespace
             // what advances the plan: the next Idle tick re-derives the due stage,
             // finds this pack's volume empty, and arms the following one.
             AbandonScriptedStage(pull);
+            pull.DropCrowdHold();
             pull.roomCampFight = false;
 
             DcSetPullPhase(context, DcPullPhase::Idle);
@@ -2208,6 +2226,26 @@ namespace
         if (hpSum)
             *hpSum = sum;
         return any;
+    }
+
+    // Everything alive that attacks the party, each mob once, with its health.
+    std::vector<std::pair<uint64, float>> AttackersHealth(Player* bot)
+    {
+        GuidSet seen;
+        std::vector<std::pair<uint64, float>> attackers;
+        auto add = [&](Player const* p)
+        {
+            for (Unit* a : p->getAttackers())
+                if (a && a->IsAlive() && seen.insert(a->GetGUID()).second)
+                    attackers.emplace_back(a->GetGUID().GetRawValue(), a->GetHealthPct());
+        };
+        add(bot);
+        if (Group* group = bot->GetGroup())
+            for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+                if (Player* member = ref->GetSource();
+                    member && member != bot && member->IsAlive() && member->FindMap() == bot->FindMap())
+                    add(member);
+        return attackers;
     }
 
     // The NEAREST live member of this stage's pack standing outside `leash` of the
@@ -2463,10 +2501,26 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
     // A boxed room-clear's camp fight takes the same leash (roomCampFight): its
     // pack is tagged at range and a Phantom Guest formation holds 20-30yd off the
     // camp casting, so released-to-stock-combat means chased toward Moroes' dais.
+    // A crowded room's hold is worth keeping while the pack is dying. Once nothing
+    // has gone lower for a while, what is left stands out of reach and will not come.
+    if (pull.crowdPull && phase == DcPullPhase::Engage)
+    {
+        pull.crowdHold.Observe(AttackersHealth(bot), now);
+        bool const tooLong = pull.crowdHold.TooLong(now);
+        if (tooLong || ScriptedPullStandoffStalled(pull.crowdHold.since, now))
+        {
+            DC_PULL_INFO("[DC:{}] crowded room: the fight at the camp {} -> going to what is left",
+                         bot->GetName(), tooLong ? "never ends" : "stands still");
+            pull.DropCrowdHold();
+            pull.scriptedRecall = false;
+            pull.scriptedRecallBest = 0.0f;
+        }
+    }
+
     if (pull.AnchoredCampFight() && phase == DcPullPhase::Engage)
     {
         char const* const leashTag =
-            pull.scriptedStage >= 0 ? "scripted-pull" : "room-clear";
+            pull.scriptedStage >= 0 ? "scripted-pull" : pull.crowdPull ? "crowded room" : "room-clear";
         float const toCamp = bot->GetExactDist(&camp);
         // A TANK STANDING IN FIRE IS ALLOWED TO BE OFF THE CAMP. The leash and a
         // ground-effect step-out are both right and they want different places, so
@@ -2784,6 +2838,7 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
             // (unconditionally, since the bot may not be "moving" under CC).
             DcMovement::StopBot(bot, DcMovement::Stop::HardPin);
 
+            pull.DropCrowdHold();
             DcSetPullPhase(context, DcPullPhase::Engage);
 
             // Start combat right here. Flipping to Engage already releases the
@@ -3026,6 +3081,7 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
             uint32 const plantedFor = now > pull.packPlantedSince
                 ? now - pull.packPlantedSince : 0u;
 
+            pull.DropCrowdHold();
             DcSetPullPhase(context, DcPullPhase::Engage);
             DC_PULL_INFO("[DC:{}] advanced-pull: {} has no combat movement (held "
                          "{} ms) — it cannot be dragged, so the drag is abandoned at "
@@ -3056,6 +3112,7 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
     if (legElapsed > DcPullLegTimeoutMs(pull, legBudgetDist))
     {
         // Return leg wedged — fight where we are rather than freeze.
+        pull.DropCrowdHold();
         DcSetPullPhase(context, DcPullPhase::Engage);
         DC_PULL_INFO("[DC:{}] advanced-pull: return leg wedged at {:.1f}yd from camp "
                      "after {} ms -> fighting in place",
@@ -3084,8 +3141,9 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
     // only ground in reach that the rest of the room cannot see; planting "wherever
     // the pack glues on" would drop a six-mob fight in the doorway or, worse, back
     // inside the room next to the pack that has not been pulled yet.
+    // And for a pack of a crowded room: short of the camp is still in the room.
     if (DcSettings::GetBool(bot, "PullPlantEnable") && !pull.bossPullback &&
-        pull.scriptedStage < 0)
+        pull.scriptedStage < 0 && !pull.crowdPull)
     {
         float const glueRadius = DcSettings::GetFloat(bot, "PullPlantGlueRadius");
         std::vector<float> attackerDists;

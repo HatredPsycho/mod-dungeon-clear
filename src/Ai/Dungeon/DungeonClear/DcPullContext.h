@@ -10,6 +10,7 @@
 
 #include "ObjectGuid.h"
 #include "Position.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcCrowdHold.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcLabTap.h"
 
 // Advanced-pull (LOS pull-to-camp) sub-phase. The leader's private control state
@@ -136,6 +137,13 @@ struct DcPullContext
                                                  // and woke Moroes
                                                  // (tr-20260927-210901-8). See
                                                  // AnchoredCampFight.
+    bool        crowdPull = false;               // roomCampFight was latched
+                                                 // because the pack stands in a
+                                                 // crowded room (PullCrowdHoldRatio),
+                                                 // not for a camp box: this one lets
+                                                 // go of the camp once the fight
+                                                 // stands still.
+    DcCrowdHold crowdHold;                       // whether that fight still gets on.
     float       scriptedReturnBest = 0.0f;       // closest the tank has been to the
                                                  // camp on the CURRENT scripted
                                                  // drag-back. A ratchet: the drag
@@ -607,6 +615,17 @@ struct DcPullContext
     // a boxed room (roomCampFight). The tank's camp leash in Engage, the follower
     // hold that survives Engage and the assist stand-downs all key on this.
     bool AnchoredCampFight() const { return scriptedStage >= 0 || roomCampFight; }
+
+    // The fight will not happen at the camp after all (the tank is held, or the
+    // pack cannot follow): a crowded room's hold lets go. A camp box keeps its own.
+    void DropCrowdHold()
+    {
+        if (!crowdPull)
+            return;
+        crowdPull = false;
+        roomCampFight = false;
+        crowdHold = {};
+    }
 
     // Move the camp AND stamp pull-machinery ownership in one step: a camp write
     // can never forget the freshness stamp that keeps Advance's scout camp-

@@ -1339,6 +1339,21 @@ DungeonClear.PullCommitRangeCap = 34.0
 DungeonClear.PullDynamicMaxLeeroyMobs = 5
 
 #
+#    DungeonClear.PullCrowdHoldRatio
+#        A pack in a crowded room is fought at the camp. When the estimate above
+#        is at least this many times PullDynamicMaxLeeroyMobs, the tank and the
+#        party stay at the camp instead of walking into the room after the
+#        casters that keep their distance, which wakes the next packs. They let go
+#        once no enemy has been brought lower for 8 seconds: health that an enemy
+#        healed back and lost again does not count. Never more than 5 minutes.
+#
+#        Default: 0 (off) on normal difficulty, 4 on heroic and mythic (both read
+#        the .Heroic line below)
+#
+
+DungeonClear.PullCrowdHoldRatio = 0
+
+#
 #    DungeonClear.PullForceAdvanced
 #        Dynamic pull only. With 1, EVERY pack is pulled with the careful
 #        Advanced pull-to-camp maneuver regardless of how small the estimate
@@ -1640,6 +1655,9 @@ DungeonClear.SpectateSpeed = 2.5
 #    head count and a ceiling of 5 face-pulls five elites. 2 is what a human
 #    tank pulls.
 # DungeonClear.PullDynamicMaxLeeroyMobs.Heroic = 2
+
+#    Fight a crowded room's packs at the camp (see PullCrowdHoldRatio above).
+# DungeonClear.PullCrowdHoldRatio.Heroic = 4
 
 #    Pad every mob's proximity reach further, so a neighbour that is merely NEAR
 #    the fight is counted by the estimate instead of joining it uncounted. A
