@@ -3011,11 +3011,13 @@ bool DungeonClearDisableOnDeathAction::Execute(Event /*event*/)
     // for bots alone, whose bench sets its own choices before each run.
     AiObjectContext* const ownerContext = ownerAI->GetAiObjectContext();
     uint32 const pullSetting = ownerContext->GetValue<uint32>(DcKey::PullSetting)->Get();
+    bool const fastPulls = DcRun::Of(ownerContext).fastPulls;
     DisableDungeonClear(ownerAI, reason);
     if (!ownerAI->GetRealPlayersInGroup().empty())
     {
         DcRun::Of(ownerContext).keptInstance = ownerAI->GetBot()->GetInstanceId();
         DcRun::Of(ownerContext).keptPullSetting = pullSetting;
+        DcRun::Of(ownerContext).keptFastPulls = fastPulls;
     }
     return true;
 }

@@ -64,6 +64,7 @@ namespace DcSmartRestDecision
         float manaPct = 100.0f;   // meaningful only when isManaUser
         bool  isManaUser = false; // powerType == POWER_MANA && maxMana > 0
         bool  isHealer = false;   // PlayerbotAI::IsHeal — selects the mana trigger
+        bool  isTank = false;     // PlayerbotAI::IsTank — read only when dpsManaCounts is false
         // No isBot: bots and humans are held to identical bars. See the
         // kHumanReleaseMarginPct removal note above.
     };
@@ -87,6 +88,10 @@ namespace DcSmartRestDecision
         // release bar keeps the hysteresis exact: a fresh release leaves everyone
         // AT the bar, so it can never instantly re-latch.
         bool          bossPull = false;
+
+        // false: the damage dealers' mana neither starts a rest nor holds one
+        // (`dc pull fast`, never at a boss). Their health still does.
+        bool          dpsManaCounts = true;
     };
 
     struct Result
@@ -103,8 +108,8 @@ namespace DcSmartRestDecision
     // Release bars for one member, bot and human alike: kReleasePct on HP and
     // kManaReleasePct on mana, on every applicable dimension even one whose
     // trigger is disabled (a rest is a rest). Mana bar is 0 for non-mana users.
-    // Neither bar reads the triggers, so both ignore Inputs entirely — the
-    // parameter stays for call-site symmetry with the rest of the kernel.
+    // Neither bar reads the triggers. The mana bar is also 0 for a damage dealer
+    // whose mana does not count (Inputs::dpsManaCounts).
     float HpReleaseBar(Member const& m, Inputs const& in);
     float ManaReleaseBar(Member const& m, Inputs const& in);
 

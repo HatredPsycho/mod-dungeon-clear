@@ -7,9 +7,17 @@
 
 namespace DcSmartRestDecision
 {
+    namespace
+    {
+        bool ManaCounts(Member const& m, Inputs const& in)
+        {
+            return m.isManaUser && (in.dpsManaCounts || m.isHealer || m.isTank);
+        }
+    }
+
     float ManaTriggerPct(Member const& m, Inputs const& in)
     {
-        if (!m.isManaUser)
+        if (!ManaCounts(m, in))
             return 0.0f;
         return m.isHealer ? in.healerManaTriggerPct : in.dpsManaTriggerPct;
     }
@@ -19,9 +27,9 @@ namespace DcSmartRestDecision
         return kReleasePct;
     }
 
-    float ManaReleaseBar(Member const& m, Inputs const&)
+    float ManaReleaseBar(Member const& m, Inputs const& in)
     {
-        return m.isManaUser ? kManaReleasePct : 0.0f;
+        return ManaCounts(m, in) ? kManaReleasePct : 0.0f;
     }
 
     bool BelowTrigger(Member const& m, Inputs const& in)

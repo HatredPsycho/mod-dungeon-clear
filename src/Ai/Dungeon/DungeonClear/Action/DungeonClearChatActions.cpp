@@ -488,6 +488,8 @@ bool DcOnAction::Execute(Event event)
     bool const again = DcRun::Of(context).keptInstance && DcRun::Of(context).keptInstance == bot->GetInstanceId();
     ApplyPullSetting(bot, context, again ? DcRun::Of(context).keptPullSetting
                                            : AI_VALUE(uint32, DcKey::PullSetting));
+    if (again)
+        DcRun::Of(context).fastPulls = DcRun::Of(context).keptFastPulls;
     DcRun::Of(context).keptInstance = 0;
     DcRun::Of(context).selectedBossEntry = 0u;
     if (!again)
@@ -1486,6 +1488,7 @@ bool DcPullAction::Execute(Event event)
         // Run not started — remember the preference only; `dc on` applies it.
         context->GetValue<uint32>(DcKey::PullSetting)->Set(setting);
         DcRun::Of(context).keptPullSetting = setting;
+        DcRun::Of(context).keptFastPulls = fast;
         DC_PULL_INFO("[DC:{}] advanced-pull mode pre-set to {} by {} (applies on dc on)",
                      bot->GetName(), label, param.empty() ? "toggle" : param);
     }

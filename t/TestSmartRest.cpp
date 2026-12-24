@@ -489,3 +489,29 @@ TEST(DcSmartRestTest, MixedRolesBlockersNameOnlyTheTriggering)
     ASSERT_EQ(r.blockers.size(), 1u);
     EXPECT_EQ(r.blockers[0], 1u);
 }
+
+// `dc pull fast`: the damage dealers' mana neither starts a rest nor holds one.
+TEST(DcSmartRestTest, FastPullsLeaveOutTheDamageDealersMana)
+{
+    DcSmartRestDecision::Inputs in;
+    in.dpsManaCounts = false;
+
+    DcSmartRestDecision::Member dps;
+    dps.isManaUser = true;
+    dps.manaPct = 1.0f;
+    EXPECT_FALSE(DcSmartRestDecision::BelowTrigger(dps, in));
+    EXPECT_FALSE(DcSmartRestDecision::BelowRelease(dps, in));
+
+    // Their health still counts, and so does the mana of the tank and the healer.
+    dps.hpPct = 20.0f;
+    EXPECT_TRUE(DcSmartRestDecision::BelowTrigger(dps, in));
+    DcSmartRestDecision::Member tank;
+    tank.isManaUser = tank.isTank = true;
+    tank.manaPct = 1.0f;
+    EXPECT_TRUE(DcSmartRestDecision::BelowTrigger(tank, in));
+    DcSmartRestDecision::Member healer;
+    healer.isManaUser = healer.isHealer = true;
+    healer.manaPct = 30.0f;
+    EXPECT_TRUE(DcSmartRestDecision::BelowTrigger(healer, in));
+    EXPECT_TRUE(DcSmartRestDecision::BelowRelease(healer, in));
+}

@@ -238,6 +238,7 @@ struct DcRunState
     // after `dc off` or a finished run. Survives Reset().
     uint32 keptInstance = 0;
     uint32 keptPullSetting = 0;
+    bool   keptFastPulls = false;
 
     // === standing still (leader-owned) ============================================
     // Whether the current stall may be left behind by going on to the next boss
@@ -889,6 +890,7 @@ struct DcRunState
         DcRunWing::Latch wing = std::move(runWing);
         uint32 const instance = keptInstance;
         uint32 const pullSetting = keptPullSetting;
+        bool const fast = keptFastPulls;
         std::unordered_set<uint32> gaveUp = std::move(givenUp);
         *this = DcRunState{};
         eventProgressSeq = seq;
@@ -896,6 +898,7 @@ struct DcRunState
         runWing = std::move(wing);
         keptInstance = instance;
         keptPullSetting = pullSetting;
+        keptFastPulls = fast;
         givenUp = std::move(gaveUp);
     }
 
