@@ -706,9 +706,7 @@ namespace
                 lo = std::max<std::uint32_t>(lo, e->MinLevel);
                 hi = std::min<std::uint32_t>(hi, e->MaxLevel);
             }
-        if (lo > hi)
-            return {playerLevel, playerLevel};
-        return {lo, hi};
+        return DcDungeonQueueFillPlanner::BandWithPlayer(lo, hi, playerLevel);
     }
 }
 

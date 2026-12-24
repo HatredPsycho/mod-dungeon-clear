@@ -810,3 +810,13 @@ TEST(DcDungeonQueueFillPlanner, SelfFoundReserveMustAlreadyBeInTheBand)
               "|cffff8000[Dungeon Finder]|r Could not fill your group this time (this is a self-found realm and no "
               "reserve bot is between level 18 and 23) \xe2\x80\x94 you are still queued normally.");
 }
+
+// The core let the player in: his own level is in the band, whatever his client's table says.
+TEST(DcDungeonQueueFillPlanner, ThePlayersOwnLevelIsAlwaysInTheBand)
+{
+    using Band = std::pair<std::uint32_t, std::uint32_t>;
+    EXPECT_EQ(BandWithPlayer(15, 59, 60), Band(15, 60));  // a Classic dungeon the client ends at 59
+    EXPECT_EQ(BandWithPlayer(18, 23, 20), Band(18, 23));
+    EXPECT_EQ(BandWithPlayer(18, 23, 16), Band(16, 23));  // let in earlier, by the target level
+    EXPECT_EQ(BandWithPlayer(40, 30, 35), Band(35, 35));  // dungeons with no level in common
+}

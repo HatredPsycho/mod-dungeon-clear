@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "TestRun/DcTestComp.h"
@@ -192,6 +193,15 @@ namespace DcDungeonQueueFillPlanner
     {
         std::string const word = role == "heal" ? "healer" : role == "dps" ? "damage" : role;
         return "no bot can play " + word;
+    }
+
+    // The levels the dungeons take, `lo` to `hi` from the client's table. The core let the player in, and it may take
+    // more than that table says (a Classic dungeon the client ends at 59, for a level 60): his own level is always in.
+    inline std::pair<std::uint32_t, std::uint32_t> BandWithPlayer(std::uint32_t lo, std::uint32_t hi, std::uint32_t player)
+    {
+        if (lo > hi)
+            return {player, player};
+        return {lo < player ? lo : player, hi > player ? hi : player};
     }
 
     // Whether a reserve character of `level` may fill a slot. Where the bot
