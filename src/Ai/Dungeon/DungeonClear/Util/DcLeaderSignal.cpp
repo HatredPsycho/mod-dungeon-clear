@@ -8,6 +8,7 @@
 #include "DungeonClearUtil.h"   // DC_PULL_* log macros
 #include "DungeonClearMath.h"
 #include "DungeonClearTuning.h"
+#include "DcLeaderElection.h"
 #include "DcZoneLine.h"
 #include "DcPlayerLed.h"
 #include "DcPlayerLedDecision.h"
@@ -390,9 +391,8 @@ Player* DcLeaderSignal::FindLeaderTank(Player* reference)
         }
     }
 
-    Player* leader = nullptr;
-    bool leaderOwnsRun = false;
-    uint32 bestGearScore = 0;
+    std::vector<Player*> members;
+    std::vector<DcLeaderElection::Tank> tanks;
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
@@ -409,37 +409,19 @@ Player* DcLeaderSignal::FindLeaderTank(Player* reference)
         if (!memberAI)
             continue;
 
-        if (!isRaid)
+        DcLeaderElection::Tank tank;
+        tank.guid = member->GetGUID().GetRawValue();
+        tank.ownsRun = DcRun::Of(memberAI).enabled;
+        if (isRaid)
         {
-            // Party: the run owner, then lowest GUID.
-            bool const ownsRun = DcRun::Of(memberAI).enabled;
-            if (!leader || (ownsRun && !leaderOwnsRun) ||
-                (ownsRun == leaderOwnsRun && member->GetGUID() < leader->GetGUID()))
-            {
-                leader = member;
-                leaderOwnsRun = ownsRun;
-            }
-            continue;
+            tank.mainTank = member->GetGUID() == mainTankGuid;
+            tank.gearScore = memberAI->GetEquipGearScore(member);
         }
-
-        // Raid: a flagged, eligible Main Tank bot wins immediately — no other
-        // candidate can outrank an explicit player designation.
-        if (!mainTankGuid.IsEmpty() && member->GetGUID() == mainTankGuid)
-        {
-            leader = member;
-            break;
-        }
-
-        // Otherwise rank by equipped gear score (GUID as the stable tiebreak so
-        // every member still converges on the same leader).
-        uint32 const gearScore = memberAI->GetEquipGearScore(member);
-        if (!leader || gearScore > bestGearScore ||
-            (gearScore == bestGearScore && member->GetGUID() < leader->GetGUID()))
-        {
-            leader = member;
-            bestGearScore = gearScore;
-        }
+        members.push_back(member);
+        tanks.push_back(tank);
     }
+    int const picked = DcLeaderElection::Pick(tanks, isRaid);
+    Player* const leader = picked < 0 ? nullptr : members[picked];
 
     {
         std::lock_guard<std::mutex> lock(g_leaderCacheMutex);
