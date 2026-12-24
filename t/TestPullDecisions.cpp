@@ -461,3 +461,16 @@ TEST(PullCrowdTest, AnEnemyHealerDoesNotKeepTheHold)
     hold.Observe({{1, 59.0f}}, 9000);
     EXPECT_EQ(hold.since, 9000u);
 }
+
+TEST(PullCrowdTest, EnemiesThatKeepComingDoNotHoldForGood)
+{
+    DcCrowdHold hold;
+    std::uint32_t now = 1000;
+    for (std::uint64_t enemy = 1; now < 1000 + DcCrowdHold::MAX_MS; ++enemy, now += 5000)
+    {
+        hold.Observe({{enemy, 100.0f}}, now);
+        EXPECT_EQ(hold.since, now);
+        EXPECT_FALSE(hold.TooLong(now));
+    }
+    EXPECT_TRUE(hold.TooLong(now));
+}

@@ -2506,10 +2506,11 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
     if (pull.crowdPull && phase == DcPullPhase::Engage)
     {
         pull.crowdHold.Observe(AttackersHealth(bot), now);
-        if (ScriptedPullStandoffStalled(pull.crowdHold.since, now))
+        bool const tooLong = pull.crowdHold.TooLong(now);
+        if (tooLong || ScriptedPullStandoffStalled(pull.crowdHold.since, now))
         {
-            DC_PULL_INFO("[DC:{}] crowded room: the fight at the camp stands still -> going to what is left",
-                         bot->GetName());
+            DC_PULL_INFO("[DC:{}] crowded room: the fight at the camp {} -> going to what is left",
+                         bot->GetName(), tooLong ? "never ends" : "stands still");
             pull.DropCrowdHold();
             pull.scriptedRecall = false;
             pull.scriptedRecallBest = 0.0f;
