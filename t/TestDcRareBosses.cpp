@@ -46,17 +46,24 @@ TEST(DcRareBosses, TheFirstRunInANewInstanceKeepsThemLeftOut)
     EXPECT_EQ(skipped, (std::unordered_set<std::uint32_t>{1720}));
 }
 
-TEST(DcRareBosses, EachSettingLeavesOutItsOwn)
+// Off, the list is the one from before they could be called.
+TEST(DcRareBosses, ABossNotCalledIsNotInTheRun)
 {
-    constexpr std::uint32_t bruegal = 1720, hakkar = 14834;
-    EXPECT_FALSE(DcRareBosses::LeftOut(bruegal, false, true, true));
-    EXPECT_FALSE(DcRareBosses::LeftOut(DcRareBosses::GRILEK, false, true, true));
-    EXPECT_FALSE(DcRareBosses::LeftOut(DcRareBosses::GRILEK, true, true, true));
-    EXPECT_TRUE(DcRareBosses::LeftOut(bruegal, true, true, true));
-    EXPECT_TRUE(DcRareBosses::LeftOut(DcRareBosses::GRILEK, false, false, true));
-    EXPECT_FALSE(DcRareBosses::LeftOut(bruegal, false, false, true));
-    EXPECT_FALSE(DcRareBosses::LeftOut(hakkar, true, false, true));
-    EXPECT_FALSE(DcRareBosses::LeftOut(DcRareBosses::ZELEMAR, true, false, true));
-    EXPECT_TRUE(DcRareBosses::LeftOut(DcRareBosses::ZELEMAR, false, true, false));
-    EXPECT_FALSE(DcRareBosses::LeftOut(DcRareBosses::GRILEK, false, true, false));
+    auto const left = [](bool grilek, bool zelemar)
+    {
+        std::vector<DungeonBossInfo> bosses(3);
+        bosses[0].entry = 14834;  // Hakkar
+        bosses[1].entry = DcRareBosses::GRILEK;
+        bosses[2].entry = DcRareBosses::ZELEMAR;
+        DcRareBosses::DropUncalled(bosses, grilek, zelemar);
+        std::vector<std::uint32_t> entries;
+        for (DungeonBossInfo const& info : bosses)
+            entries.push_back(info.entry);
+        return entries;
+    };
+    using Entries = std::vector<std::uint32_t>;
+    EXPECT_EQ(left(true, true), (Entries{14834, DcRareBosses::GRILEK, DcRareBosses::ZELEMAR}));
+    EXPECT_EQ(left(false, true), (Entries{14834, DcRareBosses::ZELEMAR}));
+    EXPECT_EQ(left(true, false), (Entries{14834, DcRareBosses::GRILEK}));
+    EXPECT_EQ(left(false, false), (Entries{14834}));
 }

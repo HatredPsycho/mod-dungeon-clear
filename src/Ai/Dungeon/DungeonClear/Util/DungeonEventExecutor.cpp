@@ -649,6 +649,8 @@ StepResult DungeonEventExecutor::RunStep(Player* bot, AiObjectContext* context,
             GameObject* go = bot->FindNearestGameObject(step.goEntry, search);
             if (!go)
                 return StepResult::Running;  // not in range yet / not spawned
+            if (step.onlyIfSpawned && (!go->isSpawned() || go->HasGameObjectFlag(GO_FLAG_IN_USE)))
+                return StepResult::Done;
             // Idempotent: a lever/door already in a non-READY (activated) state
             // has been used — toggling it again would undo it (re-close the cell
             // gate). Treat as already done so a restart of the step chain is safe.

@@ -261,7 +261,8 @@ namespace DcRealRunTracker
             ref.encounterIndex = b.encounterIndex;
             ref.name = b.name;
             ref.isBoss = b.kind == DungeonAnchorKind::Boss;
-            ref.sharedIndex = b.sharedIndex;
+            // One with no number (Gri'lek, Arlokk) is looked at by itself too.
+            ref.sharedIndex = b.sharedIndex || (ref.isBoss && ref.encounterIndex >= 32);
             if (ref.encounterIndex < 32)
                 live.rosterBits |= 1u << ref.encounterIndex;
             live.roster.push_back(std::move(ref));
@@ -272,7 +273,8 @@ namespace DcRealRunTracker
         for (RosterRef const& ref : live.roster)
             if (ref.sharedIndex)
             {
-                live.rosterBits &= ~(1u << ref.encounterIndex);
+                if (ref.encounterIndex < 32)
+                    live.rosterBits &= ~(1u << ref.encounterIndex);
                 if (DcTargeting::BossDone(map, ref.entry, ref.encounterIndex, true, live.lastMask))
                     live.sharedDone.insert(ref.entry);
             }

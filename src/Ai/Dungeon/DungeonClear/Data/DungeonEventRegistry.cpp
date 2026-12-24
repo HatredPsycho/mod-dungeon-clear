@@ -202,6 +202,13 @@ EventBuilder& EventBuilder::ReportUse()
     return *this;
 }
 
+EventBuilder& EventBuilder::OnlyIfSpawned()
+{
+    if (!_ev.steps.empty())
+        _ev.steps.back().onlyIfSpawned = true;
+    return *this;
+}
+
 EventBuilder& EventBuilder::CarryItem(uint32 itemId)
 {
     if (!_ev.steps.empty())

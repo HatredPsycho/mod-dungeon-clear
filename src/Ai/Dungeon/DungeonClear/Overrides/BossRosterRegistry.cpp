@@ -104,17 +104,20 @@ namespace
         {
             if (a.inheritCompletionFrom)
             {
-                // Not in the list: there is no number to inherit, and the one it
-                // has is another boss's.
-                a.sharedIndex = true;
-                for (DungeonBossInfo const& b : base)
+                auto const from = std::find_if(base.begin(), base.end(), [&a](DungeonBossInfo const& b)
+                                               { return b.entry == a.inheritCompletionFrom; });
+                if (from != base.end())
                 {
-                    if (b.entry == a.inheritCompletionFrom)
-                    {
-                        a.encounterIndex = b.encounterIndex;
-                        a.sharedIndex = b.sharedIndex;
-                        break;
-                    }
+                    a.encounterIndex = from->encounterIndex;
+                    a.sharedIndex = from->sharedIndex;
+                }
+                else
+                {
+                    // There is no number to inherit, and the one it has is another
+                    // boss's: it keeps its place in the order, not the number.
+                    a.orderOverride = static_cast<int32>(BossOrderKey(a));
+                    a.encounterIndex = 64;
+                    a.sharedIndex = true;
                 }
                 a.inheritCompletionFrom = 0;
             }

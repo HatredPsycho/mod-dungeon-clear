@@ -1,3 +1,5 @@
+#include <set>
+
 #include "gtest/gtest.h"
 
 #include "Ai/Dungeon/DungeonClear/Data/DungeonEventRegistry.h"
@@ -43,11 +45,23 @@ TEST(DcRagefireChasm, ZelemarComesAfterJergoshOnEveryDifficulty)
     }
 }
 
-// He has no number of his own there: Oggleflint's death must not count as his.
-TEST(DcRagefireChasm, OnlyZelemarsOwnKillCounts)
+// Every boss is counted under a number of its own. Normal never credits Zelemar's: his kill answers.
+TEST(DcRagefireChasm, NoBossHidesAnothersKill)
 {
-    for (DungeonBossInfo const& b : Chasm(DUNGEON_DIFFICULTY_NORMAL))
-        EXPECT_EQ(b.sharedIndex, b.entry == ZELEMAR) << b.entry;
+    for (Difficulty const difficulty :
+         {DUNGEON_DIFFICULTY_NORMAL, DUNGEON_DIFFICULTY_HEROIC, DUNGEON_DIFFICULTY_EPIC})
+    {
+        std::vector<DungeonBossInfo> const bosses = Chasm(difficulty);
+        ASSERT_EQ(bosses.size(), 5u);
+        std::set<uint32> numbers;
+        for (DungeonBossInfo const& b : bosses)
+        {
+            EXPECT_TRUE(numbers.insert(b.encounterIndex).second) << b.entry;
+            EXPECT_EQ(b.sharedIndex, b.entry == ZELEMAR && difficulty == DUNGEON_DIFFICULTY_NORMAL) << b.entry;
+            if (b.entry == ZELEMAR)
+                EXPECT_EQ(b.encounterIndex, 5u);
+        }
+    }
 }
 
 TEST(DcRagefireChasm, TheOrbCallsHimAndEveryStepEnds)
@@ -57,16 +71,20 @@ TEST(DcRagefireChasm, TheOrbCallsHimAndEveryStepEnds)
     EXPECT_EQ(ev->activation, EventActivation::Conditional);
     EXPECT_TRUE(ev->repeatable);
     EXPECT_EQ(ev->panelGatesBossEntry, ZELEMAR);
-    ASSERT_EQ(ev->steps.size(), 4u);
-    EXPECT_EQ(ev->steps[0].kind, EventStepKind::ClearRadius);
-    EXPECT_EQ(ev->steps[1].goEntry, 182024u);
-    EXPECT_EQ(ev->steps[2].kind, EventStepKind::WaitForSpawn);
-    for (std::size_t i = 0; i < 3; ++i)
+    ASSERT_EQ(ev->steps.size(), 5u);
+    // An orb already used calls nobody: skipped before the place is cleared, never clicked.
+    EXPECT_EQ(ev->steps[0].kind, EventStepKind::Custom);
+    EXPECT_TRUE(ObjectiveHookRegistry::Has(ev->steps[0].hookId));
+    EXPECT_EQ(ev->steps[1].kind, EventStepKind::ClearRadius);
+    EXPECT_EQ(ev->steps[2].goEntry, 182024u);
+    EXPECT_TRUE(ev->steps[2].onlyIfSpawned);
+    EXPECT_EQ(ev->steps[3].kind, EventStepKind::WaitForSpawn);
+    for (std::size_t i = 1; i < 4; ++i)
     {
         EXPECT_GT(ev->steps[i].timeoutMs, 0u) << i;
         EXPECT_TRUE(ev->steps[i].continueOnTimeout) << i;
     }
     // Nobody came: the last step skips him.
-    EXPECT_EQ(ev->steps[3].kind, EventStepKind::Custom);
-    EXPECT_TRUE(ObjectiveHookRegistry::Has(ev->steps[3].hookId));
+    EXPECT_EQ(ev->steps[4].kind, EventStepKind::Custom);
+    EXPECT_TRUE(ObjectiveHookRegistry::Has(ev->steps[4].hookId));
 }

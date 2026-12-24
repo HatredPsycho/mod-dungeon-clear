@@ -185,7 +185,7 @@ namespace
                 ->GetValue<std::optional<DungeonBossInfo>>(DcKey::NextDungeonBoss)
                 ->Get();
         if (!next.has_value() || next->kind != DungeonAnchorKind::Boss ||
-            next->encounterIndex >= 32)
+            (next->encounterIndex >= 32 && !next->sharedIndex))
             return false;
         uint32 const mask = DcTargeting::CompletedEncounterMask(bot);
         return DcTargeting::BossDone(bot->GetMap(), *next, mask);

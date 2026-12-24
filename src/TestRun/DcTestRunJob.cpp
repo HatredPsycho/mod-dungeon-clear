@@ -2828,7 +2828,7 @@ void DcTestRunJob::TickMonitoring(uint32 dt)
             }
         }
         _lastMask = mask;
-        if (sharedBits && tank->GetMap() && tank->GetMap()->ToInstanceMap())
+        if (tank->GetMap() && tank->GetMap()->ToInstanceMap())
             for (BossRef const& ref : _roster)
                 if (ref.sharedIndex && !_sharedDone.count(ref.entry) &&
                     DcTargeting::BossDone(tank->GetMap(), ref.entry, ref.encounterIndex, true, mask))

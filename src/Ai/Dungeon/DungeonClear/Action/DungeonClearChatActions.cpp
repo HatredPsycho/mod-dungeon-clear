@@ -585,18 +585,15 @@ bool DcOnAction::Execute(Event event)
     // teardown alongside the rest of the run state).
     context->GetValue<DungeonClearSwimState&>(DcKey::SwimState)->Get().Reset();
 
-    // The optional bosses the settings leave out: skipped as `dc skip` would, so
+    // The rare bosses the setting leaves out: skipped as `dc skip` would, so
     // `dc go <boss>` still goes for one.
     std::string leftOut;
-    bool const skipRares = DcSettings::GetBool(bot, "SkipRareBosses");
-    bool const summonGrilek = DcSettings::GetBool(bot, "SummonGrilek");
-    bool const summonZelemar = DcSettings::GetBool(bot, "SummonZelemar");
-    if (!again && (skipRares || !summonGrilek || !summonZelemar))
+    if (!again && DcSettings::GetBool(bot, "SkipRareBosses"))
         leftOut = DcRareBosses::LeaveOut(
             AI_VALUE(std::vector<DungeonBossInfo>, DcKey::DungeonBosses),
             context->GetValue<std::unordered_set<uint32>&>(DcKey::Skipped)->Get(),
             [this] { DcTargeting::ResetCompletionLatchesForNewInstance(bot, context); },
-            [=](uint32 entry) { return DcRareBosses::LeftOut(entry, skipRares, summonGrilek, summonZelemar); });
+            DcRareBosses::IsRare);
 
     // Real-run log (runs.jsonl for the dashboard): the run starts here, after
     // the cleared-anchor set was emptied above. A no-op for `.dc test` / lab

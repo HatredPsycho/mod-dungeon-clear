@@ -251,12 +251,12 @@ inline constexpr DcSettingDef kDcSettings[] =
     // the run starts. See DcRareBosses.h.
     { "SkipRareBosses",         DcType::Bool,   0,   0,   1,  true  },
 
-    // Zul'Gurub: light the Brazier of Madness and kill Gri'lek. Read when the run
-    // starts. See ZulGurubEvents.cpp.
+    // Zul'Gurub: light the Brazier of Madness and kill Gri'lek. At 0
+    // he is not in the boss list. See ZulGurubEvents.cpp.
     { "SummonGrilek",           DcType::Bool,   1,   0,   1,  true  },
 
-    // Ragefire Chasm: touch the Blood Filled Orb and kill Zelemar the Wrathful. Read
-    // when the run starts. See RagefireChasmEvents.cpp.
+    // Ragefire Chasm: touch the Blood Filled Orb and kill Zelemar the Wrathful.
+    // At 0 he is not in the boss list. See RagefireChasmEvents.cpp.
     { "SummonZelemar",          DcType::Bool,   1,   0,   1,  true  },
 
     // Seconds a run with a player in it stands before a boss it cannot reach (not

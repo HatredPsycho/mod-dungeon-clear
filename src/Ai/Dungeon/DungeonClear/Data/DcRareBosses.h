@@ -56,15 +56,16 @@ constexpr bool IsRare(std::uint32_t entry)
     return std::binary_search(ENTRIES.begin(), ENTRIES.end(), entry);
 }
 
-// Gri'lek, Zul'Gurub: optional too, called by the tank (DungeonClear.SummonGrilek).
+// The optional bosses the tank calls himself (DungeonClear.SummonGrilek and
+// DungeonClear.SummonZelemar).
 inline constexpr std::uint32_t GRILEK = 15082;
-// Zelemar the Wrathful, Ragefire Chasm: the same (DungeonClear.SummonZelemar).
 inline constexpr std::uint32_t ZELEMAR = 17830;
 
-constexpr bool LeftOut(std::uint32_t entry, bool skipRares, bool summonGrilek, bool summonZelemar)
+// Not called, not in the run: neither listed nor counted.
+inline void DropUncalled(std::vector<DungeonBossInfo>& bosses, bool summonGrilek, bool summonZelemar)
 {
-    return (skipRares && IsRare(entry)) || (!summonGrilek && entry == GRILEK) ||
-           (!summonZelemar && entry == ZELEMAR);
+    std::erase_if(bosses, [=](DungeonBossInfo const& info)
+    { return (!summonGrilek && info.entry == GRILEK) || (!summonZelemar && info.entry == ZELEMAR); });
 }
 
 // Skip the bosses of `bosses` that `leave` names; their names, for the player. `enterInstance`

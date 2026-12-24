@@ -1028,7 +1028,7 @@ TEST(BossRosterRegistryTest, InheritResolvesBeforeRemoval)
 }
 
 // Plugger is credited under 14, but under no number at all on Mythic: there is
-// nothing to inherit, and the 0 he is left with is Gerstahn's.
+// nothing to inherit, and his default 0 is Gerstahn's.
 TEST(BossRosterRegistryTest, ABossWithNothingToInheritHasNoNumberOfItsOwn)
 {
     constexpr uint32 PLUGGER = 9499;
@@ -1044,6 +1044,7 @@ TEST(BossRosterRegistryTest, ABossWithNothingToInheritHasNoNumberOfItsOwn)
         230, DcDiffKey::Dungeon(DUNGEON_DIFFICULTY_EPIC), {Boss(9018, 0, "High Interrogator Gerstahn", 230)});
     ASSERT_NE(p = Find(mythic, PLUGGER), nullptr);
     EXPECT_TRUE(p->sharedIndex);
+    EXPECT_GE(p->encounterIndex, 32u);  // a shared 0 would hide Gerstahn's kill
 }
 
 // Wailing Caverns: the Mutanus finale. The Disciple/escort OBJECTIVE (eventId 2)

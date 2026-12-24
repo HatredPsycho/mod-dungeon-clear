@@ -280,6 +280,11 @@ struct EventStep
     // which is the path that fires loot, traps, summons and spell targets.
     bool   reportUse{false};
 
+    // UseGameObject only: a game object that is gone until its respawn is still found
+    // in the world and still answers Use(), where a player sees nothing to click. When
+    // set, the step passes without a click. Needed by a GO that serves once.
+    bool   onlyIfSpawned{false};
+
     // Gossip only. When set, the step WAITS (Running) while the target creature is
     // still moving, so the bot never talks to an NPC mid-walk. Used when a scripted
     // NPC walks to a final position before its gossip is meaningful (ZulFarrak's
@@ -833,6 +838,9 @@ public:
     // GameObject::Use() (see EventStep::reportUse). Chain after the step:
     //   .UseGO(GO_LEVER, 80).ReportUse()
     EventBuilder& ReportUse();
+    // Pass the LAST-added UseGO step without a click when the game object is gone or
+    // already in use (see EventStep::onlyIfSpawned). Chain after the step.
+    EventBuilder& OnlyIfSpawned();
     // Put `itemId` in the clicker's bags (if missing) before the LAST-added UseGO
     // step's click: for a GO whose script checks that the clicker carries a key
     // item. Karazhan's Blackened Urn needs item 24140 once mod-individual-progression

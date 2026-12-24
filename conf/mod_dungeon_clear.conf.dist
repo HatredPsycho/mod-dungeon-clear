@@ -518,9 +518,8 @@ DungeonClear.SkipRareBosses = 0
 #    DungeonClear.SummonGrilek
 #        Zul'Gurub: the tank lights the Brazier of Madness, which calls Gri'lek and
 #        needs no item, and the raid kills him between Thekal and Mandokir. He is
-#        optional. Read when the run starts; when he is left out the tank says so,
-#        and `dc go <boss>` still goes for him.
-#            0 = leave him out
+#        optional.
+#            0 = he is not part of the run
 #            1 = kill him (default)
 #
 #        Default: 1
@@ -532,9 +531,8 @@ DungeonClear.SummonGrilek = 1
 #    DungeonClear.SummonZelemar
 #        Ragefire Chasm: the tank touches the Blood Filled Orb, which calls Zelemar
 #        the Wrathful and needs no item, and the party kills him after Jergosh. He is
-#        optional. Read when the run starts; when he is left out the tank says so,
-#        and `dc go <boss>` still goes for him.
-#            0 = leave him out
+#        optional.
+#            0 = he is not part of the run
 #            1 = kill him (default)
 #
 #        Default: 1
