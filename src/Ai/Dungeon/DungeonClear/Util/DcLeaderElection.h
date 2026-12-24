@@ -25,7 +25,7 @@ namespace DcLeaderElection
     {
         if (isRaid && a.mainTank != b.mainTank)
             return a.mainTank;
-        if (!isRaid && a.ownsRun != b.ownsRun)
+        if (a.ownsRun != b.ownsRun)
             return a.ownsRun;
         if (isRaid && a.gearScore != b.gearScore)
             return a.gearScore > b.gearScore;

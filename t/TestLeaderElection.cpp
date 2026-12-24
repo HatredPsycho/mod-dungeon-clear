@@ -1,0 +1,124 @@
+/*
+ * Copyright (C) 2016+ AzerothCore <www.azerothcore.org>, released under GNU AGPL v3 license, you may redistribute it
+ * and/or modify it under version 3 of the License, or (at your option), any later version.
+ */
+
+#include "gtest/gtest.h"
+
+#include <string>
+#include <vector>
+
+#include "Ai/Dungeon/DungeonClear/Util/DcLeaderElection.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcPlayerLedDecision.h"
+
+namespace
+{
+    struct Bot
+    {
+        std::string name;
+        DcLeaderElection::Tank tank;
+        bool alive = true;
+    };
+
+    // A group whose first tank has started the run. The living tanks are elected again each time, as in the game.
+    struct Party
+    {
+        std::vector<Bot> bots;
+        bool raid = true;
+
+        Bot const* Leader() const
+        {
+            std::vector<DcLeaderElection::Tank> tanks;
+            std::vector<Bot const*> who;
+            for (Bot const& bot : bots)
+                if (bot.alive)
+                {
+                    tanks.push_back(bot.tank);
+                    who.push_back(&bot);
+                }
+            int const i = DcLeaderElection::Pick(tanks, raid);
+            return i < 0 ? nullptr : who[i];
+        }
+
+        std::string LeaderName() const { return Leader() ? Leader()->name : ""; }
+
+        // What DcPlayerLed::PartyTankFor answers the other bots: with no party tank they no longer follow the clear.
+        bool FollowsTheClear() const
+        {
+            Bot const* leader = Leader();
+            return DcPlayerLedDecision::ChoosePartyTank(leader && leader->tank.ownsRun, false) ==
+                   DcPlayerLedDecision::PartyTankSource::RunLeader;
+        }
+    };
+
+    Party TwoTanks(bool raid)
+    {
+        return {{{"first", {20, true, false, 200}}, {"second", {10, false, false, 190}}}, raid};
+    }
+}
+
+TEST(DcLeaderElectionTest, RaidLootDoesNotChangeTheLeader)
+{
+    Party raid = TwoTanks(true);
+    ASSERT_EQ(raid.LeaderName(), "first");
+    ASSERT_TRUE(raid.FollowsTheClear());
+
+    raid.bots[1].tank.gearScore = 210;  // the second tank puts on what the boss dropped
+    EXPECT_EQ(raid.LeaderName(), "first");
+    EXPECT_TRUE(raid.FollowsTheClear());
+}
+
+TEST(DcLeaderElectionTest, RaidBetterGearedTankRaisedDoesNotTakeTheLead)
+{
+    Party raid = TwoTanks(true);
+    raid.bots[1].tank.gearScore = 210;
+    raid.bots[1].alive = false;  // the run started without it
+    ASSERT_EQ(raid.LeaderName(), "first");
+
+    raid.bots[1].alive = true;
+    EXPECT_EQ(raid.LeaderName(), "first");
+    EXPECT_TRUE(raid.FollowsTheClear());
+}
+
+TEST(DcLeaderElectionTest, TheOwnerLeadsAgainOnceRaised)
+{
+    for (bool const isRaid : {true, false})
+    {
+        Party party = TwoTanks(isRaid);
+        party.bots[0].alive = false;
+        EXPECT_EQ(party.LeaderName(), "second");
+        EXPECT_FALSE(party.FollowsTheClear());  // until the owner is raised: DcRezRecovery's part
+
+        party.bots[1].tank.gearScore = 210;
+        party.bots[0].alive = true;
+        EXPECT_EQ(party.LeaderName(), "first") << "raid " << isRaid;
+        EXPECT_TRUE(party.FollowsTheClear());
+    }
+}
+
+TEST(DcLeaderElectionTest, TheMainTankOfTheRaidComesFirst)
+{
+    Party raid = TwoTanks(true);
+    raid.bots[1].tank.mainTank = true;
+    EXPECT_EQ(raid.LeaderName(), "second");
+}
+
+TEST(DcLeaderElectionTest, WithoutARunTheRaidTakesTheBestGeared)
+{
+    Party raid = TwoTanks(true);
+    raid.bots[0].tank.ownsRun = false;
+    EXPECT_EQ(raid.LeaderName(), "first");
+    raid.bots[1].tank.gearScore = 200;  // a tie: the lowest guid
+    EXPECT_EQ(raid.LeaderName(), "second");
+}
+
+TEST(DcLeaderElectionTest, ThePartyKeepsItsRules)
+{
+    Party party = TwoTanks(false);
+    party.bots[1].tank.gearScore = 900;
+    EXPECT_EQ(party.LeaderName(), "first");
+    party.bots[0].tank.ownsRun = false;
+    EXPECT_EQ(party.LeaderName(), "second");
+    party.bots.clear();
+    EXPECT_EQ(party.Leader(), nullptr);
+}

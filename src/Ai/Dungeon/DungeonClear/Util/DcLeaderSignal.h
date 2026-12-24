@@ -27,11 +27,11 @@ public:
     // candidate set is the alive tank BOTS on `reference`'s map (real-player
     // tanks are skipped — no PlayerbotAI to run the driving AI), and the winner
     // is chosen by group kind:
-    //   * Party (5-man): the lowest-GUID candidate — a deterministic, state-free
-    //     pick every member computes identically.
+    //   * Party (5-man): the tank that owns the run, else the lowest GUID.
     //   * Raid: the candidate flagged Main Tank (MEMBER_FLAG_MAINTANK) wins
     //     outright; with no MT flagged (or the flagged member not an eligible tank
-    //     bot), the candidate with the highest equipped gear score wins,
+    //     bot), the tank that owns the run; with no owner yet, the candidate
+    //     with the highest equipped gear score wins,
     //     GUID-tiebroken — the most survivable tank to hold raid-wide threat.
     // Either way every member computes the same result (GetFirstMember walks the
     // whole raid, not just a sub-group), so they all agree on whom to follow.

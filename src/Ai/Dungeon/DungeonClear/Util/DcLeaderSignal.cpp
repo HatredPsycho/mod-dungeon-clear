@@ -369,7 +369,10 @@ Player* DcLeaderSignal::FindLeaderTank(Player* reference)
     //     until no_progress (5 of 6 non-ST zero-kill self-found stalls).
     //   * Raid: the bot flagged Main Tank (MEMBER_FLAG_MAINTANK) wins outright; if
     //     none is flagged (or the flagged member isn't an eligible tank bot), the
-    //     eligible tank bot with the highest equipped gear score wins, GUID-tiebroken.
+    //     tank that owns the run keeps it: another one that puts on better gear, or
+    //     is raised, would lead without being enabled, and every bot would leave
+    //     the clear. With no owner yet, the eligible tank bot with the highest
+    //     equipped gear score wins, GUID-tiebroken.
     // Raids carry several tanks across sub-groups and the player expects the one
     // they designated MT to drive; absent an MT, the best-geared tank is the most
     // survivable choice to hold threat for the whole raid.
