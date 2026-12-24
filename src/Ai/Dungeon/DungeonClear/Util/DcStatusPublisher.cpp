@@ -138,7 +138,9 @@ namespace
         // a missed change is a slightly stale boss row until the next real
         // transition or an explicit request.
         uint64 h = 1469598103934665603ull;
-        for (uint32 w : {mask, skipped, cleared, selected, count, mapId, instanceId})
+        // Bosses that share a bit: the second kill leaves the mask as it was.
+        uint32 const kills = DcTargeting::CreditedKills(instanceId);
+        for (uint32 w : {mask, kills, skipped, cleared, selected, count, mapId, instanceId})
         {
             h ^= w;
             h *= 1099511628211ull;
@@ -185,7 +187,7 @@ namespace
             next->encounterIndex >= 32)
             return false;
         uint32 const mask = DcTargeting::CompletedEncounterMask(bot);
-        return (mask & (1u << next->encounterIndex)) != 0u;
+        return DcTargeting::BossDone(bot->GetMap(), *next, mask);
     }
 }
 

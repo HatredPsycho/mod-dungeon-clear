@@ -111,6 +111,11 @@ struct DungeonBossInfo
     // the per-run `dc skip` set this is data, not player state: it applies to
     // every run of the map. Stamped by a BossRosterPatch::skipByDesign entry.
     bool skipByDesign{false};
+
+    // Another boss of this map and difficulty is credited under the same
+    // encounterIndex: its bit does not say which of them died. Stamped by
+    // DungeonBossesValue; read through DcTargeting::BossDone.
+    bool sharedIndex{false};
 };
 
 // The value the clear ORDERS an anchor by: the explicit orderOverride when set,

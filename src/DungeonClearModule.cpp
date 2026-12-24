@@ -1185,7 +1185,12 @@ public:
                                      uint32 /*dungeonCompleted*/, bool /*updated*/) override
     {
         InstanceMap* instance = map ? map->ToInstanceMap() : nullptr;
-        if (!instance || instance->GetInstanceScript() || !encounters)
+        if (!instance || !encounters)
+            return;
+        // Which boss it was, for those that share their number with another.
+        if (type == ENCOUNTER_CREDIT_KILL_CREATURE)
+            DcTargeting::NoteCreditedKill(map->GetInstanceId(), creditEntry);
+        if (instance->GetInstanceScript())
             return;
         for (DungeonEncounter const* encounter : *encounters)
             if (encounter && encounter->dbcEntry && encounter->creditType == type &&
@@ -1197,6 +1202,7 @@ public:
     void OnInstanceIdRemoved(uint32 instanceId) override
     {
         DcTargeting::ForgetScriptlessCredits(instanceId);
+        DcTargeting::ForgetCreditedKills(instanceId);
     }
 };
 

@@ -14,6 +14,7 @@
 #include "Ai/Dungeon/DungeonClear/Util/ChunkedPathfinder.h"
 #include "Ai/Dungeon/DungeonClear/Util/DungeonPathFollower.h"
 
+class Map;
 class Player;
 class Unit;
 class Creature;
@@ -262,6 +263,22 @@ public:
     // frees and reuses instance ids, so ForgetScriptlessCredits drops an id's
     // bits when it is removed (OnInstanceIdRemoved).
     static void NoteScriptlessCredit(uint32 instanceId, uint32 encounterIndex);
+
+    // Is this boss dead, for every reader: the target, the end of a wing, the
+    // panel, the run logs. `mask` is CompletedEncounterMask's. A boss that shares
+    // its number takes a proof of its own: a kill credited in this instance since
+    // the server started, DC on or off, or else its corpse or its respawn timer,
+    // which the server saves. Known limit: after a restart, one whose timer has run
+    // out stands there again and is a target again, and one that a script summons
+    // has no timer and reads as not killed.
+    static bool BossDone(Map* map, DungeonBossInfo const& info, uint32 mask);
+    static bool BossDone(Map* map, uint32 entry, uint32 encounterIndex, bool sharedIndex, uint32 mask);
+    static bool BossKillSeen(Map* map, uint32 entry);
+    // How many bosses this instance has credited: changes when one of several that
+    // share a number dies, which the mask does not.
+    static uint32 CreditedKills(uint32 instanceId);
+    static void NoteCreditedKill(uint32 instanceId, uint32 entry);
+    static void ForgetCreditedKills(uint32 instanceId);
     static void ForgetScriptlessCredits(uint32 instanceId);
 
     // Wipe the run-scoped completion state (cleared anchors / skips / seen-boss

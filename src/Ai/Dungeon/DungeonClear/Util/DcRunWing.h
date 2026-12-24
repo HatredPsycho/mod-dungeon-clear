@@ -91,10 +91,10 @@ namespace DcRunWing
                                 float x, float y, float z);
 
     // Whether the wing's terminal boss is done: its kill bit is in
-    // `completedMask`, or `terminalCorpse` (it is spawned and every copy is dead).
+    // `completedMask`, or `terminalKilled` (it is spawned and every copy is dead).
     // False when the wing has no terminal boss or it is not in `bosses`.
     bool TerminalDone(DungeonWing const& wing, std::vector<DungeonBossInfo> const& bosses,
-                      uint32 completedMask, bool terminalCorpse);
+                      uint32 completedMask, bool terminalKilled);
 
     // ---- game side ----------------------------------------------------------
 

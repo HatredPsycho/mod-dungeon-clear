@@ -46,6 +46,7 @@ namespace DcRealRunTracker
             uint32 encounterIndex = 0;
             std::string name;
             bool isBoss = false;
+            bool sharedIndex = false;
         };
 
         struct Live
@@ -54,6 +55,7 @@ namespace DcRealRunTracker
             std::vector<RosterRef> roster;
             uint32 rosterBits = 0;   // encounter bits some roster entry owns
             uint32 lastMask = 0;     // baseline: kills before `dc on` are not this run's
+            std::unordered_set<uint32> sharedDone;  // the same, for the bosses that share their bit
             std::size_t lastAnchors = 0;
             bool endedByDeath = false;
         };
@@ -100,7 +102,7 @@ namespace DcRealRunTracker
         }
 
         // The bosses the run leaves behind, as they stand now: one the party came back for is no longer among them.
-        void NoteSkipped(AiObjectContext* context, Live& live, uint32 mask)
+        void NoteSkipped(Map* map, AiObjectContext* context, Live& live, uint32 mask)
         {
             std::unordered_set<uint32> const& skipped =
                 context->GetValue<std::unordered_set<uint32>&>(DcKey::Skipped)->Get();
@@ -108,7 +110,7 @@ namespace DcRealRunTracker
             live.rec.skipped.clear();
             for (RosterRef const& ref : live.roster)
                 if (ref.isBoss && skipped.count(ref.entry) &&
-                    !(ref.encounterIndex < 32 && (mask & (1u << ref.encounterIndex))))
+                    !DcTargeting::BossDone(map, ref.entry, ref.encounterIndex, ref.sharedIndex, mask))
                     live.rec.skipped.push_back({ref.entry, ref.name, givenUp.count(ref.entry) != 0});
         }
 
@@ -151,8 +153,22 @@ namespace DcRealRunTracker
                     }
                 }
                 live.lastMask = mask;
+                // A bit several bosses share names none of them: each is looked at.
+                for (RosterRef const& ref : live.roster)
+                    if (ref.sharedIndex && !live.sharedDone.count(ref.entry) &&
+                        DcTargeting::BossDone(map, ref.entry, ref.encounterIndex, true, mask))
+                    {
+                        live.sharedDone.insert(ref.entry);
+                        DcTestRunRecord::BossKill kill;
+                        kill.t = t;
+                        kill.via = "mask";
+                        kill.entry = ref.entry;
+                        kill.name = ref.name;
+                        live.rec.bossTimeline.push_back(kill);
+                        progressed = true;
+                    }
                 if (ai)
-                    NoteSkipped(ai->GetAiObjectContext(), live, mask);
+                    NoteSkipped(map, ai->GetAiObjectContext(), live, mask);
             }
             if (ai)
             {
@@ -245,12 +261,21 @@ namespace DcRealRunTracker
             ref.encounterIndex = b.encounterIndex;
             ref.name = b.name;
             ref.isBoss = b.kind == DungeonAnchorKind::Boss;
+            ref.sharedIndex = b.sharedIndex;
             if (ref.encounterIndex < 32)
                 live.rosterBits |= 1u << ref.encounterIndex;
             live.roster.push_back(std::move(ref));
         }
         live.rec.bossesTotal = static_cast<uint32>(live.roster.size());
         live.lastMask = DcTargeting::CompletedEncounterMask(owner);
+        // The shared bits are read boss by boss, never by the bit.
+        for (RosterRef const& ref : live.roster)
+            if (ref.sharedIndex)
+            {
+                live.rosterBits &= ~(1u << ref.encounterIndex);
+                if (DcTargeting::BossDone(map, ref.entry, ref.encounterIndex, true, live.lastMask))
+                    live.sharedDone.insert(ref.entry);
+            }
 
         auto addMember = [&live](Player* m)
         {

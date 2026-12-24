@@ -1824,6 +1824,7 @@ void DcTestRunJob::TickStarting()
             ref.encounterIndex = b.encounterIndex;
             ref.name = b.name;
             ref.isBoss = b.kind == DungeonAnchorKind::Boss;
+            ref.sharedIndex = b.sharedIndex;
             _roster.push_back(ref);
             // Objectives (anchor kinds) carry no name worth aggregating across a
             // plan — only real bosses go into the reported roster.
@@ -2782,7 +2783,12 @@ void DcTestRunJob::TickMonitoring(uint32 dt)
         bool progressed = false;
         // A wing-scoped run counts its own wing's bits only: the other wing's
         // kills (a UBRS pack pulled from the shared hall) are not its progress.
-        if (uint32 const fresh = mask & ~_lastMask & (_wingMask ? _wingMask : ~0u))
+        // A bit several bosses share names none of them: each is looked at below.
+        uint32 sharedBits = 0;
+        for (BossRef const& ref : _roster)
+            if (ref.sharedIndex && ref.encounterIndex < 32)
+                sharedBits |= 1u << ref.encounterIndex;
+        if (uint32 const fresh = mask & ~_lastMask & ~sharedBits & (_wingMask ? _wingMask : ~0u))
         {
             for (uint32 bit = 0; bit < 32; ++bit)
             {
@@ -2811,6 +2817,20 @@ void DcTestRunJob::TickMonitoring(uint32 dt)
             }
         }
         _lastMask = mask;
+        if (sharedBits & mask && tank->GetMap() && tank->GetMap()->ToInstanceMap())
+            for (BossRef const& ref : _roster)
+                if (ref.sharedIndex && !_sharedDone.count(ref.entry) &&
+                    DcTargeting::BossDone(tank->GetMap(), ref.entry, ref.encounterIndex, true, mask))
+                {
+                    _sharedDone.insert(ref.entry);
+                    DcTestRunRecord::BossKill kill;
+                    kill.t = _totalMs / 1000;
+                    kill.via = "mask";
+                    kill.entry = ref.entry;
+                    kill.name = ref.name;
+                    _record.bossTimeline.push_back(kill);
+                    progressed = true;
+                }
         if (anchors > _lastAnchors)
         {
             for (std::size_t i = _lastAnchors; i < anchors; ++i)
