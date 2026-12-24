@@ -29,6 +29,24 @@ TEST(DcDoorOffer, ARefusalHoldsForThatDoorOnly)
     EXPECT_EQ(offer.Ask(8, 900000, 5000), Answer::Wait);
 }
 
+TEST(DcDoorOffer, APauseRightAfterItOpenedIsNoRefusal)
+{
+    DcDoorOffer offer;
+    offer.Ask(7, 1000, 5000);
+    EXPECT_EQ(offer.Ask(7, 6000, 5000), Answer::Open);
+    EXPECT_FALSE(offer.Refuse(6500));
+    // Shut again: the tank asks again, and that can be refused.
+    EXPECT_EQ(offer.Ask(7, 60000, 5000), Answer::Wait);
+    EXPECT_TRUE(offer.Refuse(60500));
+}
+
+TEST(DcDoorOffer, ADoorLeftToThePlayersIsNothingToRefuse)
+{
+    DcDoorOffer offer;
+    offer.Ask(7, 1000, 0);
+    EXPECT_FALSE(offer.Refuse(1500));
+}
+
 TEST(DcDoorOffer, APauseElsewhereIsNoRefusal)
 {
     DcDoorOffer offer;

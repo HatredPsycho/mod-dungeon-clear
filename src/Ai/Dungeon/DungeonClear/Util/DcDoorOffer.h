@@ -28,25 +28,29 @@ struct DcDoorOffer
     std::uint32_t sinceMs = 0;
     std::uint32_t seenMs = 0;
     bool refused = false;
+    bool waiting = false;  // the last answer was Wait: there is something to refuse
 
     // Called on each look at a shut door. No wait set: the players' to open.
     Answer Ask(std::uint64_t shutDoor, std::uint32_t nowMs, std::uint32_t waitMs)
     {
         if (door != shutDoor)
-            *this = DcDoorOffer{shutDoor, nowMs, nowMs, false};
+            *this = DcDoorOffer{shutDoor, nowMs, nowMs};
+        waiting = false;
         if (refused || !waitMs)
             return Answer::Leave;
         if (nowMs - seenMs > FORGET_MS)
             sinceMs = nowMs;
         seenMs = nowMs;
-        return nowMs - sinceMs >= waitMs ? Answer::Open : Answer::Wait;
+        waiting = nowMs - sinceMs < waitMs;
+        return waiting ? Answer::Wait : Answer::Open;
     }
 
     // The player paused: true when that was the answer to an offer still running.
     bool Refuse(std::uint32_t nowMs)
     {
-        if (!door || refused || nowMs - seenMs > FORGET_MS)
+        if (!waiting || nowMs - seenMs > FORGET_MS)
             return false;
+        waiting = false;
         refused = true;
         return true;
     }

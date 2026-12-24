@@ -1371,9 +1371,11 @@ bool DcPauseAction::Execute(Event event)
         // A manual hold is never tied to a door — clear any stale auto-paused
         // door so opening some unrelated door can't auto-resume this pause.
         // Unless the pause answers the offer to open one: then the run goes on by
-        // itself once the players have opened it.
+        // itself once the players have opened it. One that already stands open is
+        // nothing to wait for.
         DcDoorOffer& offer = DcRun::Of(context).doorOffer;
-        bool const refusedDoor = offer.Refuse(getMSTime());
+        GameObject* const offered = offer.door ? bot->GetMap()->GetGameObject(ObjectGuid(offer.door)) : nullptr;
+        bool const refusedDoor = DcEngageGeometry::IsDoorClosed(offered) && offer.Refuse(getMSTime());
         DcRun::Of(context).pausedDoor = refusedDoor ? ObjectGuid(offer.door) : ObjectGuid::Empty;
         if (refusedDoor)
             DcRun::Of(context).pauseReason = "a closed door is blocking the path";
