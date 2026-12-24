@@ -112,9 +112,10 @@ struct DungeonBossInfo
     // every run of the map. Stamped by a BossRosterPatch::skipByDesign entry.
     bool skipByDesign{false};
 
-    // Another boss of this map and difficulty is credited under the same
-    // encounterIndex: its bit does not say which of them died. Stamped by
-    // DungeonBossesValue; read through DcTargeting::BossDone.
+    // This boss's encounterIndex does not answer for it: another boss of this map
+    // and difficulty is credited under the same one, or this difficulty credits
+    // this boss under none (Plugger on Mythic). Stamped by DungeonBossesValue and
+    // BossRosterRegistry; read through DcTargeting::BossDone.
     bool sharedIndex{false};
 };
 

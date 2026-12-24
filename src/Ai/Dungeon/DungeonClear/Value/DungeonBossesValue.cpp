@@ -222,7 +222,8 @@ namespace
         // After the patches: a boss they add takes the number of another.
         if (uint32 const shared = BossSpawnIndex::SharedNumbers(mapId, map->GetDifficulty()))
             for (DungeonBossInfo& info : roster)
-                info.sharedIndex = info.kind == DungeonAnchorKind::Boss && DcBossDone::Has(shared, info.encounterIndex);
+                if (info.kind == DungeonAnchorKind::Boss && DcBossDone::Has(shared, info.encounterIndex))
+                    info.sharedIndex = true;
 
         // Per-team faction reclassification (friendly-faction bosses -> flyby
         // objectives) before wing-filtering and snapping.

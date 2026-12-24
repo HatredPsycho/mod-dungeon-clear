@@ -1027,6 +1027,25 @@ TEST(BossRosterRegistryTest, InheritResolvesBeforeRemoval)
     EXPECT_EQ(Find(out, 3977), nullptr);
 }
 
+// Plugger is credited under 14, but under no number at all on Mythic: there is
+// nothing to inherit, and the 0 he is left with is Gerstahn's.
+TEST(BossRosterRegistryTest, ABossWithNothingToInheritHasNoNumberOfItsOwn)
+{
+    constexpr uint32 PLUGGER = 9499;
+    DungeonBossInfo const* p = nullptr;
+    std::vector<DungeonBossInfo> const normal = BossRosterRegistry::Apply(
+        230, DcDiffKey::Dungeon(DUNGEON_DIFFICULTY_NORMAL),
+        {Boss(9018, 0, "High Interrogator Gerstahn", 230), Boss(PLUGGER, 14, "Plugger", 230)});
+    ASSERT_NE(p = Find(normal, PLUGGER), nullptr);
+    EXPECT_EQ(p->encounterIndex, 14u);
+    EXPECT_FALSE(p->sharedIndex);
+
+    std::vector<DungeonBossInfo> const mythic = BossRosterRegistry::Apply(
+        230, DcDiffKey::Dungeon(DUNGEON_DIFFICULTY_EPIC), {Boss(9018, 0, "High Interrogator Gerstahn", 230)});
+    ASSERT_NE(p = Find(mythic, PLUGGER), nullptr);
+    EXPECT_TRUE(p->sharedIndex);
+}
+
 // Wailing Caverns: the Mutanus finale. The Disciple/escort OBJECTIVE (eventId 2)
 // and the summoned Mutanus BOSS both key at 7 (after Verdan's bit 6); the
 // objective-before-boss tie-break puts the escort FIRST, then Mutanus. Mutanus is

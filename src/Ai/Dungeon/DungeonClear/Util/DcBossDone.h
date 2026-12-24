@@ -25,18 +25,18 @@ namespace DcBossDone
 {
     enum class Bit : uint8
     {
-        Alive,       // not set
+        Alive,       // not set, and nobody else sets it
         Dead,        // set, and nobody else sets it
-        NeedsProof,  // set, by this boss or by one that shares its number
+        NeedsProof,  // says nothing about this boss: it shares its number, or has none
     };
 
     constexpr bool Has(uint32 mask, uint32 index) { return index < 32 && (mask & (1u << index)); }
 
     constexpr Bit Read(uint32 index, bool shared, uint32 mask)
     {
-        if (!Has(mask, index))
-            return Bit::Alive;
-        return shared ? Bit::NeedsProof : Bit::Dead;
+        if (shared)
+            return Bit::NeedsProof;
+        return Has(mask, index) ? Bit::Dead : Bit::Alive;
     }
 
     // The numbers several creatures are credited under, as a mask. One pair per

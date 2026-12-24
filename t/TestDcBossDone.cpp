@@ -134,6 +134,13 @@ TEST(DcBossDone, BackInTheInstanceTheProofStillAnswers)
     EXPECT_FALSE(after.Done(LOREGRAIN));
 }
 
+// Plugger has no number on Mythic and sits in the list under 0, Gerstahn's.
+TEST(DcBossDone, ABossWithoutANumberIsReadOnItsOwnDeath)
+{
+    EXPECT_EQ(DcBossDone::Read(0, true, 0u), Bit::NeedsProof);  // killed before the other two
+    EXPECT_EQ(DcBossDone::Read(0, true, 1u), Bit::NeedsProof);
+}
+
 TEST(DcBossDone, ANumberOfItsOwnNeedsNoProof)
 {
     Instance depths(DEPTHS_OLD);

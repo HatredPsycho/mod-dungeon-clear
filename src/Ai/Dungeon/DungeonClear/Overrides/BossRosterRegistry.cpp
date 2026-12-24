@@ -102,11 +102,15 @@ namespace
         {
             if (a.inheritCompletionFrom)
             {
+                // Not in the list: there is no number to inherit, and the one it
+                // has is another boss's.
+                a.sharedIndex = true;
                 for (DungeonBossInfo const& b : base)
                 {
                     if (b.entry == a.inheritCompletionFrom)
                     {
                         a.encounterIndex = b.encounterIndex;
+                        a.sharedIndex = b.sharedIndex;
                         break;
                     }
                 }
