@@ -27,6 +27,13 @@
 // being made room for.
 namespace DcBagRoom
 {
+    // Only a party of bots alone gives anything up, and never a bot of a guild with a
+    // player in it: its bags are the player's to keep.
+    constexpr bool MayGiveUpItems(bool partyIsAllBots, bool guildHasPlayer)
+    {
+        return partyIsAllBots && !guildHasPlayer;
+    }
+
     // Mirrors of the core's ItemClass / ItemQualities values the pick reads, so
     // this header stays core-free for the unit tests.
     constexpr uint32_t CLASS_CONTAINER = 1;

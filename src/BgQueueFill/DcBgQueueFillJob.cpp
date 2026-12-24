@@ -22,6 +22,7 @@
 #include "ObjectAccessor.h"
 #include "Opcodes.h"
 #include "Player.h"
+#include "Util/DcPlayerGuilds.h"
 #include "Util/DcPlayerbotsConfig.h"
 #include "World.h"
 #include "WorldPacket.h"
@@ -908,6 +909,14 @@ bool DcBgQueueFillJob::TickSlotProvisioning(std::size_t i)
     {
         if (slot.stageMs >= SetupTimeoutMs())
             FailSlot(i, "left the world before it could be provisioned");
+        return false;
+    }
+
+    // Without a guild when it was drawn, and put in one with a player in it at login.
+    if (DcPlayerGuilds::Keeps(bot))
+    {
+        if (!RedrawSlot(i))
+            FailSlot(i, "joined a guild with a player in it at login");
         return false;
     }
 

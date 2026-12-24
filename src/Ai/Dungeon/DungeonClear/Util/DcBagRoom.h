@@ -17,6 +17,7 @@
 
 #include "DcBagRoomDecision.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPlayerbotCompat.h"
+#include "Util/DcPlayerGuilds.h"
 
 // IMPURE side of DcBagRoomDecision: before the clear grants or loots an item an
 // event needs, make sure the bot has a slot for it, destroying the cheapest
@@ -51,8 +52,16 @@ namespace DcBagRoom
             return false;
         if (HasRoomFor(bot, itemEntry))
             return true;
-        if (!PartyIsAllBots(bot))
+        // Nor a bot of a guild with a player in it, whoever it plays with.
+        bool const guildHasPlayer = DcPlayerGuilds::Keeps(bot);
+        if (!MayGiveUpItems(PartyIsAllBots(bot), guildHasPlayer))
+        {
+            if (guildHasPlayer)
+                LOG_INFO("playerbots.dungeonclear",
+                         "[DC:{}] bags full, and its guild has a player in it: it gives nothing up, no room for item {} ({})",
+                         bot->GetName(), itemEntry, why);
             return false;
+        }
 
         struct Where
         {

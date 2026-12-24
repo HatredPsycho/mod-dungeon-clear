@@ -43,6 +43,7 @@
 #include "Player.h"
 #include "StringFormat.h"
 #include "Timer.h"
+#include "Util/DcPlayerGuilds.h"
 #include "Util/DcPlayerbotsConfig.h"
 #include "World.h"
 
@@ -482,8 +483,7 @@ std::unique_ptr<DcTestRunJob> DcTestRunJob::CreateWithComp(Player* gm, DcTestDun
             // loading for someone else just times the spawn stage out.)
             if (ObjectAccessor::FindConnectedPlayer(guid))
                 continue;
-            uint32 const guildId = sCharacterCache->GetCharacterGuildIdByGuid(guid);
-            if (guildId && PlayerbotGuildMgr::instance().IsRealGuild(guildId))
+            if (DcPlayerGuilds::Has(sCharacterCache->GetCharacterGuildIdByGuid(guid)))
                 continue;
             return guid;
         }
@@ -1031,6 +1031,12 @@ void DcTestRunJob::TickProvisioning()
         return;
     }
 
+    if (DcPlayerGuilds::Keeps(bot))
+    {
+        FailSetup(bot->GetName() + " joined a guild with a player in it at login: its gear is not ours to change");
+        return;
+    }
+
     // One factory roll per world tick REALM-WIDE — Randomize is heavyweight
     // (full gear/spell/talent roll) and several in one tick would be a visible
     // stall. If another run, or the RDF queue-fill subsystem, already spent
@@ -1166,6 +1172,11 @@ void DcTestRunJob::TickProvisioningRoster()
                 FailSetup("regear cannot gear " + bot->GetName() + " (level " + std::to_string(bot->GetLevel()) +
                           "): the self-found rule (AiPlayerbot.CoaSelfFound) bars equipping it; turn it off on "
                           "the bench realm or drop regear");
+                return;
+            }
+            if (DcPlayerGuilds::Keeps(bot))
+            {
+                FailSetup("regear refused: " + bot->GetName() + " is in a guild with a player in it and keeps its gear");
                 return;
             }
             DcBotProvisioning::Regear(bot, ITEM_QUALITY_EPIC);
