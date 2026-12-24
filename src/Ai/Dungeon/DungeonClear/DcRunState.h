@@ -19,6 +19,7 @@
 
 #include "Ai/Dungeon/DungeonClear/Util/DcBlockNotice.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcChessConductor.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcDoorOffer.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunProgress.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunWing.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcThrottle.h"
@@ -95,6 +96,9 @@ struct DcRunState
     // ONLY by the door auto-pause site — a manual `dc pause` leaves it empty so an
     // unrelated door can never auto-resume a hand-held pause.
     ObjectGuid  pausedDoor;
+
+    // The event door the tank has offered to open, and whether a player said no.
+    DcDoorOffer doorOffer;
 
     // Boss entry of a manual boss override (0 = no override; normal auto progression).
     // Set by DcGoAction, cleared by dc on / dc off / dc skip.

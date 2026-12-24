@@ -263,6 +263,21 @@ DungeonClear.AllowedDifficulties = "normal,heroic,mythic"
 DungeonClear.DoorBlockedTimeout = 5
 
 #
+#    DungeonClear.EventDoorWaitSeconds
+#        Two doors open only through an event: the courtyard of Shadowfang Keep
+#        (free the prisoner) and the Seal of Khaz'Mul in Uldaman (use the
+#        Keystone). When the party stands in front of one and the event never
+#        started, the tank says it will open the way, waits this many seconds,
+#        then does it. A player who wants to do it says "dc pause" in the
+#        meantime: the run goes on by itself once the door is open. Bots alone
+#        do not wait. 0 = the tank never opens them for a player, the run pauses.
+#
+#        Default: 30
+#
+
+DungeonClear.EventDoorWaitSeconds = 30
+
+#
 #    DungeonClear.RestHealthPct
 #        Health % the party tops up to between pulls while clearing, overriding
 #        mod-playerbots' Playerbots.AlmostFullHealth for the run. Bots eat up to
