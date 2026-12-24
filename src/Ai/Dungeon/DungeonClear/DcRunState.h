@@ -231,6 +231,7 @@ struct DcRunState
     bool   dpsManaWaived = false;  // going on although damage dealers lack mana (DpsManaWaitSec)
 
     uint32 rezzerReturnMs = 0;   // last time a dead rezzer came back from the entrance
+    uint32 rezzerHauledForMs = 0;  // the recovery (rezPendingSinceMs) its rezzer was brought back to the tank in
 
     // === choices kept after a wipe ================================================
     // The instance in which a run ended on a death, and the pull setting it

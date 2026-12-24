@@ -90,6 +90,7 @@ namespace DcStrandedDecision
         float distToTank = 0.0f;   // tank->GetDistance(member)
         float distToGate = -1.0f;  // member->GetDistance(camp) when the gate is camp-anchored; < 0 = n/a
         bool  inMagma = false;     // standing in lava/slime (MAP_LIQUID_TYPE_MAGMA|SLIME, in contact)
+        bool  walksToBody = false; // on its way to raise somebody: see SparesRezzer
     };
 
     struct Inputs
@@ -131,6 +132,27 @@ namespace DcStrandedDecision
         if (distToTank > maxSpread)
             return true;
         return gateSpread > 0.0f && distToGate >= 0.0f && distToGate > gateSpread;
+    }
+
+    // The bot elected to raise a dead member is out of range on purpose: it walks to
+    // the body. The party waits for it, so the wait clock is already spent, and every
+    // step past maxSpread brought it back to the tank at once: nine times in a row in
+    // Lower Blackrock Spire, a body one floor above the tank, until the recovery
+    // timed out and ended the run with four members alive.
+    //
+    // It is left alone for the first half of the recovery's budget. Then it may be
+    // brought back ONCE, in case it is really stuck where it stands, and has the
+    // second half to walk from the tank. `hauledForMs` is the recovery (its
+    // pendingSinceMs) it was last brought back in. With the tank dead the strays are
+    // gathered at its body, which only helps: no exception there.
+    inline bool SparesRezzer(bool elected, bool anchorDead, std::uint32_t pendingSinceMs, std::uint32_t nowMs,
+                             std::uint32_t budgetMs, std::uint32_t hauledForMs)
+    {
+        if (!elected || anchorDead)
+            return false;
+        if (pendingSinceMs == 0 || hauledForMs == pendingSinceMs)
+            return true;
+        return nowMs - pendingSinceMs < budgetMs / 2;
     }
 
     // Recover's camp re-anchor: may the TRAIL camp (PullSetback behind the tank on
@@ -204,7 +226,7 @@ namespace DcStrandedDecision
         for (std::size_t i = 0; i < members.size(); ++i)
         {
             Member const& m = members[i];
-            if (m.isTank || !m.isBot || !m.isAlive || !m.onMap)
+            if (m.isTank || !m.isBot || !m.isAlive || !m.onMap || m.walksToBody)
                 continue;
             if (IsStranded(m.distToTank, m.distToGate, in.maxSpread, in.gateSpread))
                 r.strandedIdx.push_back(static_cast<int>(i));

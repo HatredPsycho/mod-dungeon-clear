@@ -423,3 +423,28 @@ TEST(DcStrandedRecoveryTest, NoLavaKeepsTheClock)
     Strand(party, 2, 60.0f);
     EXPECT_FALSE(Decide(FreshInputs(), party).recover);
 }
+
+TEST(DcStrandedRecoveryTest, ARezzerOnItsWayIsLeftAlone)
+{
+    std::vector<Member> party = BaseParty();
+    Strand(party, 2, 60.0f);
+    Inputs in = FreshInputs();
+    in.lastProgressMs = in.nowMs - in.noProgressTimeoutMs - 1;
+    EXPECT_TRUE(Decide(in, party).recover);
+    party[2].walksToBody = true;
+    EXPECT_FALSE(Decide(in, party).recover);
+    party[2].inMagma = true;  // lava still lifts it
+    EXPECT_TRUE(Decide(in, party).recover);
+}
+
+TEST(DcStrandedRecoveryTest, ARezzerIsBroughtBackOnceAtHalfTheBudget)
+{
+    using DcStrandedDecision::SparesRezzer;
+    EXPECT_TRUE(SparesRezzer(true, false, 1000, 1000 + 44999, 90000, 0));
+    EXPECT_FALSE(SparesRezzer(true, false, 1000, 1000 + 45000, 90000, 0));
+    EXPECT_TRUE(SparesRezzer(true, false, 1000, 1000 + 45001, 90000, 1000));   // brought back already
+    EXPECT_FALSE(SparesRezzer(true, false, 1000, 1000 + 45001, 90000, 500));   // in an earlier recovery
+    EXPECT_FALSE(SparesRezzer(false, false, 1000, 1001, 90000, 0));            // not the rezzer
+    EXPECT_FALSE(SparesRezzer(true, true, 1000, 1001, 90000, 0));              // the tank's body is the place
+    EXPECT_TRUE(SparesRezzer(true, false, 4294967000u, 100u, 90000, 0));       // the clock wraps
+}
