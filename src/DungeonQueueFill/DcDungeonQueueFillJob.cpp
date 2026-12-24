@@ -23,6 +23,7 @@
 #include "ObjectAccessor.h"
 #include "Opcodes.h"
 #include "Player.h"
+#include "Util/DcPlayerGuilds.h"
 #include "Util/DcPlayerbotsConfig.h"
 #include "WorldPacket.h"
 #include "WorldSession.h"
@@ -1144,6 +1145,22 @@ void DcDungeonQueueFillJob::TickProvisioning()
     PlayerbotAI* const botAI = bot ? GET_PLAYERBOT_AI(bot) : nullptr;
     if (!bot || !bot->IsInWorld() || !botAI)
         return;  // transient (mid world-add) — the stage timeout bounds the wait
+
+    // Without a guild when it was drawn, and put in one with a player in it at login.
+    if (DcPlayerGuilds::Keeps(bot))
+    {
+        LOG_INFO("playerbots.dungeonclear.queuefill", "QUEUEFILL {} {} joined a guild with a player in it: left alone",
+                 _id, bot->GetName());
+        if (RedrawSlot(_provisionIdx))
+        {
+            EnterStage(Stage::LoggingIn);
+            return;
+        }
+        Release(std::string("the only character left for the ") + slot.plan.role +
+                    " is in a guild with a player in it",
+                /*notifyPlayer*/ true, DcDungeonQueueFillPlanner::NoBotForRole(slot.plan.role));
+        return;
+    }
 
     if (slot.plan.anyCoaClass)
     {

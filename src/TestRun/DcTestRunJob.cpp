@@ -43,6 +43,7 @@
 #include "Player.h"
 #include "StringFormat.h"
 #include "Timer.h"
+#include "Util/DcPlayerGuilds.h"
 #include "Util/DcPlayerbotsConfig.h"
 #include "World.h"
 
@@ -482,8 +483,7 @@ std::unique_ptr<DcTestRunJob> DcTestRunJob::CreateWithComp(Player* gm, DcTestDun
             // loading for someone else just times the spawn stage out.)
             if (ObjectAccessor::FindConnectedPlayer(guid))
                 continue;
-            uint32 const guildId = sCharacterCache->GetCharacterGuildIdByGuid(guid);
-            if (guildId && PlayerbotGuildMgr::instance().IsRealGuild(guildId))
+            if (DcPlayerGuilds::Has(sCharacterCache->GetCharacterGuildIdByGuid(guid)))
                 continue;
             return guid;
         }
@@ -1028,6 +1028,12 @@ void DcTestRunJob::TickProvisioning()
         FailSetup(std::string("no premade spec template matching '") + slot.specName +
                   "' for " + DcBotProvisioning::ClassToken(slot.classId) +
                   " (Playerbots.PremadeSpecName.*) — cannot force the " + slot.role);
+        return;
+    }
+
+    if (DcPlayerGuilds::Keeps(bot))
+    {
+        FailSetup(bot->GetName() + " joined a guild with a player in it at login: its gear is not ours to change");
         return;
     }
 

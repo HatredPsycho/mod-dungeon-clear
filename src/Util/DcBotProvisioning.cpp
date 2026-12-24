@@ -15,6 +15,7 @@
 #include "PlayerbotFactory.h"
 #include "Playerbots.h"
 #include "Util/DcPlayerbotsConfig.h"
+#include "Util/DcPlayerGuilds.h"
 #include "CoaSpecialization.h"
 
 namespace DcBotProvisioning
@@ -157,6 +158,13 @@ namespace DcBotProvisioning
                          bot->GetName(), what, GearTrace(bot));
         };
         step("claim");
+        // Whoever called: the bots of a guild with a player in it are not touched.
+        if (DcPlayerGuilds::Keeps(bot))
+        {
+            LOG_WARN("playerbots.dungeonclear", "[DC] {} is in a guild with a player in it: not rolled, it keeps its gear",
+                     bot->GetName());
+            return;
+        }
         // Full roll at the target level first (Randomize includes GiveLevel and
         // re-picks talents), then force the role spec and re-gear for it — the
         // same sequence the `talents spec` chat command uses.

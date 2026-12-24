@@ -46,7 +46,7 @@ namespace DcPoolBots
     //
     // Skipped: anything `heldByCaller` claims, anything the `.dc test`
     // harness or either fill holds, anything already online, and anything in
-    // a REAL guild. Characters in `avoid` are passed over while an
+    // a guild with a player in it. Characters in `avoid` are passed over while an
     // alternative exists, never to the point of failing the draw.
     ObjectGuid ClaimPoolCharacter(bool alliance, std::uint8_t classId, std::uint32_t& drawState,
                                   std::vector<ObjectGuid> const& avoid,
