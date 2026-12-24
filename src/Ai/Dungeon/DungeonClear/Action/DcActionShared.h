@@ -176,6 +176,9 @@ namespace DcActionShared
     // boss given up on. Not from inside the advance ladder, whose state it resets.
     void SkipBoss(PlayerbotAI* botAI, DungeonBossInfo const& current);
 
+    // `to` goes on with the run of `from`: same bosses left, skipped or picked, same pull setting.
+    void HandOverRun(PlayerbotAI* from, PlayerbotAI* to);
+
     // Whether a player standing at this door could open it by hand.
     bool CanOpenDoorByHand(Player* bot, GameObject* door);
 

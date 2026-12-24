@@ -552,6 +552,50 @@ bool DcOnAction::Execute(Event event)
     return true;
 }
 
+void DcActionShared::HandOverRun(PlayerbotAI* from, PlayerbotAI* to)
+{
+    Player* const oldTank = from->GetBot();
+    Player* const newTank = to->GetBot();
+    AiObjectContext* const was = from->GetAiObjectContext();
+    AiObjectContext* const now = to->GetAiObjectContext();
+
+    DcRun::Of(now) = DcRun::Of(was);
+    for (char const* const key : {DcKey::Skipped, DcKey::ClearedAnchors, DcKey::SeenBosses, DcKey::SeenDueEvents})
+        now->GetValue<std::unordered_set<uint32>&>(key)->Get() = was->GetValue<std::unordered_set<uint32>&>(key)->Get();
+    for (char const* const key : {DcKey::EventProgress, DcKey::ConditionalEventProgress})
+        now->GetValue<DungeonEventProgress&>(key)->Get() = was->GetValue<DungeonEventProgress&>(key)->Get();
+    for (char const* const key : {DcKey::StickyBoss, DcKey::RunInstance})
+        now->GetValue<uint32>(key)->Set(was->GetValue<uint32>(key)->Get());
+    now->GetValue<std::map<ObjectGuid, uint32>&>(DcKey::LootSkip)->Get() =
+        was->GetValue<std::map<ObjectGuid, uint32>&>(DcKey::LootSkip)->Get();
+    DcRealRunTracker::HandOver(oldTank->GetGUID(), newTank->GetGUID());
+    DcSettings::MoveRun(oldTank->GetGUID(), newTank->GetGUID());
+
+    uint32 const pullSetting = was->GetValue<uint32>(DcKey::PullSetting)->Get();
+    DcRun::Of(was).Reset();
+    DcRun::Of(was).keptInstance = 0;
+    ResetForResume(was);
+    ApplyPullSetting(oldTank, was, 2u);
+    DcStatusPublisher::UnmarkActiveTank(oldTank->GetGUID());
+    HaltAllMovement(oldTank);
+
+    DcRun::Of(now).enabled = true;
+    ResetForResume(now);
+    ApplyPullSetting(newTank, now, pullSetting);
+    now->GetValue<std::vector<DungeonBossInfo>>(DcKey::DungeonBosses)->Reset();
+    now->GetValue<std::optional<DungeonBossInfo>>(DcKey::NextDungeonBoss)->Reset();
+    if (!to->HasStrategy("dungeon clear", BOT_STATE_NON_COMBAT))
+        to->ChangeStrategy("+dungeon clear", BOT_STATE_NON_COMBAT);
+    if (!to->HasStrategy("dungeon clear combat", BOT_STATE_COMBAT))
+        to->ChangeStrategy("+dungeon clear combat", BOT_STATE_COMBAT);
+    DcStatusPublisher::MarkActiveTank(newTank->GetGUID());
+
+    LOG_INFO("playerbots.dungeonclear", "[DC:{}] Main Tank named: takes the run over from {}", newTank->GetName(),
+             oldTank->GetName());
+    DcStatusPublisher::SendAddonMessage(to, "CHAT\t" + newTank->GetName() + " is Main Tank and leads the clear now.");
+    RefreshStatus(to);
+}
+
 bool DcOffAction::Execute(Event event)
 {
     if (!IsAuthorized(bot, event))

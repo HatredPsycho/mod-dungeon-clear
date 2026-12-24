@@ -23,10 +23,10 @@ namespace DcLeaderElection
 
     inline bool Better(Tank const& a, Tank const& b, bool isRaid)
     {
-        if (isRaid && a.mainTank != b.mainTank)
-            return a.mainTank;
         if (a.ownsRun != b.ownsRun)
             return a.ownsRun;
+        if (isRaid && a.mainTank != b.mainTank)
+            return a.mainTank;
         if (isRaid && a.gearScore != b.gearScore)
             return a.gearScore > b.gearScore;
         return a.guid < b.guid;
@@ -40,6 +40,19 @@ namespace DcLeaderElection
             if (best < 0 || Better(tanks[i], tanks[best], isRaid))
                 best = i;
         return best;
+    }
+
+    // The tank a run goes over to, or -1: the raid's Main Tank, when another tank owns the run. `busy` while the run
+    // is paused, pulling or fighting: its owner keeps it until then, so that the bots always have a tank to follow.
+    inline int HandOverTo(std::vector<Tank> const& tanks, bool isRaid, bool busy)
+    {
+        int const owner = Pick(tanks, isRaid);
+        if (!isRaid || busy || owner < 0 || !tanks[owner].ownsRun || tanks[owner].mainTank)
+            return -1;
+        for (int i = 0; i < static_cast<int>(tanks.size()); ++i)
+            if (tanks[i].mainTank)
+                return i;
+        return -1;
     }
 }
 

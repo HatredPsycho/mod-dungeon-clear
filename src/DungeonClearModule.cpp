@@ -900,6 +900,12 @@ public:
         // the global tick (not a per-bot one) so it keeps firing through boss
         // fights, when the bot's non-combat strategy engine is dormant.
         DcStatusPublisher::TickStatusPushes(diff);
+        _handOverAccumMs += diff;
+        if (_handOverAccumMs >= 1000)
+        {
+            _handOverAccumMs = 0;
+            DcLeaderSignal::HandOverRuns();
+        }
         // Real-run log: sample boss kills of the player-started runs and close
         // any whose leader vanished (runs.jsonl). Throttled to 1 Hz inside.
         DcRealRunTracker::Tick(diff);
@@ -951,6 +957,7 @@ public:
 
 private:
     uint32 _gateSweepAccumMs = 0;
+    uint32 _handOverAccumMs = 0;
 };
 
 // WORKAROUND for an upstream Zul'Farrak core-script typo (fixed on branch

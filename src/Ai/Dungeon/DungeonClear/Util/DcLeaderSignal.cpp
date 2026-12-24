@@ -12,6 +12,7 @@
 #include "DcZoneLine.h"
 #include "DcPlayerLed.h"
 #include "DcPlayerLedDecision.h"
+#include "Ai/Dungeon/DungeonClear/Action/DcActionShared.h"
 #include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
 #include "Ai/Dungeon/DungeonClear/Util/DungeonEventExecutor.h"
 #include <algorithm>
@@ -367,12 +368,12 @@ Player* DcLeaderSignal::FindLeaderTank(Player* reference)
     //     that was never enabled, the enabled tank stopped advancing as a
     //     follower, and the run sat on "Plotting a route" at the entrance
     //     until no_progress (5 of 6 non-ST zero-kill self-found stalls).
-    //   * Raid: the bot flagged Main Tank (MEMBER_FLAG_MAINTANK) wins outright; if
-    //     none is flagged (or the flagged member isn't an eligible tank bot), the
-    //     tank that owns the run keeps it: another one that puts on better gear, or
-    //     is raised, would lead without being enabled, and every bot would leave
-    //     the clear. With no owner yet, the eligible tank bot with the highest
-    //     equipped gear score wins, GUID-tiebroken.
+    //   * Raid: the tank that owns the run. Any other one (better geared after a
+    //     drop, raised, or named Main Tank on the way) would lead without being
+    //     enabled, and every bot would leave the clear. With no owner yet, the bot
+    //     flagged Main Tank (MEMBER_FLAG_MAINTANK), then the eligible tank bot
+    //     with the highest equipped gear score, GUID-tiebroken. A Main Tank named
+    //     during the run gets the run itself: see HandOverRuns.
     // Raids carry several tanks across sub-groups and the player expects the one
     // they designated MT to drive; absent an MT, the best-geared tank is the most
     // survivable choice to hold threat for the whole raid.
@@ -443,6 +444,48 @@ Player* DcLeaderSignal::FindLeaderTank(Player* reference)
     }
     return leader;
 }
+
+void DcLeaderSignal::HandOverRuns()
+{
+    for (ObjectGuid const guid : DcStatusPublisher::ActiveTanks())
+    {
+        Player* const owner = ObjectAccessor::FindPlayer(guid);
+        Group* const group = owner ? owner->GetGroup() : nullptr;
+        PlayerbotAI* const ownerAI = owner ? GET_PLAYERBOT_AI(owner) : nullptr;
+        if (!group || !group->isRaidGroup() || !ownerAI || !owner->IsAlive())
+            continue;
+
+        Player* mainTank = nullptr;
+        for (Group::MemberSlot const& slot : group->GetMemberSlots())
+            if (slot.flags & MEMBER_FLAG_MAINTANK)
+            {
+                mainTank = ObjectAccessor::FindPlayer(slot.guid);
+                break;
+            }
+        PlayerbotAI* const mainTankAI = mainTank ? GET_PLAYERBOT_AI(mainTank) : nullptr;
+        if (mainTank == owner || !mainTankAI || !mainTank->IsAlive() || mainTank->IsBeingTeleported() ||
+            mainTank->FindMap() != owner->FindMap() || !PlayerbotAI::IsTank(mainTank))
+            continue;
+
+        AiObjectContext* const ctx = ownerAI->GetAiObjectContext();
+        DcRunState const& run = DcRun::Of(ctx);
+        bool busy = run.paused ||
+                    ctx->GetValue<DcPullContext&>(DcKey::PullContext)->Get().phase != DcPullPhase::Idle;
+        for (GroupReference* ref = group->GetFirstMember(); ref && !busy; ref = ref->next())
+            if (Player* const member = ref->GetSource(); member && member->FindMap() == owner->FindMap())
+                busy = member->IsInCombat();
+
+        std::vector<DcLeaderElection::Tank> const tanks = {
+            {owner->GetGUID().GetRawValue(), run.enabled, false, 0},
+            {mainTank->GetGUID().GetRawValue(), DcRun::Of(mainTankAI).enabled, true, 0}};
+        if (DcLeaderElection::HandOverTo(tanks, true, busy) != 1)
+            continue;
+        DcActionShared::HandOverRun(ownerAI, mainTankAI);
+        std::lock_guard<std::mutex> lock(g_leaderCacheMutex);
+        g_leaderCache.erase({group->GetGUID().GetRawValue(), LeaderCacheMapKey(owner)});
+    }
+}
+
 bool DcLeaderSignal::IsDungeonClearLeader(Player* bot)
 {
     return bot && FindLeaderTank(bot) == bot;

@@ -9,6 +9,7 @@
 #include <string>
 
 #include "Define.h"
+#include "ObjectGuid.h"
 
 class Player;
 class PlayerbotAI;
@@ -35,6 +36,8 @@ class PlayerbotAI;
 namespace DcRealRunTracker
 {
     void Begin(PlayerbotAI* ownerAI);
+    // The run goes on under another tank: same line.
+    void HandOver(ObjectGuid from, ObjectGuid to);
     void NoteWipe(Player* owner);
     void NoteDeathEnd(Player* owner);
     void End(PlayerbotAI* ownerAI, std::string const& reason);

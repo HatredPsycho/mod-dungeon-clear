@@ -501,6 +501,18 @@ namespace DcSettings
         ResetOverride(runOwner, "");
     }
 
+    void MoveRun(ObjectGuid from, ObjectGuid to)
+    {
+        std::unique_lock<std::shared_mutex> lock(g_overridesMutex);
+        g_overrides.erase(to);
+        if (auto run = g_overrides.extract(from))
+        {
+            run.key() = to;
+            g_overrides.insert(std::move(run));
+        }
+        g_overrideRuns.store(g_overrides.size(), std::memory_order_release);
+    }
+
     bool HasOverride(ObjectGuid runOwner, char const* key)
     {
         return FindOverride(runOwner, key).has_value();

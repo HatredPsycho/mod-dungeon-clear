@@ -40,6 +40,23 @@ namespace
             return i < 0 ? nullptr : who[i];
         }
 
+        // What DcLeaderSignal::HandOverRuns does each second.
+        bool HandOver(bool busy)
+        {
+            std::vector<DcLeaderElection::Tank> tanks;
+            std::vector<Bot*> who;
+            for (Bot& bot : bots)
+                if (bot.alive)
+                {
+                    tanks.push_back(bot.tank);
+                    who.push_back(&bot);
+                }
+            int const to = DcLeaderElection::HandOverTo(tanks, raid, busy);
+            for (int i = 0; to >= 0 && i < static_cast<int>(who.size()); ++i)
+                who[i]->tank.ownsRun = i == to;
+            return to >= 0;
+        }
+
         std::string LeaderName() const { return Leader() ? Leader()->name : ""; }
 
         // What DcPlayerLed::PartyTankFor answers the other bots: with no party tank they no longer follow the clear.
@@ -96,11 +113,41 @@ TEST(DcLeaderElectionTest, TheOwnerLeadsAgainOnceRaised)
     }
 }
 
-TEST(DcLeaderElectionTest, TheMainTankOfTheRaidComesFirst)
+TEST(DcLeaderElectionTest, TheMainTankOfTheRaidStartsTheRun)
+{
+    Party raid = TwoTanks(true);
+    raid.bots[0].tank.ownsRun = false;
+    raid.bots[1].tank.mainTank = true;
+    EXPECT_EQ(raid.LeaderName(), "second");
+}
+
+// Named during the run: the bots follow the owner through the fight, then the Main Tank.
+TEST(DcLeaderElectionTest, TheRunGoesOverToAMainTankNamedOnTheWay)
 {
     Party raid = TwoTanks(true);
     raid.bots[1].tank.mainTank = true;
+
+    EXPECT_FALSE(raid.HandOver(/*busy*/ true));
+    EXPECT_EQ(raid.LeaderName(), "first");
+    EXPECT_TRUE(raid.FollowsTheClear());
+
+    EXPECT_TRUE(raid.HandOver(/*busy*/ false));
     EXPECT_EQ(raid.LeaderName(), "second");
+    EXPECT_TRUE(raid.FollowsTheClear());
+    EXPECT_FALSE(raid.HandOver(false)) << "once";
+}
+
+TEST(DcLeaderElectionTest, TheRunStaysWithoutALivingMainTankOrInAParty)
+{
+    Party raid = TwoTanks(true);
+    EXPECT_FALSE(raid.HandOver(false));
+    raid.bots[1].tank.mainTank = true;
+    raid.bots[1].alive = false;
+    EXPECT_FALSE(raid.HandOver(false));
+
+    Party party = TwoTanks(false);
+    party.bots[1].tank.mainTank = true;
+    EXPECT_FALSE(party.HandOver(false));
 }
 
 TEST(DcLeaderElectionTest, WithoutARunTheRaidTakesTheBestGeared)

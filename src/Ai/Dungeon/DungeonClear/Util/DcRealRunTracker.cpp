@@ -285,6 +285,17 @@ namespace DcRealRunTracker
             Write(rec);
     }
 
+    void HandOver(ObjectGuid from, ObjectGuid to)
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        if (auto run = g_live.extract(from))
+        {
+            run.key() = to;
+            g_live.erase(to);
+            g_live.insert(std::move(run));
+        }
+    }
+
     void NoteWipe(Player* owner)
     {
         if (!owner)
