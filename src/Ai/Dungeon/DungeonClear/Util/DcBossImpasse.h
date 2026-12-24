@@ -71,23 +71,38 @@ namespace DcBossImpasse
         return due && gatesBoss != target;
     }
 
-    // Who died in the instance. The same spawn dead again is an event that started
-    // over, not progress; the dead of a wave are summoned and have no spawn id.
+    // Who died in the instance. A spawn dead again before its own respawn time was
+    // raised by the event starting over, which is no progress. One that came back in
+    // its own time says nothing either way. The dead of a wave are summoned: no spawn
+    // id, always new.
     struct Deaths
     {
+        struct Spawn
+        {
+            std::uint32_t lastMs = 0;
+            std::uint32_t raised = 0;
+        };
+
         std::uint32_t fresh = 0;    // died for the first time
         std::uint32_t total = 0;
-        std::uint32_t repeats = 0;  // how often the spawn that died the most came back
-        std::unordered_map<std::uint32_t, std::uint32_t> bySpawn;
+        std::uint32_t repeats = 0;  // how often the spawn raised the most was raised
+        std::unordered_map<std::uint32_t, Spawn> bySpawn;
 
-        void Add(std::uint32_t spawnId)
+        void Add(std::uint32_t spawnId, std::uint32_t nowMs, std::uint32_t respawnSecs)
         {
             ++total;
-            std::uint32_t const times = spawnId ? ++bySpawn[spawnId] : 1;
-            if (times == 1)
+            if (!spawnId)
+            {
                 ++fresh;
-            else
-                repeats = std::max(repeats, times - 1);
+                return;
+            }
+            auto const [it, first] = bySpawn.try_emplace(spawnId);
+            Spawn& spawn = it->second;
+            if (first)
+                ++fresh;
+            else if (std::uint64_t(nowMs - spawn.lastMs) < std::uint64_t(respawnSecs) * 1000)
+                repeats = std::max(repeats, ++spawn.raised);
+            spawn.lastMs = nowMs;
         }
     };
 

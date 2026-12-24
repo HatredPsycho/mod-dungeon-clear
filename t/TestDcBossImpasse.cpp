@@ -221,7 +221,7 @@ TEST(DcBossImpasse, SaysThatTheTombStartsOver)
         {
             run.in.partyFights = run.in.targetFights = true;
             EXPECT_EQ(run.For(3), Why::Nothing);
-            deaths.Add(dwarf);
+            deaths.Add(dwarf, run.in.now, 43200);
             run.in.progress = deaths.fresh;
             run.in.deaths = deaths.total;
             run.in.repeats = deaths.repeats;
@@ -237,11 +237,11 @@ TEST(DcBossImpasse, SaysThatTheTombStartsOver)
 TEST(DcBossImpasse, ANewDeathAtAnObjectiveStartsTheCountAgain)
 {
     Deaths deaths;
-    deaths.Add(1);
-    deaths.Add(1);
-    deaths.Add(0);
-    deaths.Add(0);  // a wave has no spawn id: never the same twice
-    deaths.Add(2);
+    deaths.Add(1, 1000, 43200);
+    deaths.Add(1, 30000, 43200);
+    deaths.Add(0, 31000, 0);
+    deaths.Add(0, 32000, 0);  // a wave has no spawn id: never the same twice
+    deaths.Add(2, 33000, 43200);
     EXPECT_EQ(deaths.fresh, 4u);
     EXPECT_EQ(deaths.repeats, 1u);
     EXPECT_EQ(deaths.total, 5u);
@@ -258,6 +258,30 @@ TEST(DcBossImpasse, ANewDeathAtAnObjectiveStartsTheCountAgain)
     ++run.in.progress;
     EXPECT_EQ(run.For(1), Why::Nothing);
     EXPECT_EQ(run.clock.tries, 0u);
+}
+
+// The Lyceum: the wait for a torch lasts minutes among enemies that come back in
+// their own time. However many fall again, nothing has started over.
+TEST(DcBossImpasse, EnemiesThatRespawnInTheirOwnTimeAreNoRestart)
+{
+    Watched run;
+    run.in.objective = true;
+    Deaths deaths;
+    for (int round = 0; round < 20; ++round)
+        for (std::uint32_t reservist = 1; reservist <= 3; ++reservist)
+        {
+            run.in.partyFights = run.in.targetFights = true;
+            EXPECT_EQ(run.For(3), Why::Nothing);
+            deaths.Add(reservist, run.in.now, 60);
+            run.in.progress = deaths.fresh;
+            run.in.deaths = deaths.total;
+            run.in.repeats = deaths.repeats;
+            EXPECT_EQ(run.For(1), Why::Nothing);
+            run.in.partyFights = run.in.targetFights = false;
+            EXPECT_EQ(run.For(20), Why::Nothing);
+        }
+    EXPECT_EQ(deaths.repeats, 0u);
+    EXPECT_EQ(deaths.total, 60u);
 }
 
 // Waves: each fight brings deaths. And a scripted wait, however long, is not counted.

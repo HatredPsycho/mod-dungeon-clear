@@ -266,7 +266,7 @@ void DcBossImpasseWatch::NoteDeath(Unit* unit)
         return;
     std::lock_guard<std::mutex> const lock(g_mutex);
     if (auto const it = g_instances.find(dead->GetInstanceId()); it != g_instances.end())
-        it->second.deaths.Add(dead->GetSpawnId());
+        it->second.deaths.Add(dead->GetSpawnId(), getMSTime(), dead->GetRespawnDelay());
 }
 
 void DcBossImpasseWatch::Tick(PlayerbotAI* ownerAI)
