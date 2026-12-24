@@ -303,7 +303,7 @@ namespace
     // --- Timmy the Cruel (live side, Crusaders' Square) ------------------
     // Timmy (10808) is a STATIC spawn his SmartAI keeps INVISIBLE + passive
     // (faction 35) until no Crimson trash — Crimson Guardsman 10418 / Crimson
-    // Conjuror 10419 / Crimson Gallant 10424 — remains within 40yd (conditions.sql
+    // Conjuror 10419 / Crimson Gallant 10424 — remains within 75yd (conditions.sql
     // source_type 22, condition 29). Only then does he flip visible + hostile and
     // yell "TIMMY!". The dungeon-clear tank, walking straight to his boss anchor,
     // reached his spot before the pack was cleared and stalled on an un-engageable
@@ -316,8 +316,14 @@ namespace
     constexpr float STR_TIMMY_X = 3651.62f;
     constexpr float STR_TIMMY_Y = -3190.08f;
     constexpr float STR_TIMMY_Z = 126.96f;
-    constexpr float STR_TIMMY_TEST_RADIUS = 40.0f;   // matches the SmartAI gate
-    constexpr float STR_TIMMY_CLEAR_RADIUS = 44.0f;  // clear a touch wider than tested
+    // The test runs from TIMMY and must match his SmartAI gate: he waits at the west
+    // end of the square (3612, -3190) for the whole yard, 75yd. At 40yd only one guard
+    // was in reach, so with that one dead the event stood down while eleven others kept
+    // him hidden, and the tank stood on an unattackable boss until the run timed out.
+    constexpr float STR_TIMMY_TEST_RADIUS = 75.0f;
+    // The clear runs from the MIDDLE of the square (STR_TIMMY_X/Y/Z, his old spot):
+    // every guard his gate counts is within 36yd of it, the patrols beyond are not.
+    constexpr float STR_TIMMY_CLEAR_RADIUS = 44.0f;
     constexpr float STR_TIMMY_ZBAND = 12.0f;
     // Only ARM the event once the tank is in Timmy's corner of the live side.
     // 60yd is well outside the boss engage range (so the pre-clear owns the
@@ -336,7 +342,7 @@ namespace
     constexpr float STR_TIMMY_NEAR = 60.0f;
 
     // DUE while the tank is near Timmy AND he is still gated: any Crimson pack
-    // member alive within 40yd of him. Reads false once they're cleared (he
+    // member alive within 75yd of him. Reads false once they're cleared (he
     // activates), he's gone, or the tank is not yet in his corner — so the event
     // fires exactly in the "at Timmy, pack still up" window and latches on clear.
     bool StrTimmyGated(Player* bot, AiObjectContext* /*context*/)
@@ -384,7 +390,7 @@ void RegisterStratholmeEvents(std::vector<DungeonEvent>& out)
                       .Build());
 
     // --- Timmy the Cruel pre-clear (conditional, id 6) ---------------------
-    // Fires while his Crimson pack is still up within 40yd; the ClearRadius drives
+    // Fires while his Crimson pack is still up within 75yd; the ClearRadius drives
     // the tank to clear it so his SmartAI flips him visible + hostile, then the
     // boss anchor engages him. See the StrTimmyGated note.
     out.push_back(EventBuilder(329, 6, "Timmy the Cruel (clear his pack)")
