@@ -12,6 +12,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -25,6 +26,7 @@
 #include "Item.h"
 #include "Log.h"
 #include "LootMgr.h"
+#include "Map.h"
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
@@ -466,6 +468,9 @@ namespace
     // reopens the entrance and drops the state to NOT_STARTED. A garrison on a
     // `>= DONE` gate would then hold an empty tomb until it timed out.
 
+    // The core's marker on a finished dungeon map (CoADungeonCompletion.cpp).
+    std::string const CORE_COMPLETED_DUNGEON_KEY = "CoADungeonCompleted";
+
     // --- TombMuster (hook 51) ----------------------------------------------
     // Running until every living party member stands within TOMB_MUSTER_RADIUS of
     // the garrison, on the tomb's floors — i.e. INSIDE when the gossip seals the
@@ -482,6 +487,14 @@ namespace
         uint32 const state = inst->GetData(TYPE_TOMB_OF_SEVEN);
         if (state == STATE_IN_PROGRESS || state == STATE_DONE)
             return ObjectiveArriveResult::Done;
+
+        // CoA flags the whole map as a completed dungeon when Argelmach dies (his
+        // own Dungeon Finder entry ends there), and from then on the core ends the
+        // combat of any player who has traded no damage for 3s. The ghosts run
+        // 80yd to the party: the first one lost his fight on the way, every time,
+        // and the tomb reset 15s later, forever. The dungeon is not over: drop the
+        // flag before the challenge. The Emperor's death sets it again.
+        bot->GetMap()->CustomData.Erase(CORE_COMPLETED_DUNGEON_KEY);
 
         Group* group = bot->GetGroup();
         if (!group)
