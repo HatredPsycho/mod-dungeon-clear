@@ -8,6 +8,7 @@
 #include "DcBagRoomDecision.h"
 
 using DcBagRoom::BagItem;
+using DcBagRoom::MayGiveUpItems;
 using DcBagRoom::PickSacrifice;
 
 namespace
