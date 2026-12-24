@@ -27,6 +27,7 @@
 #include "Ai/Dungeon/DungeonClear/Util/DcBossOrdering.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcDoorIndex.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcEngageGeometry.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcHandsOn.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPartyState.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRezRecovery.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
@@ -147,8 +148,8 @@ void DcBlockWatch::Tick(PlayerbotAI* ownerAI)
             if (next)
             {
                 in.what = next->entry;
-                if (run.stallCanMoveOn && MayGiveUpOn(ownerAI, run, *next))
-                    in.moveOnMs = moveOnMs;
+                in.moveOnMs = DcBlockNotice::DelayFor(run.stallCanMoveOn && MayGiveUpOn(ownerAI, run, *next),
+                                                      DcHandsOn::Drives(bot), moveOnMs);
             }
         }
     }

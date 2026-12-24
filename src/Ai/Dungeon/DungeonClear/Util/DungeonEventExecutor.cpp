@@ -10,6 +10,7 @@
 #include <iterator>
 #include <list>
 #include <optional>
+#include <string>
 #include <unordered_set>
 #include <vector>
 
@@ -28,6 +29,8 @@
 #include "Ai/Dungeon/DungeonClear/Util/DcFormGate.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcHandsOn.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPlayerbotCompat.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcStatusPublisher.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTargeting.h"
 #include "Log.h"
 #include "MotionMaster.h"
@@ -1069,6 +1072,10 @@ StepResult DungeonEventExecutor::RunStep(Player* bot, AiObjectContext* context,
             {
                 prog.stepStartMs = nowMs;
                 prog.progressMs = nowMs;
+                if (!DcRun::Of(context).Throttled(DcThrottle::HandsOnNotice, 60000))
+                    DcStatusPublisher::SendAddonMessage(GET_PLAYERBOT_AI(bot),
+                        "CHAT\tThe group crosses here once you leave the controls alone for " +
+                            std::to_string(DcHandsOn::HANDS_ON_MS / IN_MILLISECONDS) + " seconds.");
                 return StepResult::Running;
             }
             bot->GetMotionMaster()->Clear();

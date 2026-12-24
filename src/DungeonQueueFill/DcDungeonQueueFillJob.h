@@ -77,8 +77,10 @@ public:
         bool queueSent = false;
         bool queued = false;      // confirmed at LFG_STATE_QUEUED
         bool attuned = false;     // credited with `_accessTargets` (see TickSanitizing)
+        bool reserveSpent = false;  // its reserve bots were refused: not asked again
         bool redrawn = false;     // already swapped for another draw once
         std::uint8_t coaRedraws = 0;  // CoA slot: characters tried after the first
+        std::uint8_t lastResorts = 0;  // arena teams' bots tried
         std::uint8_t requeues = 0;  // times put back after the core ejected it
         // A bot borrowed from the world (DungeonQueueFill.WorldBots) instead of
         // claimed from the reserve: never relevelled, regeared nor moved to a
@@ -201,6 +203,7 @@ private:
 
     // How many other characters a CoA slot may try after its first.
     static constexpr std::uint8_t kCoaRedrawsMax = 4;
+    static constexpr std::uint8_t kLastResortsMax = 2;  // arena teams' bots a slot may try
 
     // The classes the other slots field, for a CoA claim's variety.
     std::set<std::uint8_t> ClassesBesides(std::size_t i) const;
@@ -217,7 +220,9 @@ private:
     // (DcWorldBotPicker), lend them, and tell the player. Once per job.
     void ClaimWorldBots(Slot const* lastResort = nullptr);
     // The reserve has nobody for `slot`: a member of an active arena team.
-    bool BorrowLastResort(Slot const& slot);
+    bool BorrowLastResort(Slot& slot);
+    // The same for a slot whose reserve bot the queue refused, or could not play its role: that one is given back.
+    bool ReplaceByLastResort(std::size_t i);
     // On release: hand a world bot back where it was (the filet when the LFG
     // teleport out did not bring it home), and end the loan.
     void ReturnWorldBot(Slot const& slot, Player* bot);

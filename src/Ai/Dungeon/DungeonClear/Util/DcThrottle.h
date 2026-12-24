@@ -96,6 +96,7 @@ enum class DcThrottle : uint8
     ChessSeatTeleport,   // a chess controller's hop to its sideline seat
     BrdEventLog,         // the Blackrock Depths Upper City hooks' waiting lines
     BrdTorchWarn,        // "no Flame Keeper respawned" WARN (once per torch wait)
+    HandsOnNotice,       // "stand still for 30 seconds", said to a self-bot's player before a crossing
     EventLeashLog,       // an event's pack-leash hold line (DungeonEvent::packLeash)
     UbrsEventLog,        // the Upper Blackrock Spire hooks' waiting lines
     EngageHoldLog,       // Advance's "held at the boss for a minute" line

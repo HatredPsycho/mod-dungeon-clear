@@ -41,6 +41,13 @@ namespace DcBlockNotice
         std::uint32_t now = 0;
     };
 
+    // The delay for this block: none while a player moves the tank himself (DcHandsOn). What would free it waits for
+    // him to let go, and the delay starts then.
+    inline std::uint32_t DelayFor(bool mayGiveUp, bool playerMoves, std::uint32_t moveOnMs)
+    {
+        return mayGiveUp && !playerMoves ? moveOnMs : 0;
+    }
+
     enum class Say
     {
         Nothing,

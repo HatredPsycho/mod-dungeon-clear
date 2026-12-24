@@ -567,8 +567,10 @@ bool DcDungeonQueueFillJob::RedrawSlot(std::size_t i)
         _refusedWorldBots.insert(slot.guid);
         Slot fresh;
         fresh.plan = slot.reservePlan;
+        fresh.lastResorts = slot.lastResorts;
+        fresh.reserveSpent = slot.reserveSpent;
         slot = fresh;
-        if (!ClaimFromReserve(slot, ClassesBesides(i)))
+        if (slot.reserveSpent || !ClaimFromReserve(slot, ClassesBesides(i)))
         {
             if (!BorrowLastResort(slot))
                 return false;
@@ -592,7 +594,7 @@ bool DcDungeonQueueFillJob::RedrawSlot(std::size_t i)
     if (slot.plan.anyCoaClass)
     {
         if (slot.coaRedraws >= kCoaRedrawsMax)
-            return false;
+            return ReplaceByLastResort(i);
         ObjectGuid const previous = slot.guid;
         std::uint8_t const previousClass = slot.plan.classId;
         std::set<std::uint8_t> used = ClassesBesides(i);
@@ -602,7 +604,7 @@ bool DcDungeonQueueFillJob::RedrawSlot(std::size_t i)
         {
             slot.guid = previous;
             slot.plan.classId = previousClass;
-            return false;
+            return ReplaceByLastResort(i);
         }
         DcPoolBots::ReleaseBot(previous, ObjectAccessor::FindPlayer(previous), /*logout*/ true,
                                "QUEUEFILL", _id);
@@ -617,6 +619,7 @@ bool DcDungeonQueueFillJob::RedrawSlot(std::size_t i)
         slot.sanitized = false;
         slot.queueSent = false;
         slot.queued = false;
+        slot.attuned = false;  // the new character has not the entry of these dungeons yet
         sRandomPlayerbotMgr.AddPlayerBot(slot.guid, 0);
         _provisionIdx = std::min(_provisionIdx, i);
         RememberRoster();
@@ -624,7 +627,7 @@ bool DcDungeonQueueFillJob::RedrawSlot(std::size_t i)
     }
 
     if (slot.redrawn)
-        return false;
+        return ReplaceByLastResort(i);
 
     DcTestComp::Roster const roster = DcDungeonQueueFillPlanner::RosterFor(_level, _expansion);
     for (DcTestComp::Slot const& alt : ShuffledRolePool(slot.plan.role, roster))
@@ -654,13 +657,14 @@ bool DcDungeonQueueFillJob::RedrawSlot(std::size_t i)
         slot.sanitized = false;
         slot.queueSent = false;
         slot.queued = false;
+        slot.attuned = false;  // the new character has not the entry of these dungeons yet
         slot.redrawn = true;
         sRandomPlayerbotMgr.AddPlayerBot(slot.guid, 0);
         _provisionIdx = std::min(_provisionIdx, i);
         RememberRoster();
         return true;
     }
-    return false;
+    return ReplaceByLastResort(i);
 }
 
 // Record what this fill is fielding as the player's last party, so their NEXT
@@ -724,10 +728,31 @@ bool DcDungeonQueueFillJob::ReserveFits(ObjectGuid guid) const
     return entry && DcDungeonQueueFillPlanner::ReserveLevelFits(true, entry->Level, _band.first, _band.second);
 }
 
-bool DcDungeonQueueFillJob::BorrowLastResort(Slot const& slot)
+bool DcDungeonQueueFillJob::BorrowLastResort(Slot& slot)
 {
+    if (slot.lastResorts >= kLastResortsMax)
+        return false;
+    ++slot.lastResorts;
     ClaimWorldBots(&slot);
     return slot.world;
+}
+
+bool DcDungeonQueueFillJob::ReplaceByLastResort(std::size_t i)
+{
+    Slot& slot = _slots[i];
+    ObjectGuid const previous = slot.guid;
+    if (!BorrowLastResort(slot))
+        return false;
+    DcPoolBots::ReleaseBot(previous, ObjectAccessor::FindPlayer(previous), /*logout*/ true, "QUEUEFILL", _id);
+    slot.sanitized = false;
+    slot.queueSent = false;
+    slot.queued = false;
+    slot.attuned = false;
+    slot.requeues = 0;
+    slot.reserveSpent = true;
+    _provisionIdx = std::min(_provisionIdx, i);
+    RememberRoster();
+    return true;
 }
 
 // Every place a world bot can take, or the one of `lastResort` alone.

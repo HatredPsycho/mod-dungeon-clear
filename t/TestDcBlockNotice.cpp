@@ -77,6 +77,18 @@ TEST(DcBlockNotice, ThePlayersTimeAtADoorDoesNotCount)
     EXPECT_EQ(Run(clock, 121000, 141400, true, 639, 60000), (std::vector<Say>{Say::MoveOn}));
 }
 
+// A player moves the tank he runs as a bot: its way out waits for him, and so does the delay.
+TEST(DcBlockNotice, ThePlayersOwnMovesAreNotABlock)
+{
+    EXPECT_EQ(DelayFor(true, false, 60000), 60000u);
+    EXPECT_EQ(DelayFor(true, true, 60000), 0u);
+    EXPECT_EQ(DelayFor(false, false, 60000), 0u);
+
+    Clock clock;
+    EXPECT_EQ(Run(clock, 1000, 91000, true, 639, DelayFor(true, true, 60000)), (std::vector<Say>{Say::Remind}));
+    EXPECT_EQ(Run(clock, 91000, 131000, true, 639, DelayFor(true, false, 60000)), (std::vector<Say>{Say::WarnMoveOn}));
+}
+
 TEST(DcBlockNotice, OneBossGivenUpOnUntilSomethingIsDone)
 {
     GiveUps ups;
