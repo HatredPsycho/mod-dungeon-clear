@@ -222,6 +222,7 @@ private:
     // teleport out did not bring it home), and end the loan.
     void ReturnWorldBot(Slot const& slot, Player* bot);
 
+    bool ClaimFromReserve(Slot& slot, std::set<std::uint8_t> const& used);
     // Re-draw slot `i` on a different class of the same role. False when
     // nothing is left to try (or the slot has already been swapped once).
     bool RedrawSlot(std::size_t i);
@@ -305,6 +306,8 @@ private:
     bool _handedOff = false;
     bool _autoClearIssued = false;
     bool _worldBotsTried = false;
+    // World bots the queue refused: not taken again by this fill.
+    std::set<ObjectGuid> _refusedWorldBots;
     // The bot factory keeps a reserve bot's own level at the player's level
     // (self-found): only reserve bots already in _band may be claimed.
     bool _reserveKeepsLevel = false;

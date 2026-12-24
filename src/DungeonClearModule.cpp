@@ -75,6 +75,7 @@
 #include <cstring>
 #include <unordered_map>
 #include <unordered_set>
+#include "MovementHandlerScript.h"
 #include "PlayerScript.h"
 #include "UnitScript.h"
 
@@ -89,6 +90,7 @@
 #include "Ai/Dungeon/DungeonClear/Util/DcStatueBreath.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcBreathGuard.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcLeaderSignal.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcHandsOn.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPlayerLed.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPlayerLedDecision.h"
 
@@ -509,6 +511,20 @@ public:
     void OnPlayerLogout(Player* player) override
     {
         DcPlayerLed::Forget(player);
+        DcHandsOn::Forget(player);
+    }
+};
+
+// A self-bot's player at the keys (DcHandsOn): no recovery teleport moves him meanwhile.
+class DungeonClearHandsOnScript : public MovementHandlerScript
+{
+public:
+    DungeonClearHandsOnScript()
+        : MovementHandlerScript("DungeonClearHandsOnScript", {MOVEMENTHOOK_ON_PLAYER_MOVE}) {}
+
+    void OnPlayerMove(Player* player, MovementInfo movementInfo, uint32 opcode) override
+    {
+        DcHandsOn::NoteMove(player, movementInfo.GetMovementFlags(), opcode);
     }
 };
 
@@ -1510,6 +1526,7 @@ void AddSC_dungeon_clear_module()
     new DungeonClearRegistrarWorldScript();
     new DungeonClearGhostProbeWorldScript();
     new DungeonClearLoginPlayerScript();
+    new DungeonClearHandsOnScript();
     new DungeonClearPullBrakeScript();
     new DungeonClearLateJoinerScript();
     new DungeonClearEscapeLeapProbeScript();

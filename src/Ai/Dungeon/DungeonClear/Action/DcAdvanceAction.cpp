@@ -4,6 +4,7 @@
  */
 
 #include "DungeonClearActions.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcHandsOn.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcStatueBreath.h"
 
@@ -1196,7 +1197,7 @@ DungeonClearAdvanceAction::Step DungeonClearAdvanceAction::DoStuckRecover(Advanc
         // Atal'Hakkar heroic (tr-20261026-120833-39) sat 19yd from the Central
         // Circle for ten minutes, the ladder running out sixteen times. Out of
         // combat, put it on the first route point ahead on its own level.
-        if (DC_ALLOW_RECOVERY_MOVES && !bot->IsInCombat() && !bot->GetVehicle() &&
+        if (DC_ALLOW_RECOVERY_MOVES && !bot->IsInCombat() && !bot->GetVehicle() && !DcHandsOn::Drives(bot) &&
             appr.ladderHops < DC_LADDER_HOP_LIMIT)
         {
             ChunkedPathfinder::Result const& path =
@@ -1411,7 +1412,7 @@ void DungeonClearAdvanceAction::FillPathObs(AdvanceState& st, DungeonClearApproa
                                                     follower.pointIdx, walked,
                                                     DC_WALK_RESNAP_GAIN, DC_WALK_RESNAP_STALL_LIMIT) &&
                 DC_ALLOW_RECOVERY_MOVES && onto.has_value() && walked <= DC_WALK_RESNAP_STEP_MAX &&
-                !bot->IsInCombat() && !bot->GetVehicle())
+                !bot->IsInCombat() && !bot->GetVehicle() && !DcHandsOn::Drives(bot))
             {
                 LOG_INFO("playerbots.dungeonclear",
                          "[DC:{}] walk resnap: seg {} pt {} re-picked {} times, walk never under "
@@ -1441,7 +1442,7 @@ bool DungeonClearAdvanceAction::TryRoutableReturn(AdvanceState& st, char const* 
     DungeonBossInfo const* next = st.next;
     DcApproachState& appr = *st.appr;
     Position const dest = to ? *to : appr.lastRoutableFrom;
-    if (!DC_ALLOW_RECOVERY_MOVES || bot->GetVehicle() ||
+    if (!DC_ALLOW_RECOVERY_MOVES || bot->GetVehicle() || DcHandsOn::Drives(bot) ||
         !DungeonClearMath::ShouldReturnToRoutableGround(
             appr.hasRoutableFrom, appr.lastRoutableMap == bot->GetMapId(), bot->IsInCombat(),
             bot->GetExactDist(&dest), DC_ROUTABLE_RETURN_MIN,
@@ -2145,7 +2146,8 @@ DungeonClearAdvanceAction::Step DungeonClearAdvanceAction::DoOffLineRejoin(Advan
     // then rescued up to it, and the escort never started (tr-20261107-120812-102;
     // WC's no_progress at the escort since 28/10).
     if (DungeonPathFollower::FellThroughFloor(bot->GetPositionZ(), hop.point.z) &&
-        !bot->GetVehicle() && DC_ALLOW_RECOVERY_MOVES && RouteIsForCurrentTarget(st.appr, st.next))
+        !bot->GetVehicle() && DC_ALLOW_RECOVERY_MOVES && !DcHandsOn::Drives(bot) &&
+        RouteIsForCurrentTarget(st.appr, st.next))
     {
         LOG_WARN("playerbots.dungeonclear",
                  "[DC:{}] fell through the floor: {:.1f}yd under route point "
@@ -2285,7 +2287,7 @@ DungeonClearAdvanceAction::Step DungeonClearAdvanceAction::DoOffLineRejoin(Advan
     if (DungeonClearMath::ShouldHopOntoRoute(hopDist, dz, DC_REJOIN_HOP_MAX,
                                              DC_Z_LEVEL_TOLERANCE, appr.stuckCount,
                                              DC_REJOIN_HOP_MIN_STRIKES, appr.offLineHopSpent) &&
-        !bot->GetVehicle() && !bot->IsInCombat())
+        !bot->GetVehicle() && !bot->IsInCombat() && !DcHandsOn::Drives(bot))
     {
         LOG_INFO("playerbots.dungeonclear",
                  "[DC:{}] off-line rejoin: wedged {:.1f}yd off the route to {} (dz {:.1f}) at "
@@ -2826,7 +2828,7 @@ bool DungeonClearAdvanceAction::Execute(Event /*event*/)
             // Put the tank back on the walked point it fell from; the stranded-member
             // recovery brings the party up to it.
             if (DungeonPathFollower::FellThroughFloor(bot->GetPositionZ(), skipped.z) &&
-                !bot->GetVehicle() && RouteIsForCurrentTarget(st.appr, st.next))
+                !bot->GetVehicle() && !DcHandsOn::Drives(bot) && RouteIsForCurrentTarget(st.appr, st.next))
             {
                 LOG_WARN("playerbots.dungeonclear",
                          "[DC:{}] fell through the floor: {:.1f}yd under route point "

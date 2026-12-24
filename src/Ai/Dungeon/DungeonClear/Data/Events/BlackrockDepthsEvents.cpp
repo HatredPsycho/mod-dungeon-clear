@@ -696,6 +696,9 @@ namespace
         {
             if (!m->IsWithinDistInMap(corpse, BRD_TORCH_LOOT_REACH))
                 return;
+            // Never into a player's bags, but the tank's own when he runs it as a bot.
+            if (m != bot && DcPlayerbotCompat::IsHumanControlled(m))
+                return;
             bool const room = DcBagRoom::HasRoomFor(m, ITEM_SHADOWFORGE_TORCH);
             if (!looter || (room && !looterHasRoom) || (room == looterHasRoom && m == bot))
             {
@@ -835,9 +838,19 @@ namespace
         std::vector<HeldTorch> const torches = PartyTorches(bot);
         HeldTorch const* oldest = nullptr;
         HeldTorch const* oldestInReach = nullptr;
+        // A player who carries a torch is neither walked nor teleported: his counts once he stands at the brazier, and
+        // is waited for only when no bot has one.
+        auto const theirs = [bot](HeldTorch const& t)
+        {
+            return t.holder != bot && DcPlayerbotCompat::IsHumanControlled(t.holder);
+        };
         for (HeldTorch const& t : torches)
         {
-            if (!oldest || t.leftMs < oldest->leftMs)
+            bool const reachable = !theirs(t) || t.holder->IsWithinDistInMap(brazier, BRD_BRAZIER_REACH);
+            bool const oldestReachable =
+                oldest && (!theirs(*oldest) || oldest->holder->IsWithinDistInMap(brazier, BRD_BRAZIER_REACH));
+            if (!oldest || (reachable && !oldestReachable) ||
+                (reachable == oldestReachable && t.leftMs < oldest->leftMs))
                 oldest = &t;
             if (t.holder->IsWithinDistInMap(brazier, BRD_BRAZIER_REACH) &&
                 (!oldestInReach || t.leftMs < oldestInReach->leftMs))
@@ -892,7 +905,7 @@ namespace
                                                       FORCED_MOVEMENT_NONE, 0.0f, 0.0f,
                                                       /*generatePath*/ true, false);
                 }
-                bool const fetch = holder != bot && !DcPlayerbotCompat::IsSelfBot(holder) &&
+                bool const fetch = holder != bot && !theirs(*oldest) &&
                                    getMSTimeDiff(prog.stepStartMs, getMSTime()) >= BRD_TORCH_FETCH_MS &&
                                    tankInReach;
                 if (fetch)
@@ -906,7 +919,7 @@ namespace
                     holder->NearTeleportTo(bot->GetPositionX(), bot->GetPositionY(),
                                            bot->GetPositionZ(), bot->GetOrientation());
                 }
-                else
+                else if (!theirs(*oldest))
                     holder->GetMotionMaster()->MovePoint(0, brazier->GetPositionX(),
                                                          brazier->GetPositionY(), brazier->GetPositionZ(),
                                                          FORCED_MOVEMENT_NONE, 0.0f, 0.0f,

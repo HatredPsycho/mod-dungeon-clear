@@ -26,6 +26,7 @@
 #include "Ai/Dungeon/DungeonClear/Util/DcBagRoom.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcBossStandDown.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcFormGate.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcHandsOn.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPlayerbotCompat.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTargeting.h"
 #include "Log.h"
@@ -967,7 +968,7 @@ StepResult DungeonEventExecutor::RunStep(Player* bot, AiObjectContext* context,
             // yards below the water-SURFACE navmesh sheet the mmaps bake (the deep
             // floor we routed to). Settle the leader exactly on the landing so stock
             // nav resumes cleanly (and the followers fan out around it there).
-            if (std::fabs(bot->GetPositionZ() - step.landZ) > 3.0f)
+            if (std::fabs(bot->GetPositionZ() - step.landZ) > 3.0f && !DcHandsOn::Drives(bot))
                 bot->NearTeleportTo(step.landX, step.landY, step.landZ,
                                     bot->GetOrientation());
             PullStrandedFollowersAcross(bot, step.landX, step.landY, step.landZ);
@@ -1061,6 +1062,13 @@ StepResult DungeonEventExecutor::RunStep(Player* bot, AiObjectContext* context,
             if (bot->GetExactDist(step.x, step.y, step.z) > radius)
             {
                 HopTo(bot, step.x, step.y, step.z);
+                return StepResult::Running;
+            }
+            // The player is moving his own character: the crossing waits for him to let go of the keys.
+            if (DcHandsOn::Drives(bot))
+            {
+                prog.stepStartMs = nowMs;
+                prog.progressMs = nowMs;
                 return StepResult::Running;
             }
             bot->GetMotionMaster()->Clear();

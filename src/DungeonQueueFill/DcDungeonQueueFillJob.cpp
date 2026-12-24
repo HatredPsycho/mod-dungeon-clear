@@ -504,6 +504,30 @@ bool DcDungeonQueueFillJob::ClaimCoaSlot(Slot& slot, std::set<std::uint8_t> cons
     return true;
 }
 
+// The planned class first, then any other of the role that nobody plays yet.
+bool DcDungeonQueueFillJob::ClaimFromReserve(Slot& slot, std::set<std::uint8_t> const& used)
+{
+    if (slot.plan.anyCoaClass)
+        return ClaimCoaSlot(slot, used);
+    slot.guid = ClaimPoolCharacter(slot.plan.classId);
+    if (slot.guid)
+        return true;
+    DcTestComp::Roster const roster = DcDungeonQueueFillPlanner::RosterFor(_level, _expansion);
+    for (DcTestComp::Slot const& alt : ShuffledRolePool(slot.plan.role, roster))
+    {
+        if (alt.classId == slot.plan.classId || used.count(alt.classId))
+            continue;
+        slot.guid = ClaimPoolCharacter(alt.classId);
+        if (!slot.guid)
+            continue;
+        slot.plan.classId = alt.classId;
+        slot.plan.specName = alt.specName;
+        slot.plan.fallbackSpec = alt.fallbackSpec;
+        return true;
+    }
+    return false;
+}
+
 std::set<std::uint8_t> DcDungeonQueueFillJob::ClassesBesides(std::size_t i) const
 {
     std::set<std::uint8_t> used;
@@ -540,12 +564,18 @@ bool DcDungeonQueueFillJob::RedrawSlot(std::size_t i)
     if (slot.world)
     {
         ReturnWorldBot(slot, ObjectAccessor::FindPlayer(slot.guid));
+        _refusedWorldBots.insert(slot.guid);
         Slot fresh;
         fresh.plan = slot.reservePlan;
         slot = fresh;
-        if (slot.plan.anyCoaClass ? !ClaimCoaSlot(slot, ClassesBesides(i))
-                                  : !(slot.guid = ClaimPoolCharacter(slot.plan.classId)))
-            return false;
+        if (!ClaimFromReserve(slot, ClassesBesides(i)))
+        {
+            if (!BorrowLastResort(slot))
+                return false;
+            _provisionIdx = std::min(_provisionIdx, i);
+            RememberRoster();
+            return true;
+        }
         LOG_INFO("playerbots.dungeonclear.queuefill",
                  "QUEUEFILL {} world bot refused by the queue: {} taken from the reserve instead", _id,
                  slot.plan.role);
@@ -755,7 +785,8 @@ void DcDungeonQueueFillJob::ClaimWorldBots(Slot const* lastResort)
         c.hasHumanMaster = botAI->GetMaster() != nullptr;
         auto const rest = gWorldBotRestUntil.find(bot->GetGUID().GetCounter());
         c.coolingDown = rest != gWorldBotRestUntil.end() && rest->second > now;
-        c.held = DcDungeonQueueFillManager::Instance().IsClaimed(bot->GetGUID()) ||
+        c.held = _refusedWorldBots.count(bot->GetGUID()) ||
+                 DcDungeonQueueFillManager::Instance().IsClaimed(bot->GetGUID()) ||
                  std::any_of(_slots.begin(), _slots.end(),
                              [bot](Slot const& slot) { return slot.guid == bot->GetGUID(); });
 
