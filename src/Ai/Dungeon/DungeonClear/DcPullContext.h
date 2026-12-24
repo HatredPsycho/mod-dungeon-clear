@@ -136,6 +136,14 @@ struct DcPullContext
                                                  // and woke Moroes
                                                  // (tr-20260927-210901-8). See
                                                  // AnchoredCampFight.
+    bool        crowdPull = false;               // roomCampFight was latched
+                                                 // because the pack stands in a
+                                                 // crowded room (PullCrowdHoldRatio),
+                                                 // not for a camp box: this one lets
+                                                 // go of the camp once the fight
+                                                 // stands still.
+    float       crowdHp = 0.0f;                  // summed health of the attackers at
+    uint32      crowdHpSince = 0;                // the last change, and when.
     float       scriptedReturnBest = 0.0f;       // closest the tank has been to the
                                                  // camp on the CURRENT scripted
                                                  // drag-back. A ratchet: the drag
@@ -607,6 +615,17 @@ struct DcPullContext
     // a boxed room (roomCampFight). The tank's camp leash in Engage, the follower
     // hold that survives Engage and the assist stand-downs all key on this.
     bool AnchoredCampFight() const { return scriptedStage >= 0 || roomCampFight; }
+
+    // The fight will not happen at the camp after all (the tank is held, or the
+    // pack cannot follow): a crowded room's hold lets go. A camp box keeps its own.
+    void DropCrowdHold()
+    {
+        if (!crowdPull)
+            return;
+        crowdPull = false;
+        roomCampFight = false;
+        crowdHpSince = 0;
+    }
 
     // Move the camp AND stamp pull-machinery ownership in one step: a camp write
     // can never forget the freshness stamp that keeps Advance's scout camp-

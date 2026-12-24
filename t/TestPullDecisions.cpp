@@ -416,3 +416,21 @@ TEST(DcPullAnchoredCampFight, ResetDropsTheRoomLatchAndRefusals)
     EXPECT_TRUE(pull.laneRefused.empty());
     EXPECT_EQ(pull.laneRefusedLive, 0u);
 }
+
+// The packs of Scholomance's first hall on heroic, ceiling 2 elites (6 thirds).
+TEST(PullCrowdTest, OnlyAPackThatWouldWakeTheRoomIsHeldAtTheCamp)
+{
+    using DcPullDecision::WakesTheRoom;
+    EXPECT_TRUE(WakesTheRoom(24, 6, 4.0f));   // 8 elites expected, 21 came
+    EXPECT_TRUE(WakesTheRoom(66, 6, 4.0f));
+    EXPECT_FALSE(WakesTheRoom(23, 6, 4.0f));
+    EXPECT_FALSE(WakesTheRoom(12, 6, 4.0f));  // the first corridor
+}
+
+TEST(PullCrowdTest, OffOrUnsizedNeverHolds)
+{
+    using DcPullDecision::WakesTheRoom;
+    EXPECT_FALSE(WakesTheRoom(66, 6, 0.0f));
+    EXPECT_FALSE(WakesTheRoom(0, 0, 4.0f));
+    EXPECT_FALSE(WakesTheRoom(66, 0, 4.0f));
+}

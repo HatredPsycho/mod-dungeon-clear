@@ -188,6 +188,7 @@ TEST(DcSettingsRegistryTest, HeroicProfileIsExactlyThePullSafetySet)
         "PullPetReleaseDelay",
         "PullCommitRangeFloor",
         "PullDynamicMaxLeeroyMobs",
+        "PullCrowdHoldRatio",
         "PullCombatSpread",
         "PullDynamicPartyLag",
         "PullPatrolWaitSec",

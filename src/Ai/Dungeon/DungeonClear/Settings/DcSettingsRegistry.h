@@ -625,6 +625,14 @@ inline constexpr DcSettingDef kDcSettings[] =
     // pulls two, with a corner. Two elites = 6 thirds, so a 3-elite pack (9) now
     // classifies Advanced.
     { "PullDynamicMaxLeeroyMobs",   DcType::UInt,   5,  1,  20,  true,   2 },
+    // A pack whose estimate is at least this many times the ceiling above stands in
+    // a crowded room: its fight stays at the camp, tank and party, until the pack is
+    // dead or nothing has lost health for 8s. Released to a normal fight, the tank
+    // walks to the casters that stay behind and wakes the next packs. Measured on
+    // heroic runs: 12 of the 15 pulls that grew to 15 mobs or more were estimated at
+    // 6 times the ceiling, and 5 of those 15 were wipes (4 in 1339 below that size).
+    // 0 = off, the normal-difficulty default: no pull of any size wiped there.
+    { "PullCrowdHoldRatio",         DcType::Float,  0,  0,  20,  true,   4 },
     // Force every Dynamic verdict to Advanced, whatever the pack's estimate says.
     // OFF everywhere by default, on BOTH difficulties, and deliberately not given
     // a heroic default: it exists so "always Advanced" can be MEASURED against the
