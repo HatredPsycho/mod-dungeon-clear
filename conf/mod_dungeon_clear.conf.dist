@@ -533,8 +533,21 @@ DungeonClear.BossImpasseTries = 5
 DungeonClear.BossImpasseSeconds = 180
 
 #
+#    DungeonClear.BossImpasseFightMinutes
+#        How long (minutes) a fight with a boss may go on without any enemy in
+#        it dying or dropping below its lowest health so far, before the run
+#        stops the same way. A slow fight is never stopped: one point of
+#        health less, or one enemy dead, starts the clock again.
+#            0 = no such limit
+#
+#        Default: 10
+#
+
+DungeonClear.BossImpasseFightMinutes = 10
+
+#
 #    DungeonClear.BossImpasseGiveUpMinutes
-#        How long (minutes) a run paused by one of the two limits above waits
+#        How long (minutes) a run paused by one of the limits above waits
 #        for a player to answer before Dungeon Clear turns itself off. The
 #        bots stay in the group, and `dc on` takes the run up again. The
 #        reason is said again after 1, 3 and 7 minutes, whatever
@@ -545,6 +558,16 @@ DungeonClear.BossImpasseSeconds = 180
 #
 
 DungeonClear.BossImpasseGiveUpMinutes = 10
+
+#
+#    DungeonClear.BossImpasseGraceSeconds
+#        How long (seconds) such a paused run is kept when its last player
+#        loses the connection. A player who leaves the group ends it at once.
+#
+#        Default: 120
+#
+
+DungeonClear.BossImpasseGraceSeconds = 120
 
 #
 #    DungeonClear.PartyMaxSpread

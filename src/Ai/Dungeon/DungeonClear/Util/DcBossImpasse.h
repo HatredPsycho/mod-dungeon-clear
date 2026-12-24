@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <unordered_map>
+#include <vector>
 
 namespace DcBossImpasse
 {
@@ -130,6 +131,7 @@ namespace DcBossImpasse
         KeepsLeaving,   // every fight ended before he lost any health
         NoPull,         // he can be attacked, and nobody does
         StartsOver,     // the fights of an objective end without bringing it on
+        StandsStill,    // the fight goes on, and no enemy in it ever gets lower
     };
 
     inline Why Observe(Clock& clock, Sample const& in, Limits const& limits)
@@ -199,6 +201,54 @@ namespace DcBossImpasse
         return Why::Nothing;
     }
 
+    // --- a fight that never ends -----------------------------------------------
+
+    struct Enemy
+    {
+        std::uint64_t guid = 0;
+        std::uint32_t health = 0;
+    };
+
+    struct FightClock
+    {
+        std::uint32_t target = 0;
+        std::uint32_t progress = 0;
+        std::uint32_t lastMs = 0;
+        std::uint32_t stillMs = 0;
+        std::unordered_map<std::uint64_t, std::uint32_t> lowest;  // health, of each enemy in this fight
+    };
+
+    // Is the fight with `target` (0 = no fight) stuck: `limitMs` in a row without an
+    // enemy in it lower than ever before, and without `progress` (deaths, script
+    // steps)? However slow the fight, one point less starts the clock again. An enemy
+    // healed back up and beaten down to where it was does not.
+    inline bool FightStandsStill(FightClock& clock, std::uint32_t now, std::uint32_t target, std::uint32_t progress,
+                                 std::vector<Enemy> const& enemies, std::uint32_t limitMs)
+    {
+        if (!target || !limitMs)
+        {
+            clock = {};
+            return false;
+        }
+        bool moved = clock.target != target || clock.progress != progress;
+        if (clock.target != target)
+            clock.lowest.clear();
+        for (Enemy const& enemy : enemies)
+        {
+            auto const [it, added] = clock.lowest.try_emplace(enemy.guid, enemy.health);
+            if (!added && enemy.health < it->second)
+            {
+                it->second = enemy.health;
+                moved = true;
+            }
+        }
+        clock.stillMs = moved ? 0 : clock.stillMs + std::min(now - clock.lastMs, MAX_STEP_MS);
+        clock.target = target;
+        clock.progress = progress;
+        clock.lastMs = now;
+        return clock.stillMs >= limitMs;
+    }
+
     // --- after the stop --------------------------------------------------------
 
     enum class Then
@@ -208,11 +258,22 @@ namespace DcBossImpasse
         End,  // nobody is left to answer, or nobody did
     };
 
-    // Reminders come further and further apart: after 1, 3, 7, 15... minutes.
-    inline Then WhilePaused(std::uint32_t pausedMs, std::uint32_t reminded, bool playerInGroup, std::uint32_t giveUpMs)
+    // The players of the group during the pause.
+    struct Players
     {
-        if (!playerInGroup || (giveUpMs && pausedMs >= giveUpMs))
+        bool here = false;
+        bool mayReturn = false;    // one lost the connection and is still in the group
+        std::uint32_t awayMs = 0;  // since the last one here
+    };
+
+    // Reminders come further and further apart: after 1, 3, 7, 15... minutes.
+    inline Then WhilePaused(std::uint32_t pausedMs, std::uint32_t reminded, Players const& players,
+                            std::uint32_t giveUpMs, std::uint32_t graceMs)
+    {
+        if (giveUpMs && pausedMs >= giveUpMs)
             return Then::End;
+        if (!players.here)
+            return players.mayReturn && players.awayMs < graceMs ? Then::Nothing : Then::End;
         std::uint64_t const nextMs = ((std::uint64_t(2) << std::min<std::uint32_t>(reminded, 20)) - 1) * 60000;
         return pausedMs >= nextMs ? Then::Remind : Then::Nothing;
     }

@@ -11,13 +11,18 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
+#include "CharacterCache.h"
+#include "CombatManager.h"
 #include "Creature.h"
 #include "Group.h"
 #include "Map.h"
 #include "MotionMaster.h"
+#include "ObjectAccessor.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
+#include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
 #include "Timer.h"
 
@@ -149,8 +154,44 @@ namespace
         return in;
     }
 
+    // Every creature the group fights, pets of players apart.
+    std::vector<DcBossImpasse::Enemy> Enemies(Player* bot)
+    {
+        std::unordered_map<ObjectGuid, uint32> health;
+        auto const add = [&health](Player* member)
+        {
+            for (auto const& [guid, ref] : member->GetCombatManager().GetPvECombatRefs())
+                if (Unit* const other = ref->GetOther(member); other && !other->IsControlledByPlayer())
+                    health[guid] = other->GetHealth();
+        };
+        add(bot);
+        if (Group* const group = bot->GetGroup())
+            for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+                if (Player* const member = ref->GetSource();
+                    member && member != bot && DcPartyState::SameInstance(member, bot))
+                    add(member);
+        std::vector<DcBossImpasse::Enemy> enemies;
+        enemies.reserve(health.size());
+        for (auto const& [guid, value] : health)
+            enemies.push_back({guid.GetRawValue(), value});
+        return enemies;
+    }
+
+    // One of the group is a player who is offline.
+    bool PlayerMayReturn(Player* bot)
+    {
+        Group* const group = bot->GetGroup();
+        if (!group)
+            return false;
+        for (Group::MemberSlot const& slot : group->GetMemberSlots())
+            if (!ObjectAccessor::FindConnectedPlayer(slot.guid) &&
+                !sPlayerbotAIConfig.IsInRandomAccountList(sCharacterCache->GetCharacterAccountIdByGuid(slot.guid)))
+                return true;
+        return false;
+    }
+
     // Whole sentences: DcChatText.h finds the players' language by them.
-    std::string Said(DcBossImpasse::Why why, std::string const& name, uint32 tries)
+    std::string Said(DcBossImpasse::Why why, std::string const& name, uint32 tries, uint32 minutes)
     {
         switch (why)
         {
@@ -160,6 +201,8 @@ namespace
                 return name + " keeps leaving the fight unharmed (" + std::to_string(tries) + " tries). Paused \xE2\x80\x94 Resume to try again, or say 'dc skip'.";
             case DcBossImpasse::Why::StartsOver:
                 return "The fight at " + name + " keeps starting over and gets nowhere (" + std::to_string(tries) + " tries). Paused \xE2\x80\x94 Resume to try again, or say 'dc skip'.";
+            case DcBossImpasse::Why::StandsStill:
+                return "The fight with " + name + " is not progressing: no enemy in it has lost ground for " + std::to_string(minutes) + " min. Paused \xE2\x80\x94 Resume to try again, or say 'dc skip'.";
             default:
                 return "I can't get the fight with " + name + " started. Paused \xE2\x80\x94 Resume to try again, or say 'dc skip'.";
         }
@@ -174,7 +217,7 @@ namespace
         uint32 const pullSetting = context->GetValue<uint32>(DcKey::PullSetting)->Get();
         bool const fastPulls = DcRun::Of(context).fastPulls;
         DcActionShared::DisableDungeonClear(ownerAI, reason);
-        if (ownerAI->GetRealPlayersInGroup().empty())
+        if (ownerAI->GetRealPlayersInGroup().empty() && !PlayerMayReturn(bot))
             return;
         DcRunState& run = DcRun::Of(context);
         run.keptInstance = bot->GetInstanceId();
@@ -185,10 +228,21 @@ namespace
     void WhilePaused(PlayerbotAI* ownerAI, DcRunState& run, uint32 now)
     {
         Player* const bot = ownerAI->GetBot();
-        bool const player = !ownerAI->GetRealPlayersInGroup().empty();
+        DcBossImpasse::Players players;
+        players.here = !ownerAI->GetRealPlayersInGroup().empty();
+        if (players.here)
+            run.impasseAwaySinceMs = 0;
+        else
+        {
+            if (!run.impasseAwaySinceMs)
+                run.impasseAwaySinceMs = now;
+            players.mayReturn = PlayerMayReturn(bot);
+            players.awayMs = getMSTimeDiff(run.impasseAwaySinceMs, now);
+        }
+        uint32 const graceMs = DcSettings::GetUInt(bot, "BossImpasseGraceSeconds") * IN_MILLISECONDS;
         uint32 const giveUpMs = DcSettings::GetUInt(bot, "BossImpasseGiveUpMinutes") * MINUTE * IN_MILLISECONDS;
-        switch (DcBossImpasse::WhilePaused(getMSTimeDiff(run.impasseSinceMs, now), run.impasseReminders, player,
-                                           giveUpMs))
+        switch (DcBossImpasse::WhilePaused(getMSTimeDiff(run.impasseSinceMs, now), run.impasseReminders, players,
+                                           giveUpMs, graceMs))
         {
             case DcBossImpasse::Then::Remind:
                 ++run.impasseReminders;
@@ -237,9 +291,11 @@ void DcBossImpasseWatch::Tick(PlayerbotAI* ownerAI)
     DcBossImpasse::Limits limits;
     limits.tries = DcSettings::GetUInt(bot, "BossImpasseTries");
     limits.waitMs = DcSettings::GetUInt(bot, "BossImpasseSeconds") * IN_MILLISECONDS;
-    if (!limits.tries && !limits.waitMs)
+    uint32 const fightMinutes = DcSettings::GetUInt(bot, "BossImpasseFightMinutes");
+    if (!limits.tries && !limits.waitMs && !fightMinutes)
     {
         run.bossImpasse = {};
+        run.bossFight = {};
         return;
     }
 
@@ -251,15 +307,20 @@ void DcBossImpasseWatch::Tick(PlayerbotAI* ownerAI)
         in = Look(bot, context, run, *next, deaths);
     in.now = now;
 
-    DcBossImpasse::Why const why = DcBossImpasse::Observe(run.bossImpasse, in, limits);
+    DcBossImpasse::Why why = DcBossImpasse::Observe(run.bossImpasse, in, limits);
+    bool const bossFight = in.target && !in.objective && in.targetFights && in.partyFights;
+    if (DcBossImpasse::FightStandsStill(run.bossFight, now, bossFight ? in.target : 0, in.progress + deaths.total,
+                                        bossFight && fightMinutes ? Enemies(bot) : std::vector<DcBossImpasse::Enemy>{},
+                                        fightMinutes * MINUTE * IN_MILLISECONDS))
+        why = DcBossImpasse::Why::StandsStill;
     if (why == DcBossImpasse::Why::Nothing)
         return;
 
-    std::string const said = Said(why, next->name, run.bossImpasse.tries);
+    std::string const said = Said(why, next->name, run.bossImpasse.tries, fightMinutes);
     std::string const cause = said.substr(0, said.rfind(" Paused "));
     LOG_INFO("playerbots.dungeonclear", "[DC:{}] boss impasse at {} ({} tries, {}s waited): {}", bot->GetName(),
              next->name, run.bossImpasse.tries, run.bossImpasse.waitedMs / IN_MILLISECONDS, cause);
-    if (ownerAI->GetRealPlayersInGroup().empty())
+    if (ownerAI->GetRealPlayersInGroup().empty() && !PlayerMayReturn(bot))
     {
         End(ownerAI, cause);
         return;
@@ -274,8 +335,11 @@ void DcBossImpasseWatch::Tick(PlayerbotAI* ownerAI)
     run.impasseSaid = said;
     run.impasseSinceMs = now;
     context->GetValue<DcPullContext&>(DcKey::PullContext)->Get().Reset();
-    bot->GetMotionMaster()->Clear();
-    bot->StopMovingOnCurrentPos();
+    if (!bot->IsInCombat())
+    {
+        bot->GetMotionMaster()->Clear();
+        bot->StopMovingOnCurrentPos();
+    }
     DcStatusPublisher::SendAddonMessage(ownerAI, "CHAT\t" + run.impasseSaid);
     DcActionShared::RefreshStatus(ownerAI);
 }

@@ -320,7 +320,7 @@ TEST(DcBossImpasse, RemindsLessAndLessThenEnds)
     std::uint32_t minute = 0;
     for (std::uint32_t ms = 0; ms <= 3600000; ms += 1000)
     {
-        Then const then = WhilePaused(ms, reminded, true, 600000);
+        Then const then = WhilePaused(ms, reminded, {.here = true}, 600000, 120000);
         if (then == Then::Remind)
         {
             ++reminded;
@@ -336,7 +336,73 @@ TEST(DcBossImpasse, RemindsLessAndLessThenEnds)
 
 TEST(DcBossImpasse, EndsAtOnceWithoutAPlayer)
 {
-    EXPECT_EQ(WhilePaused(0, 0, false, 600000), Then::End);
-    EXPECT_EQ(WhilePaused(0, 0, false, 0), Then::End);
-    EXPECT_EQ(WhilePaused(3599000, 6, true, 0), Then::Nothing);  // 0 = waits for ever
+    EXPECT_EQ(WhilePaused(0, 0, {}, 600000, 120000), Then::End);
+    EXPECT_EQ(WhilePaused(0, 0, {}, 0, 120000), Then::End);
+    EXPECT_EQ(WhilePaused(3599000, 6, {.here = true}, 0, 120000), Then::Nothing);  // 0 = waits for ever
+}
+
+TEST(DcBossImpasse, APlayerWhoLostTheConnectionHasTimeToComeBack)
+{
+    EXPECT_EQ(WhilePaused(30000, 0, {.mayReturn = true, .awayMs = 0}, 600000, 120000), Then::Nothing);
+    EXPECT_EQ(WhilePaused(90000, 0, {.mayReturn = true, .awayMs = 119000}, 600000, 120000), Then::Nothing);
+    EXPECT_EQ(WhilePaused(150000, 1, {.mayReturn = true, .awayMs = 120000}, 600000, 120000), Then::End);
+    EXPECT_EQ(WhilePaused(30000, 0, {.mayReturn = true, .awayMs = 0}, 600000, 0), Then::End);  // no grace
+    EXPECT_EQ(WhilePaused(600000, 3, {.mayReturn = true, .awayMs = 1000}, 600000, 120000), Then::End);
+}
+
+namespace
+{
+    // Samples a fight every second for `seconds`; the first second it stands still, or 0.
+    template <typename Enemies>
+    int StillAfter(FightClock& clock, int seconds, Enemies enemies, std::uint32_t deaths = 0)
+    {
+        for (int s = 1; s <= seconds; ++s)
+            if (FightStandsStill(clock, 1000u * s, 3976, deaths, enemies(s), 600000))
+                return s;
+        return 0;
+    }
+}
+
+// Both down to one point of health, which nothing takes: one shields and heals, and
+// the resurrection that should end it never comes.
+TEST(DcBossImpasse, SaysThatMograineAndWhitemaneStandStill)
+{
+    FightClock clock;
+    int const at = StillAfter(clock, 6300, [](int s)
+    {
+        std::uint32_t const whitemane = s < 60 ? 6000u - 100u * s : 1u;
+        return std::vector<Enemy>{{3976, 1}, {3977, whitemane}};
+    });
+    EXPECT_EQ(at, 60 + 600);
+}
+
+// Healed over and over, and beaten back to where she was: still no progress.
+TEST(DcBossImpasse, AHealThatIsBeatenOffAgainIsNoProgress)
+{
+    FightClock clock;
+    EXPECT_NE(StillAfter(clock, 900, [](int s) { return std::vector<Enemy>{{3977, 1u + (s % 20) * 50u}}; }), 0);
+}
+
+TEST(DcBossImpasse, ASlowFightIsLeftAlone)
+{
+    FightClock slow;  // one point every nine minutes
+    EXPECT_EQ(StillAfter(slow, 36000, [](int s) { return std::vector<Enemy>{{3976, 5000u - s / 540u}}; }), 0);
+
+    FightClock linked;  // the boss cannot be hurt, his guard can
+    EXPECT_EQ(StillAfter(linked, 3000, [](int s) { return std::vector<Enemy>{{3976, 100}, {5, 9000u - s}}; }), 0);
+
+    FightClock waves;  // nobody but the dead of each wave changes
+    for (std::uint32_t wave = 1; wave < 20; ++wave)
+        for (std::uint32_t s = 0; s < 500; ++s)
+            EXPECT_FALSE(FightStandsStill(waves, (wave * 500 + s) * 1000, 3976, wave, {{3976, 100}}, 600000));
+}
+
+TEST(DcBossImpasse, TheFightClockIsOffWithoutAFightOrALimit)
+{
+    FightClock clock;
+    for (std::uint32_t s = 1; s < 2000; ++s)
+    {
+        EXPECT_FALSE(FightStandsStill(clock, s * 1000, 0, 0, {{1, 1}}, 600000));
+        EXPECT_FALSE(FightStandsStill(clock, s * 1000, 3976, 0, {{1, 1}}, 0));
+    }
 }

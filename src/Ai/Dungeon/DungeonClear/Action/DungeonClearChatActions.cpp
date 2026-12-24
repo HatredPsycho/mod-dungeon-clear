@@ -617,6 +617,15 @@ bool DcSkipAction::Execute(Event event)
             stuck && stuck->entry == run.impasseAt)
         {
             run.OnResume();
+            // With him goes what opens him: a repeatable event would stay due with the
+            // guard nobody can reach still standing, and hold the tank there.
+            for (DungeonEvent const* ev :
+                 DungeonEventRegistry::Opening(bot->GetMapId(), DcDifficulty::Of(bot->GetMap()), stuck->entry))
+            {
+                uint32 const latchKey = DungeonEventExecutor::ConditionalLatchKey(ev->id);
+                AI_VALUE(std::unordered_set<uint32>&, DcKey::ClearedAnchors).insert(latchKey);
+                AI_VALUE(std::unordered_set<uint32>&, DcKey::Skipped).insert(latchKey);
+            }
             DcActionShared::SkipBoss(botAI, *stuck);
             return true;
         }

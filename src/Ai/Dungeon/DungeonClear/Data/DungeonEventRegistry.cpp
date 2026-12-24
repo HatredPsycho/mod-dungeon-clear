@@ -611,6 +611,13 @@ std::vector<DungeonEvent const*> DungeonEventRegistry::Conditional(uint32 mapId,
     return out;
 }
 
+std::vector<DungeonEvent const*> DungeonEventRegistry::Opening(uint32 mapId, DcDiffKey key, uint32 bossEntry)
+{
+    std::vector<DungeonEvent const*> out = Conditional(mapId, key);
+    std::erase_if(out, [bossEntry](DungeonEvent const* ev) { return ev->panelGatesBossEntry != bossEntry; });
+    return out;
+}
+
 bool DungeonEventRegistry::IsRoomAggroPreClear(DungeonEvent const& ev)
 {
     return ev.activation == EventActivation::Conditional &&

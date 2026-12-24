@@ -256,7 +256,9 @@ struct DcRunState
     std::string impasseSaid;
     uint32 impasseSinceMs = 0;
     uint32 impasseReminders = 0;
+    uint32 impasseAwaySinceMs = 0;  // no player online since (0 = one is)
     DcBossImpasse::Clock bossImpasse;
+    DcBossImpasse::FightClock bossFight;
     uint32 bossImpasseMs = 0;  // last sample
     std::unordered_set<uint32> givenUp;  // the skipped bosses nobody asked to skip, for the run log;
                                          // kept with the skipped ones. Survives Reset()
@@ -928,6 +930,8 @@ struct DcRunState
         impasseSaid.clear();
         impasseSinceMs = 0;
         impasseReminders = 0;
+        impasseAwaySinceMs = 0;
+        bossFight = {};
         bossImpasse = {};
     }
 };

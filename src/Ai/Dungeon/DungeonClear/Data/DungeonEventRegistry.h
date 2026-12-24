@@ -988,6 +988,9 @@ public:
     // the bot's map in hand and must pass its difficulty key (DcDifficulty::Of).
     static std::vector<DungeonEvent const*> Conditional(uint32 mapId, DcDiffKey key);
 
+    // Those of them that open the way to `bossEntry` (PanelBeforeBoss).
+    static std::vector<DungeonEvent const*> Opening(uint32 mapId, DcDiffKey key, uint32 bossEntry);
+
     // --- Room-aggro pre-clear (milestone 3) ------------------------------
 
     // True if `ev` is a room-aggro PRE-CLEAR event: a Conditional gate whose lone
