@@ -70,6 +70,7 @@
 #include "SpellInfo.h"
 #include "Config.h"
 #include "TestRun/DcTestComp.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcBossImpasseWatch.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRealRunTracker.h"
 #include <cstring>
@@ -1095,6 +1096,19 @@ public:
     }
 };
 
+// Deaths are what DcBossImpasseWatch takes for progress at an objective.
+class DungeonClearImpasseDeathScript : public UnitScript
+{
+public:
+    DungeonClearImpasseDeathScript() : UnitScript("DungeonClearImpasseDeathScript", true, {UNITHOOK_ON_UNIT_DEATH}) {}
+
+    void OnUnitDeath(Unit* unit, Unit* /*killer*/) override
+    {
+        if (DcModule::IsEnabled())
+            DcBossImpasseWatch::NoteDeath(unit);
+    }
+};
+
 // WORKAROUND for the Sunken Temple (map 109) Shade of Eranikus event holding the
 // party in combat forever — the same class of bug as the Zul'Farrak stray-summon
 // hook above, and likewise unfixable for us in core. instance_sunken_temple.cpp's
@@ -1544,6 +1558,7 @@ void AddSC_dungeon_clear_module()
     new DungeonClearZfStraySummonScript();
     new DungeonClearStratFallenCritterScript();
     new DungeonClearIronHallGuardianScript();
+    new DungeonClearImpasseDeathScript();
     new DungeonClearEranikusCombatReleaseScript();
     new DungeonClearScriptlessCreditScript();
 

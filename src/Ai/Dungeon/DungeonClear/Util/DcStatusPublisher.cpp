@@ -60,6 +60,7 @@
 #include "Ai/Dungeon/DungeonClear/Util/ChunkedPathfinder.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcCombatFlag.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcBlockWatch.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcBossImpasseWatch.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRezRecovery.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcSmartRest.h"
 #include "Ai/Dungeon/DungeonClear/Util/DungeonEventExecutor.h"
@@ -637,6 +638,7 @@ void DcStatusPublisher::TickStatusPushes(uint32 diff)
             // place. "addon" param suppresses the chat echo.
             botAI->DoSpecificAction("dc bosses", Event("dc push", "addon"), true);
 
+        DcBossImpasseWatch::Tick(botAI);
         // Last: it may move the run on to another boss.
         DcBlockWatch::Tick(botAI);
     }

@@ -339,10 +339,12 @@ namespace
         // --- Blackrock Depths (230): the Lyceum's Anvilrage Reservists --------
         //
         // Class 3, by arithmetic. Every one of the map's 236 Anvilrage
-        // Reservists (8901) has spawntimesecs = 0, so with Corpse.Decay.NORMAL at
-        // 60 each respawns about a minute after it dies (Creature::Update), and
-        // 232 of them stand in the Lyceum. Holding that room empty would take 3.9
-        // kills a second, sustained, at any DPS. The respawn is intended (AC #1773
+        // Reservists (8901) had spawntimesecs = 0 in the original data, so with
+        // Corpse.Decay.NORMAL at 60 each came back about a minute after it died
+        // (Creature::Update), and 232 of them stand in the Lyceum. Holding that room
+        // empty would take 3.9 kills a second, sustained, at any DPS. The CoA data
+        // now gives them 7200s: they stay dead for the run, and 232 is still a room
+        // to cross. The short respawn was intended (AC #1773
         // set it): the Lyceum is a room to cross under pressure on the way to its
         // Flame Keepers and braziers, not one to clear, and a picker that walks to
         // the nearest Reservist, kills it and picks its replacement never leaves.

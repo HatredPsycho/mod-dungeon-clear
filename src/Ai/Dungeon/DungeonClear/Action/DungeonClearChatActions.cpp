@@ -719,6 +719,27 @@ bool DcSkipAction::Execute(Event event)
         return false;
     }
 
+    // The run paused itself at this boss: he is what the player leaves behind, even
+    // when the event that should open him is still due. Leaving him lifts the pause.
+    if (DcRunState& run = DcRun::Of(context); run.paused && run.impasseAt)
+        if (std::optional<DungeonBossInfo> const stuck =
+                AI_VALUE(std::optional<DungeonBossInfo>, DcKey::NextDungeonBoss);
+            stuck && stuck->entry == run.impasseAt)
+        {
+            run.OnResume();
+            // With him goes what opens him: a repeatable event would stay due with the
+            // guard nobody can reach still standing, and hold the tank there.
+            for (DungeonEvent const* ev :
+                 DungeonEventRegistry::Opening(bot->GetMapId(), DcDifficulty::Of(bot->GetMap()), stuck->entry))
+            {
+                uint32 const latchKey = DungeonEventExecutor::ConditionalLatchKey(ev->id);
+                AI_VALUE(std::unordered_set<uint32>&, DcKey::ClearedAnchors).insert(latchKey);
+                AI_VALUE(std::unordered_set<uint32>&, DcKey::Skipped).insert(latchKey);
+            }
+            DcActionShared::SkipBoss(botAI, *stuck);
+            return true;
+        }
+
     // A due off-path CONDITIONAL event preempts the boss pull (trigger rel 31),
     // so a `dc skip` while one is active should retire THAT event — latch its
     // synthetic key cleared+skipped so it stops firing — rather than skipping the
@@ -1404,7 +1425,7 @@ bool DcGoAction::Execute(Event event)
 
     // Explicitly targeting a boss is a "go now" intent — clear any pause so the
     // tank actually starts moving toward it instead of holding.
-    DcRun::Of(context).paused = false;
+    DcRun::Of(context).OnResume();
     // Abort any in-flight pull on the old target before routing to the new one.
     ResetPullTransient(context);
 

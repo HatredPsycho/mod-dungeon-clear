@@ -503,6 +503,73 @@ DungeonClear.WaitAtBoss = 0
 DungeonClear.UnreachableBossTimeout = 60
 
 #
+#    DungeonClear.BossImpasseTries
+#        How many fights in a row a boss may leave without having lost any
+#        health before the tank stops, says why in party chat and pauses the
+#        run. Resume tries again; `dc skip` leaves the boss. The run never
+#        goes on by itself. Only fights that start from where the boss is
+#        pulled count, and one is forgotten after ten minutes. At an
+#        objective, a fight that ends without a kill counts, and so does an
+#        event that starts over with the same enemies back on their feet.
+#        A group of bots alone ends its run instead of pausing.
+#            0 = no such limit
+#
+#        Default: 5
+#
+
+DungeonClear.BossImpasseTries = 5
+
+#
+#    DungeonClear.BossImpasseSeconds
+#        How long (seconds) the tank stands at a boss without a fight before it
+#        stops in the same way: a boss that something still hides or protects,
+#        or a pull that never starts. Resting, looting, resurrections, events
+#        and waits for a player do not count.
+#            0 = no such limit
+#
+#        Default: 180
+#
+
+DungeonClear.BossImpasseSeconds = 180
+
+#
+#    DungeonClear.BossImpasseFightMinutes
+#        How long (minutes) a fight with a boss may go on without any enemy in
+#        it dying or dropping below its lowest health so far, before the run
+#        stops the same way. A slow fight is never stopped: one point of
+#        health less, or one enemy dead, starts the clock again.
+#            0 = no such limit
+#
+#        Default: 10
+#
+
+DungeonClear.BossImpasseFightMinutes = 10
+
+#
+#    DungeonClear.BossImpasseGiveUpMinutes
+#        How long (minutes) a run paused by one of the limits above waits
+#        for a player to answer before Dungeon Clear turns itself off. The
+#        bots stay in the group, and `dc on` takes the run up again. The
+#        reason is said again after 1, 3 and 7 minutes, whatever
+#        DungeonClear.UnreachableBossTimeout is.
+#            0 = wait for ever
+#
+#        Default: 10
+#
+
+DungeonClear.BossImpasseGiveUpMinutes = 10
+
+#
+#    DungeonClear.BossImpasseGraceSeconds
+#        How long (seconds) such a paused run is kept when its last player
+#        loses the connection. A player who leaves the group ends it at once.
+#
+#        Default: 120
+#
+
+DungeonClear.BossImpasseGraceSeconds = 120
+
+#
 #    DungeonClear.PartyMaxSpread
 #        Max distance (yards) the tank may lead a party member while clearing
 #        before it holds its advance and waits for everyone to catch up. Lower
