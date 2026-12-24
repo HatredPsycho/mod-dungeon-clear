@@ -99,8 +99,12 @@ namespace DcStrategyGate
     void EndRunLeftBehind(Player* bot)
     {
         PlayerbotAI* const botAI = DcModule::IsEnabled() && bot ? GET_PLAYERBOT_AI(bot) : nullptr;
-        if (botAI && DcLeaderElection::LeftInstance(DcRun::Of(botAI).runInstance, bot->GetInstanceId()))
+        if (!botAI)
+            return;
+        if (DcLeaderElection::LeftInstance(DcRun::Of(botAI).runInstance, bot->GetInstanceId()))
             EndRun(botAI);
+        // An escort's boost taken along by a tank whose run ended on its way out.
+        bot->UpdateSpeed(MOVE_RUN, /*forced*/ true);
     }
 
     bool GroupUsesDungeonClear(Player* bot)

@@ -42,6 +42,7 @@
 #include "Ai/Dungeon/DungeonClear/Util/DungeonPathFollower.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcLeaderElection.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRealRunTracker.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcSocialQuarantine.h"
 #include "Ai/Dungeon/DungeonClear/Value/DungeonBossesValue.h"
 #include "Ai/Dungeon/DungeonClear/Value/DungeonClearStateValues.h"
 #include "Playerbots.h"
@@ -363,8 +364,10 @@ namespace
         ResetForResume(context);
         ApplyPullSetting(tank, context, 2u);
         DcStatusPublisher::UnmarkActiveTank(tank->GetGUID());
-        if (tank->IsInWorld())
-            HaltAllMovement(tank);
+        if (!tank->IsInWorld())
+            return;  // its speed is read again where it arrives (DcStrategyGate::EndRunLeftBehind)
+        HaltAllMovement(tank);
+        tank->UpdateSpeed(MOVE_RUN, /*forced*/ true);
     }
 
     // `dc on` for `starter`: the group's other runs on this map end (its first tank was dead, and rises later).
@@ -384,12 +387,27 @@ namespace
             }
         for (int const i : DcLeaderElection::RunsToEnd(tanks, starter->GetGUID().GetRawValue()))
         {
+            PlayerbotAI* const ai = GET_PLAYERBOT_AI(members[i]);
             LOG_INFO("playerbots.dungeonclear", "[DC:{}] run ended: {} starts one", members[i]->GetName(),
                      starter->GetName());
-            DcRealRunTracker::End(GET_PLAYERBOT_AI(members[i]), "another tank starts a run");
-            EndQuietly(members[i], GET_PLAYERBOT_AI(members[i])->GetAiObjectContext());
+            DcRunWing::Inherit(DcRun::Of(GET_PLAYERBOT_AI(starter)).runWing, DcRun::Of(ai).runWing,
+                               starter->GetInstanceId());
+            DcActionShared::EndRun(ai, group, starter, "another tank starts a run");
         }
     }
+}
+
+void DcActionShared::EndRun(PlayerbotAI* tankAI, Group* group, Player* there, std::string const& reason)
+{
+    DcRealRunTracker::End(tankAI, reason);
+    EndQuietly(tankAI->GetBot(), tankAI->GetAiObjectContext());
+    if (!there || !there->IsInWorld())
+        return;
+    DcSocialQuarantine::ReleaseAll(there);
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        if (Player* const member = ref->GetSource();
+            member && member->IsInWorld() && member->GetMap() == there->GetMap() && GET_PLAYERBOT_AI(member))
+            member->UpdateSpeed(MOVE_RUN, /*forced*/ true);  // the escort's boost, as in DisableDungeonClear
 }
 
 bool DcOnAction::Execute(Event event)

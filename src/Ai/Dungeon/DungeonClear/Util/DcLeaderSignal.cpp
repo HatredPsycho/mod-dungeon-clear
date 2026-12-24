@@ -70,6 +70,7 @@
 #include "Ai/Dungeon/DungeonClear/DcValueKeys.h"
 #include "Ai/Dungeon/DungeonClear/DcRunState.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
+#include "TestRun/DcTestRunManager.h"
 
 namespace
 {
@@ -502,9 +503,9 @@ namespace
             DcStatusPublisher::SendAddonMessage(GET_PLAYERBOT_AI(anyBot),
                                                 "CHAT\t" + owner->GetName() +
                                                     " has left the group: the clear has no tank bot any more.");
-        run.runGroup = now;
-        if (owner->IsInWorld())  // else on its way out: the strategy gate ends the run when it arrives
-            DcActionShared::DisableDungeonClear(ownerAI, "Dungeon clear disabled.");
+        // Not DisableDungeonClear: it would tell the group the tank is in now.
+        DcActionShared::EndRun(ownerAI, group, anyBot, "the tank left the group");
+        DcTestRunManager::Instance().OnRunDisabled(owner, "the tank left the group");
         return true;
     }
 }
