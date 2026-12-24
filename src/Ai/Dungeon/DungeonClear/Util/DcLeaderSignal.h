@@ -39,7 +39,9 @@ public:
     static Player* FindLeaderTank(Player* reference);
 
     // Gives each raid run to the Main Tank named since it started, once the raid
-    // is out of combat. World thread, once a second.
+    // is out of combat, and each run whose tank left the group to the tank the
+    // group has left. World thread, every tick: a tank on its way out of the
+    // dungeon loses its run there.
     static void HandOverRuns();
 
     // True when `bot` is the elected dungeon-clear leader for its group (see

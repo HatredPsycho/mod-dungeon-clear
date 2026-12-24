@@ -510,6 +510,8 @@ bool DcOnAction::Execute(Event event)
     // DcRunState). Map::IsDungeon() was verified above, so this is the honest
     // map type, stamped once for the run session.
     DcRun::Of(context).raidRun = bot->GetMap()->IsRaid();
+    DcRun::Of(context).runGroup = bot->GetGroup() ? bot->GetGroup()->GetGUID() : ObjectGuid::Empty;
+    DcRun::Of(context).runInstance = bot->GetInstanceId();
     // Register this tank with the event-driven status pusher so the server
     // begins emitting STATUS packets on state transitions (replacing the
     // addon's old 2s poll). The matching UnmarkActiveTank lives in every
@@ -613,11 +615,17 @@ void DcActionShared::HandOverRun(PlayerbotAI* from, PlayerbotAI* to)
     DcSettings::MoveRun(oldTank->GetGUID(), newTank->GetGUID());
 
     uint32 const pullSetting = was->GetValue<uint32>(DcKey::PullSetting)->Get();
+    bool const paused = DcRun::Of(was).paused;
+    std::string const pauseReason = DcRun::Of(was).pauseReason;
+    ObjectGuid const pausedDoor = DcRun::Of(was).pausedDoor;
     EndQuietly(oldTank, was);
 
     DcRun::Of(now).enabled = true;
     ResetForResume(now);
     ApplyPullSetting(newTank, now, pullSetting);
+    DcRun::Of(now).paused = paused;
+    DcRun::Of(now).pauseReason = pauseReason;
+    DcRun::Of(now).pausedDoor = pausedDoor;
     now->GetValue<std::vector<DungeonBossInfo>>(DcKey::DungeonBosses)->Reset();
     now->GetValue<std::optional<DungeonBossInfo>>(DcKey::NextDungeonBoss)->Reset();
     if (!to->HasStrategy("dungeon clear", BOT_STATE_NON_COMBAT))
@@ -626,9 +634,13 @@ void DcActionShared::HandOverRun(PlayerbotAI* from, PlayerbotAI* to)
         to->ChangeStrategy("+dungeon clear combat", BOT_STATE_COMBAT);
     DcStatusPublisher::MarkActiveTank(newTank->GetGUID());
 
-    LOG_INFO("playerbots.dungeonclear", "[DC:{}] Main Tank named: takes the run over from {}", newTank->GetName(),
-             oldTank->GetName());
-    DcStatusPublisher::SendAddonMessage(to, "CHAT\t" + newTank->GetName() + " is Main Tank and leads the clear now.");
+    LOG_INFO("playerbots.dungeonclear", "[DC:{}] takes the run over from {}", newTank->GetName(), oldTank->GetName());
+    if (oldTank->GetGroup() != newTank->GetGroup())
+        DcStatusPublisher::SendAddonMessage(to, "CHAT\t" + oldTank->GetName() + " has left: " + newTank->GetName() +
+                                                    " leads the clear now.");
+    else
+        DcStatusPublisher::SendAddonMessage(to, "CHAT\t" + newTank->GetName() +
+                                                    " is Main Tank and leads the clear now.");
     RefreshStatus(to);
 }
 

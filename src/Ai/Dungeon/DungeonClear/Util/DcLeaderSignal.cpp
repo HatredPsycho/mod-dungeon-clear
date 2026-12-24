@@ -37,6 +37,7 @@
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
 #include "Group.h"
+#include "GroupMgr.h"
 #include "ItemTemplate.h"
 #include "LootMgr.h"
 #include "Log.h"
@@ -445,10 +446,79 @@ Player* DcLeaderSignal::FindLeaderTank(Player* reference)
     return leader;
 }
 
+namespace
+{
+    // The tank bot that goes on with a run of `group` in this instance: the elected one, else one to be raised.
+    Player* FindHeir(Group* group, uint32 instanceId, Player*& anyBot)
+    {
+        Player* dead = nullptr;
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        {
+            Player* const member = ref->GetSource();
+            if (!member || !member->IsInWorld() || member->GetInstanceId() != instanceId || !GET_PLAYERBOT_AI(member))
+                continue;
+            anyBot = member;
+            if (!PlayerbotAI::IsTank(member))
+                continue;
+            if (member->IsAlive())
+                return DcLeaderSignal::FindLeaderTank(member);
+            dead = member;
+        }
+        return dead;
+    }
+
+    // The tank that started the run is no longer of its group. True when it was, and the run is settled.
+    bool SettleRunOfLeaver(Player* owner, PlayerbotAI* ownerAI)
+    {
+        DcRunState& run = DcRun::Of(ownerAI);
+        ObjectGuid const now = owner->GetGroup() ? owner->GetGroup()->GetGUID() : ObjectGuid::Empty;
+        if (!run.enabled || run.runGroup == now)
+            return false;
+        Group* const group = run.runGroup ? sGroupMgr->GetGroupByGUID(run.runGroup.GetCounter()) : nullptr;
+        if (!group)
+        {
+            run.runGroup = now;  // alone until now, or the group is no more: the run is still this tank's
+            return false;
+        }
+
+        Player* anyBot = nullptr;
+        Player* const heir = FindHeir(group, run.runInstance, anyBot);
+        PlayerbotAI* const heirAI = heir ? GET_PLAYERBOT_AI(heir) : nullptr;
+        if (heirAI && DcRun::Of(heirAI).enabled)
+        {
+            run.runGroup = now;  // that group has a run of its own
+            return false;
+        }
+        if (DcLeaderElection::OwnerLeft(run.runGroup.GetRawValue(), now.GetRawValue(), heirAI != nullptr) ==
+            DcLeaderElection::Left::HandOver)
+        {
+            uint64 const key = run.runGroup.GetRawValue();
+            DcActionShared::HandOverRun(ownerAI, heirAI);
+            std::lock_guard<std::mutex> lock(g_leaderCacheMutex);
+            g_leaderCache.erase({key, LeaderCacheMapKey(heir)});
+            return true;
+        }
+        if (anyBot)
+            DcStatusPublisher::SendAddonMessage(GET_PLAYERBOT_AI(anyBot),
+                                                "CHAT\t" + owner->GetName() +
+                                                    " has left the group: the clear has no tank bot any more.");
+        run.runGroup = now;
+        if (owner->IsInWorld())  // else on its way out: the strategy gate ends the run when it arrives
+            DcActionShared::DisableDungeonClear(ownerAI, "Dungeon clear disabled.");
+        return true;
+    }
+}
+
 void DcLeaderSignal::HandOverRuns()
 {
     for (ObjectGuid const guid : DcStatusPublisher::ActiveTanks())
     {
+        // Connected, not in the world: a tank removed from its group may be on its way out already.
+        Player* const connected = ObjectAccessor::FindConnectedPlayer(guid);
+        if (PlayerbotAI* const ai = connected ? GET_PLAYERBOT_AI(connected) : nullptr)
+            if (SettleRunOfLeaver(connected, ai))
+                continue;
+
         Player* const owner = ObjectAccessor::FindPlayer(guid);
         Group* const group = owner ? owner->GetGroup() : nullptr;
         PlayerbotAI* const ownerAI = owner ? GET_PLAYERBOT_AI(owner) : nullptr;

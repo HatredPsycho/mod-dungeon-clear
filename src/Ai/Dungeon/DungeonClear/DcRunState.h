@@ -83,6 +83,12 @@ struct DcRunState
     // one honest fact of the run session, cleared with it by Reset().
     bool        raidRun = false;
 
+    // Whose run it is and where, stamped by `dc on`: the group and the instance.
+    // The tank that leaves either one does not take the run along
+    // (DcLeaderSignal::HandOverRuns, EndRunLeftBehind).
+    ObjectGuid  runGroup;
+    uint32      runInstance = 0;
+
     // Short human phrase describing WHY the run is paused, for the status panel to
     // tell a manual `dc pause` apart from a door auto-pause. Set at each pause site
     // the moment `paused` flips true; read only while paused. Empty falls back to a

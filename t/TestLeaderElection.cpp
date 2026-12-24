@@ -51,7 +51,7 @@ namespace
             bots[who].tank.ownsRun = true;
         }
 
-        // What DcLeaderSignal::HandOverRuns does each second.
+        // What DcLeaderSignal::HandOverRuns does for a Main Tank named on the way.
         bool HandOver(bool busy)
         {
             std::vector<DcLeaderElection::Tank> tanks;
@@ -66,6 +66,21 @@ namespace
             for (int i = 0; to >= 0 && i < static_cast<int>(who.size()); ++i)
                 who[i]->tank.ownsRun = i == to;
             return to >= 0;
+        }
+
+        // The first bot leaves the group, then HandOverRuns looks at its run.
+        Bot Leave()
+        {
+            Bot owner = bots.front();
+            bots.erase(bots.begin());
+            std::uint64_t const group = 7;
+            int const heir = bots.empty() ? -1 : 0;
+            DcLeaderElection::Left const left = DcLeaderElection::OwnerLeft(group, 0, heir >= 0);
+            if (left == DcLeaderElection::Left::HandOver)
+                bots[heir].tank.ownsRun = true;
+            if (left != DcLeaderElection::Left::No)
+                owner.tank.ownsRun = false;
+            return owner;
         }
 
         std::string LeaderName() const { return Leader() ? Leader()->name : ""; }
@@ -139,6 +154,32 @@ TEST(DcLeaderElectionTest, OneRunPerGroupWhenAnotherTankStartsOne)
         party.bots[0].tank.guid = 1;  // nor by its guid
         EXPECT_EQ(party.LeaderName(), "second") << "raid " << isRaid;
     }
+}
+
+TEST(DcLeaderElectionTest, TheRunStaysWithTheGroupItsTankLeaves)
+{
+    for (bool const isRaid : {true, false})
+    {
+        Party party = TwoTanks(isRaid);
+        Bot const gone = party.Leave();
+        EXPECT_FALSE(gone.tank.ownsRun);
+        EXPECT_EQ(party.LeaderName(), "second");
+        EXPECT_TRUE(party.FollowsTheClear()) << "raid " << isRaid;
+
+        EXPECT_FALSE(party.Leave().tank.ownsRun) << "nobody to go on: it ends, it does not go along";
+    }
+    using DcLeaderElection::Left;
+    EXPECT_EQ(DcLeaderElection::OwnerLeft(7, 7, true), Left::No);
+    EXPECT_EQ(DcLeaderElection::OwnerLeft(0, 7, true), Left::No) << "a run started alone";
+    EXPECT_EQ(DcLeaderElection::OwnerLeft(7, 9, false), Left::End);
+}
+
+TEST(DcLeaderElectionTest, ARunEndsInAnotherInstance)
+{
+    EXPECT_TRUE(DcLeaderElection::LeftInstance(100, 101));
+    EXPECT_FALSE(DcLeaderElection::LeftInstance(100, 100));
+    EXPECT_FALSE(DcLeaderElection::LeftInstance(100, 0)) << "on the way";
+    EXPECT_FALSE(DcLeaderElection::LeftInstance(0, 101)) << "no run";
 }
 
 TEST(DcLeaderElectionTest, TheMainTankOfTheRaidStartsTheRun)

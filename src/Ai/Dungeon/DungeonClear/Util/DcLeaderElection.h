@@ -53,6 +53,27 @@ namespace DcLeaderElection
         return out;
     }
 
+    // The tank that owns the run has left the group: `heir` when that group still has a tank here to go on with it.
+    enum class Left
+    {
+        No,
+        HandOver,
+        End
+    };
+
+    inline Left OwnerLeft(std::uint64_t runGroup, std::uint64_t ownerGroup, bool heir)
+    {
+        if (!runGroup || runGroup == ownerGroup)
+            return Left::No;
+        return heir ? Left::HandOver : Left::End;
+    }
+
+    // A run belongs to its instance: 0 is the way there (a loading screen, the open world), decided elsewhere.
+    inline bool LeftInstance(std::uint32_t runInstance, std::uint32_t instance)
+    {
+        return runInstance && instance && runInstance != instance;
+    }
+
     // The tank a run goes over to, or -1: the raid's Main Tank, when another tank owns the run. `busy` while the run
     // is paused, pulling or fighting: its owner keeps it until then, so that the bots always have a tank to follow.
     inline int HandOverTo(std::vector<Tank> const& tanks, bool isRaid, bool busy)
