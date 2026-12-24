@@ -34,6 +34,11 @@ public:
     // Whether `bot` may be borrowed now; when not, `why` says what holds it.
     virtual bool IsWorldBotAvailable(Player* bot, std::string* why) = 0;
 
+    // Whether an activity of the living world (an event, a simulated dungeon on its
+    // way to the entrance) has `guid`: it teleports the bot or logs it out in a few
+    // minutes, whatever the bot does by then. World thread only.
+    virtual bool IsTakenByWorld(ObjectGuid /*guid*/) { return false; }
+
     // Whether `bot` plays in an active arena team, which waits for it as long as
     // it is lent: borrowed only when nobody else can fill the place.
     virtual bool IsKeptForArena(Player* bot) = 0;
