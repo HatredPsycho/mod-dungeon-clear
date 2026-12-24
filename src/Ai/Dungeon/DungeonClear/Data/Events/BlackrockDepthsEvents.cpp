@@ -1575,9 +1575,11 @@ void RegisterBlackrockDepthsRoster(std::vector<BossRosterPatch>& t)
             { 9502, 13 },  // Phalanx
             // --- the Upper City on its normal-difficulty slots, everywhere ---
             // On the CoA heroic/mythic runs BossSpawnIndex comes out of another
-            // encounter set: no Hurley, Phalanx, Ribbly, Plugger or The Seven,
-            // and a short Upper City list on bits 0-4 (Flamelash 1, Magmus 3,
-            // Thaurissan 4: DungeonEncounter rows 36050-36054, difficulty 2).
+            // encounter set: no Hurley, Phalanx, Ribbly or Plugger, and on a
+            // server without the Mythic encounter update a short Upper City list
+            // on bits 0-4 (Flamelash 1, Magmus 3, Thaurissan 4: DungeonEncounter
+            // rows 36050-36054, difficulty 2) shared with Prison bosses, see
+            // DcBossDone.h. With it they have their normal bits, 15 to 18.
             // Ordered by those bits, the re-added Plugger (no bit to inherit:
             // key 0) and Flamelash (1) came FIRST, before the Shadowforge Lock
             // and the whole bar, so the tank walked to Plugger's camp past a

@@ -65,6 +65,7 @@
 #include "Ai/Dungeon/DungeonClear/Data/DungeonBossInfo.h"
 #include "Ai/Dungeon/DungeonClear/Data/DungeonEventRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Data/RoomAggroRegistry.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcBossDone.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTickMemo.h"
 #include "Ai/Dungeon/DungeonClear/Util/DungeonEventExecutor.h"
 #include "Ai/Dungeon/DungeonClear/DcPullContext.h"
@@ -1254,6 +1255,63 @@ namespace
     // Written from the map's update thread, read from any bot's: locked.
     std::mutex gScriptlessCreditsLock;
     std::unordered_map<uint32, uint32> gScriptlessCredits;
+
+    // instance id -> the bosses credited there. Same writers and readers.
+    std::mutex gCreditedKillsLock;
+    std::unordered_map<uint32, std::unordered_set<uint32>> gCreditedKills;
+}
+
+void DcTargeting::NoteCreditedKill(uint32 instanceId, uint32 entry)
+{
+    if (!instanceId || !entry)
+        return;
+    std::lock_guard<std::mutex> guard(gCreditedKillsLock);
+    gCreditedKills[instanceId].insert(entry);
+}
+
+void DcTargeting::ForgetCreditedKills(uint32 instanceId)
+{
+    std::lock_guard<std::mutex> guard(gCreditedKillsLock);
+    gCreditedKills.erase(instanceId);
+}
+
+uint32 DcTargeting::CreditedKills(uint32 instanceId)
+{
+    std::lock_guard<std::mutex> guard(gCreditedKillsLock);
+    auto const it = gCreditedKills.find(instanceId);
+    return it == gCreditedKills.end() ? 0u : static_cast<uint32>(it->second.size());
+}
+
+bool DcTargeting::BossKillSeen(Map* map, uint32 entry)
+{
+    if (!map)
+        return false;
+    {
+        std::lock_guard<std::mutex> guard(gCreditedKillsLock);
+        auto const it = gCreditedKills.find(map->GetInstanceId());
+        if (it != gCreditedKills.end() && it->second.count(entry))
+            return true;
+    }
+    return BossSpawnsDone(map, entry);
+}
+
+bool DcTargeting::BossDone(Map* map, uint32 entry, uint32 encounterIndex, bool sharedIndex, uint32 mask)
+{
+    switch (DcBossDone::Read(encounterIndex, sharedIndex, mask))
+    {
+        case DcBossDone::Bit::Alive:
+            return false;
+        case DcBossDone::Bit::Dead:
+            return true;
+        default:
+            return BossKillSeen(map, entry);
+    }
+}
+
+bool DcTargeting::BossDone(Map* map, DungeonBossInfo const& info, uint32 mask)
+{
+    return info.kind == DungeonAnchorKind::Boss &&
+           BossDone(map, info.entry, info.encounterIndex, info.sharedIndex, mask);
 }
 
 void DcTargeting::NoteScriptlessCredit(uint32 instanceId, uint32 encounterIndex)

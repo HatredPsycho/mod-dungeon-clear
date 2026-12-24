@@ -361,6 +361,12 @@ TEST(DcRunWingTest, WyrmthalakDownCompletesLbrs)
     EXPECT_TRUE(DcRunWing::TerminalDone(lbrs, lower, 0u, true));
     // UBRS bits never complete LBRS.
     EXPECT_FALSE(DcRunWing::TerminalDone(lbrs, lower, 0x3E00u, false));
+    // His bit shared with another boss: only his own death ends the wing.
+    std::vector<DungeonBossInfo> shared = lower;
+    for (DungeonBossInfo& b : shared)
+        b.sharedIndex = true;
+    EXPECT_FALSE(DcRunWing::TerminalDone(lbrs, shared, 1u << 8, false));
+    EXPECT_TRUE(DcRunWing::TerminalDone(lbrs, shared, 1u << 8, true));
 }
 
 TEST(DcRunWingTest, TerminalRuleNeedsATerminalInTheList)

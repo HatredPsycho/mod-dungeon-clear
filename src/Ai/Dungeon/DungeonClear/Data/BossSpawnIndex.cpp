@@ -12,9 +12,11 @@
 #include "DBCStores.h"
 #include "DBCStructure.h"
 #include "ObjectMgr.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcBossDone.h"
 
 std::unordered_map<uint64, std::vector<DungeonBossInfo>> BossSpawnIndex::_store;
 std::unordered_map<uint64, std::vector<ObjectGuid::LowType>> BossSpawnIndex::_spawnIds;
+std::unordered_map<uint64, uint32> BossSpawnIndex::_sharedNumbers;
 std::once_flag BossSpawnIndex::_once;
 
 std::vector<DungeonBossInfo> const& BossSpawnIndex::Get(uint32 mapId, Difficulty difficulty)
@@ -35,6 +37,13 @@ std::vector<ObjectGuid::LowType> const& BossSpawnIndex::SpawnIds(uint32 mapId, u
     if (it == _spawnIds.end())
         return empty;
     return it->second;
+}
+
+uint32 BossSpawnIndex::SharedNumbers(uint32 mapId, Difficulty difficulty)
+{
+    EnsureBuilt();
+    auto const it = _sharedNumbers.find(MakeKey(mapId, difficulty));
+    return it == _sharedNumbers.end() ? 0u : it->second;
 }
 
 void BossSpawnIndex::EnsureBuilt()
@@ -88,6 +97,13 @@ void BossSpawnIndex::Build()
     if (byCreditEntry.empty())
         return;
 
+    std::unordered_map<uint64, std::vector<std::pair<uint32, uint32>>> numbers;
+    for (auto const& [entry, row] : byCreditEntry)
+        numbers[MakeKey(row.mapId, row.difficulty)].emplace_back(row.encounterIndex, entry);
+    for (auto const& [key, encounters] : numbers)
+        if (uint32 const shared = DcBossDone::SharedNumbers(encounters))
+            _sharedNumbers[key] = shared;
+
     // 2. Walk every creature spawn once. For each spawn whose entry matches a
     //    boss credit entry on its mapId, record it.
     CreatureDataContainer const& spawns = sObjectMgr->GetAllCreatureData();
@@ -135,31 +151,11 @@ void BossSpawnIndex::Build()
         }
     }
 
-    // 3. Sort each bucket by encounter index; deduplicate by entry (keep the
-    //    first spawn — there is usually only one per dungeon).
-    for (auto& kv : _store)
+    // 3. One row per boss, in encounter order. There is usually only one spawn;
+    //    of several, the first is kept.
+    for (auto& [key, rows] : _store)
     {
-        auto& v = kv.second;
-        std::sort(v.begin(), v.end(),
-                  [](DungeonBossInfo const& a, DungeonBossInfo const& b)
-                  { return a.encounterIndex < b.encounterIndex; });
-
-        std::vector<DungeonBossInfo> deduped;
-        deduped.reserve(v.size());
-        for (auto const& info : v)
-        {
-            bool seen = false;
-            for (auto const& kept : deduped)
-            {
-                if (kept.entry == info.entry)
-                {
-                    seen = true;
-                    break;
-                }
-            }
-            if (!seen)
-                deduped.push_back(info);
-        }
-        v = std::move(deduped);
+        auto const it = _sharedNumbers.find(key);
+        DcBossDone::KeepOneRowPerBoss(rows, it == _sharedNumbers.end() ? 0u : it->second);
     }
 }

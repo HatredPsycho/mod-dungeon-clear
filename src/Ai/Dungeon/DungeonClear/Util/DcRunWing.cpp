@@ -18,6 +18,7 @@
 #include "Ai/Dungeon/DungeonClear/Data/DcNavPenaltyRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Data/DungeonWingRegistry.h"
 #include "Ai/Dungeon/DungeonClear/DcValueKeys.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcBossDone.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcLeaderSignal.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcStatusPublisher.h"
@@ -87,7 +88,7 @@ std::size_t DcRunWing::PickByProximity(DungeonWingLayout const& layout,
 }
 
 bool DcRunWing::TerminalDone(DungeonWing const& wing, std::vector<DungeonBossInfo> const& bosses,
-                             uint32 completedMask, bool terminalCorpse)
+                             uint32 completedMask, bool terminalKilled)
 {
     if (!wing.terminalBossEntry)
         return false;
@@ -95,9 +96,8 @@ bool DcRunWing::TerminalDone(DungeonWing const& wing, std::vector<DungeonBossInf
     {
         if (b.entry != wing.terminalBossEntry || b.kind != DungeonAnchorKind::Boss)
             continue;
-        if (b.encounterIndex < 32 && (completedMask & (1u << b.encounterIndex)))
-            return true;
-        return terminalCorpse;
+        return terminalKilled ||
+               DcBossDone::Read(b.encounterIndex, b.sharedIndex, completedMask) == DcBossDone::Bit::Dead;
     }
     return false;
 }

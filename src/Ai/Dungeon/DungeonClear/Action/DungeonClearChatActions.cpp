@@ -963,8 +963,8 @@ bool DcBossesAction::Execute(Event event)
             if (info.entry == gatedEntry)
             {
                 present = true;
-                gatedBossKilled = info.encounterIndex < 32 &&
-                                  (completedMask & (1u << info.encounterIndex)) != 0u;
+                gatedBossKilled = DcTargeting::BossDone(bot->GetMap(), info.entry, info.encounterIndex,
+                                                        info.sharedIndex, completedMask);
                 break;
             }
         if (!present)
@@ -1061,7 +1061,7 @@ bool DcBossesAction::Execute(Event event)
         }
 
         bool const killed =
-            info.encounterIndex < 32 && (completedMask & (1u << info.encounterIndex)) != 0u;
+            DcTargeting::BossDone(bot->GetMap(), info.entry, info.encounterIndex, info.sharedIndex, completedMask);
         bool const liveOnMap = DcTargeting::FindLiveCreatureOnMap(bot, info.entry) != nullptr;
         // Only scan a second time for a corpse when there's no live instance.
         bool const corpseOnMap =
@@ -1388,8 +1388,7 @@ bool DcGoAction::Execute(Event event)
     }
 
     uint32 const completedMask = DcTargeting::CompletedEncounterMask(bot);
-    if (matched->kind == DungeonAnchorKind::Boss &&
-        matched->encounterIndex < 32 && (completedMask & (1u << matched->encounterIndex)))
+    if (DcTargeting::BossDone(bot->GetMap(), *matched, completedMask))
     {
         DcRefuse(botAI, bot, "Boss " + matched->name + " is already dead (encounter complete).");
         return false;

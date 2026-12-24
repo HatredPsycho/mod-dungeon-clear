@@ -271,6 +271,7 @@ private:
         uint32 encounterIndex = 0;
         std::string name;
         bool isBoss = true;
+        bool sharedIndex = false;  // several bosses are credited under that number
     };
 
     DcTestRunJob() = default;
@@ -531,6 +532,7 @@ private:
     DcTestAreaTriggers _areaTriggers;
     std::vector<BossRef> _roster;
     uint32 _lastMask = 0;
+    std::unordered_set<uint32> _sharedDone;  // bosses already counted among those that share their number
     std::size_t _lastAnchors = 0;
     // The no-progress clock (pure — DcTestRunVerdict.h), which folds in the
     // leader's DcRunState::eventProgressSeq so a long scripted event's own
