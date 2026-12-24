@@ -264,24 +264,28 @@ TEST(DcBossImpasse, ANewDeathAtAnObjectiveStartsTheCountAgain)
 // their own time. However many fall again, nothing has started over.
 TEST(DcBossImpasse, EnemiesThatRespawnInTheirOwnTimeAreNoRestart)
 {
-    Watched run;
-    run.in.objective = true;
-    Deaths deaths;
-    for (int round = 0; round < 20; ++round)
-        for (std::uint32_t reservist = 1; reservist <= 3; ++reservist)
-        {
-            run.in.partyFights = run.in.targetFights = true;
-            EXPECT_EQ(run.For(3), Why::Nothing);
-            deaths.Add(reservist, run.in.now, 60);
-            run.in.progress = deaths.fresh;
-            run.in.deaths = deaths.total;
-            run.in.repeats = deaths.repeats;
-            EXPECT_EQ(run.For(1), Why::Nothing);
-            run.in.partyFights = run.in.targetFights = false;
-            EXPECT_EQ(run.For(20), Why::Nothing);
-        }
-    EXPECT_EQ(deaths.repeats, 0u);
-    EXPECT_EQ(deaths.total, 60u);
+    // 0: back as soon as the corpse is gone, as the original data has them.
+    for (std::uint32_t const respawnSecs : { 0u, 60u })
+    {
+        Watched run;
+        run.in.objective = true;
+        Deaths deaths;
+        for (int round = 0; round < 20; ++round)
+            for (std::uint32_t reservist = 1; reservist <= 3; ++reservist)
+            {
+                run.in.partyFights = run.in.targetFights = true;
+                EXPECT_EQ(run.For(3), Why::Nothing);
+                deaths.Add(reservist, run.in.now, respawnSecs);
+                run.in.progress = deaths.fresh;
+                run.in.deaths = deaths.total;
+                run.in.repeats = deaths.repeats;
+                EXPECT_EQ(run.For(1), Why::Nothing);
+                run.in.partyFights = run.in.targetFights = false;
+                EXPECT_EQ(run.For(20), Why::Nothing);
+            }
+        EXPECT_EQ(deaths.repeats, 0u);
+        EXPECT_EQ(deaths.total, 60u);
+    }
 }
 
 // Waves: each fight brings deaths. And a scripted wait, however long, is not counted.

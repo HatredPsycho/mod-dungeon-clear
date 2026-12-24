@@ -535,7 +535,8 @@ namespace
     // doors to Magmus. Torches (11885: one per Flame Keeper, 100%; 300s in the
     // bags; spent on use) come only from the Shadowforge Flame Keepers of pool
     // 1550 — two alive at a time over four points, 300s respawn — in a room of
-    // 232 Anvilrage Reservists that each come back a minute after they die.
+    // 232 Anvilrage Reservists. In the original data (spawntimesecs 0) each came
+    // back a minute after it died; the CoA data now keeps them dead for 7200s.
     //
     // GameObject::Use() has no lock check, so a server-side click would light a
     // brazier with no torch and erase the whole challenge. The hooks below play
@@ -547,7 +548,7 @@ namespace
     // hunt (a KillCreature gate: Running while ANY keeper is alive in 160yd)
     // already kills both live keepers. What used to lose the second torch was
     // when and where it was looked for: only out of combat — which, among 232
-    // Reservists on a 60s respawn, can be a minute after the kill — and only
+    // Reservists (on a 60s respawn then), can be a minute after the kill — and only
     // within 40yd of wherever the fights had left the tank. All six logged runs
     // of 2026-10-18 banked ONE torch from the south hunt and then waited 2-5
     // minutes at the north brazier for pool 1550 to respawn a keeper (two runs
@@ -1311,8 +1312,8 @@ void RegisterBlackrockDepthsEvents(std::vector<DungeonEvent>& out)
             .Build());
 
     // --- THE LYCEUM, two ANCHORED brazier events ahead of Magmus (index 17) ---
-    // The room is a PUSH, not a clear: its Reservists come back a minute after
-    // they die (never-target, boxed to the room — DcNeverTargetRegistry), so
+    // The room is a PUSH, not a clear: 232 Reservists, on a one-minute respawn in
+    // the original data (never-target, boxed to the room — DcNeverTargetRegistry), so
     // nothing here waits for an empty room. Each event hunts the live Flame
     // Keepers, takes their torches, and spends one on its brazier:
     //   0. a MoveTo on the anchor itself, radius LYCEUM_KEEPER_SCAN (see below)
