@@ -251,6 +251,10 @@ inline constexpr DcSettingDef kDcSettings[] =
     // the run starts. See DcRareBosses.h.
     { "SkipRareBosses",         DcType::Bool,   0,   0,   1,  true  },
 
+    // Zul'Gurub: light the Brazier of Madness and kill Gri'lek. Read when the run
+    // starts. See ZulGurubEvents.cpp.
+    { "SummonGrilek",           DcType::Bool,   1,   0,   1,  true  },
+
     // Seconds a run with a player in it stands before a boss it cannot reach (not
     // spawned, no route) before it goes on to the next one, announced at half
     // time. Never past the last boss, nor an event the player has to finish.

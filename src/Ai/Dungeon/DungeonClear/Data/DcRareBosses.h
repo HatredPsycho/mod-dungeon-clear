@@ -56,17 +56,25 @@ constexpr bool IsRare(std::uint32_t entry)
     return std::binary_search(ENTRIES.begin(), ENTRIES.end(), entry);
 }
 
-// Skip the rare bosses of `bosses`; their names, for the player. `enterInstance`
+// Gri'lek, Zul'Gurub: optional too, called by the tank (DungeonClear.SummonGrilek).
+inline constexpr std::uint32_t GRILEK = 15082;
+
+constexpr bool LeftOut(std::uint32_t entry, bool skipRares, bool summonGrilek)
+{
+    return (skipRares && IsRare(entry)) || (!summonGrilek && entry == GRILEK);
+}
+
+// Skip the bosses of `bosses` that `leave` names; their names, for the player. `enterInstance`
 // takes the run into this instance and comes first: the first time a bot is seen in
 // one, that empties the skips, and the next look at the boss list would do it.
-template <typename EnterInstance>
+template <typename EnterInstance, typename Leave>
 std::string LeaveOut(std::vector<DungeonBossInfo> const& bosses, std::unordered_set<std::uint32_t>& skipped,
-                     EnterInstance&& enterInstance)
+                     EnterInstance&& enterInstance, Leave&& leave)
 {
     enterInstance();
     std::string names;
     for (DungeonBossInfo const& info : bosses)
-        if (info.kind == DungeonAnchorKind::Boss && IsRare(info.entry))
+        if (info.kind == DungeonAnchorKind::Boss && leave(info.entry))
         {
             skipped.insert(info.entry);
             names += (names.empty() ? "" : ", ") + info.name;

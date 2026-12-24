@@ -41,7 +41,19 @@ TEST(DcRareBosses, TheFirstRunInANewInstanceKeepsThemLeftOut)
         skipped.clear();
     };
 
-    EXPECT_EQ(DcRareBosses::LeaveOut(bosses, skipped, look), "Bruegal Ironknuckle");
+    EXPECT_EQ(DcRareBosses::LeaveOut(bosses, skipped, look, DcRareBosses::IsRare), "Bruegal Ironknuckle");
     look();
     EXPECT_EQ(skipped, (std::unordered_set<std::uint32_t>{1720}));
+}
+
+TEST(DcRareBosses, EachSettingLeavesOutItsOwn)
+{
+    constexpr std::uint32_t bruegal = 1720, hakkar = 14834;
+    EXPECT_FALSE(DcRareBosses::LeftOut(bruegal, false, true));
+    EXPECT_FALSE(DcRareBosses::LeftOut(DcRareBosses::GRILEK, false, true));
+    EXPECT_FALSE(DcRareBosses::LeftOut(DcRareBosses::GRILEK, true, true));
+    EXPECT_TRUE(DcRareBosses::LeftOut(bruegal, true, true));
+    EXPECT_TRUE(DcRareBosses::LeftOut(DcRareBosses::GRILEK, false, false));
+    EXPECT_FALSE(DcRareBosses::LeftOut(bruegal, false, false));
+    EXPECT_FALSE(DcRareBosses::LeftOut(hakkar, true, false));
 }
