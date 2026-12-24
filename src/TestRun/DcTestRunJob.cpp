@@ -1854,33 +1854,8 @@ void DcTestRunJob::TickStarting()
         _record.instanceId = tank->GetMap()->GetInstanceId();
         DcTestRunStats::WatchInstance(_record.instanceId);
         _roster.clear();
-        for (DungeonBossInfo const& b : bosses)
-        {
-            BossRef ref;
-            ref.entry = b.entry;
-            ref.encounterIndex = b.encounterIndex;
-            ref.name = b.name;
-            ref.isBoss = b.kind == DungeonAnchorKind::Boss;
-            ref.sharedIndex = b.sharedIndex;
-            _roster.push_back(ref);
-            // Objectives (anchor kinds) carry no name worth aggregating across a
-            // plan — only real bosses go into the reported roster.
-            if (ref.isBoss)
-                _record.bossRoster.push_back(ref.name);
-        }
-        _record.bossesTotal = static_cast<uint32>(_roster.size());
-        // A run not pinned to a wing goes on into the wings its wing hands over to
-        // (DungeonWing::continueTo, BRD Prison -> Upper City): count them too, or
-        // a full Blackrock Depths clear reads 9/9 (brd-full).
-        if (_runWing.empty())
-            if (DungeonWingLayout const* layout = DungeonWingRegistry::Get(_mapId);
-                layout && layout->select == WingSelect::Explicit)
-            {
-                DungeonWing const* wing = DcRunWing::Resolve(tank);
-                for (int hop = 0; wing && !wing->continueTo.empty() && hop < 4; ++hop)
-                    if ((wing = DungeonWingRegistry::FindWing(*layout, wing->continueTo)))
-                        _record.bossesTotal += static_cast<uint32>(wing->bossEntries.size());
-            }
+        _steps = {};
+        LearnRoster(tank, bosses);
 
         // SCENARIO: the run is scoped to its focus. Every focus entry must be
         // on this map's live roster — the registry gtest can only check the
@@ -1921,16 +1896,16 @@ void DcTestRunJob::TickStarting()
                 return;
             }
             _record.bossRoster.clear();
-            uint32 focused = 0;
+            _steps = {};
             for (BossRef const& ref : _roster)
                 if (std::find(_focus.begin(), _focus.end(), ref.entry) != _focus.end())
                 {
-                    ++focused;
+                    _steps.Learn(ref.entry);
                     // Focus objectives are named too: a scenario's roster IS its
                     // objective list, even when that objective is not a boss.
                     _record.bossRoster.push_back(ref.name);
                 }
-            _record.bossesTotal = focused;
+            _record.bossesTotal = _steps.Total();
         }
 
         // The event-telemetry block on the leader survives DcRunState::Reset()
@@ -2005,6 +1980,60 @@ void DcTestRunJob::TickStarting()
 
     if (_stageMs >= START_TIMEOUT_MS)
         FailSetup("dc on did not take (look for 'DC command refused' in the DC log)");
+}
+
+void DcTestRunJob::LearnRoster(Player* tank, std::vector<DungeonBossInfo> const& bosses)
+{
+    bool grown = false;
+    for (DungeonBossInfo const& b : bosses)
+    {
+        if (_steps.Knows(b.entry))
+            continue;
+        grown = true;
+        _steps.Learn(b.entry);
+        BossRef ref;
+        ref.entry = b.entry;
+        ref.encounterIndex = b.encounterIndex;
+        ref.name = b.name;
+        ref.isBoss = b.kind == DungeonAnchorKind::Boss;
+        ref.sharedIndex = b.sharedIndex;
+        _roster.push_back(ref);
+        // Objectives (anchor kinds) carry no name worth aggregating across a
+        // plan — only real bosses go into the reported roster.
+        if (ref.isBoss)
+            _record.bossRoster.push_back(ref.name);
+    }
+    if (!grown)
+        return;
+    _record.bossesTotal = _steps.Total();
+    // A run not pinned to a wing goes on into the wings its wing hands over to
+    // (DungeonWing::continueTo, BRD Prison -> Upper City): count them too, or
+    // a full Blackrock Depths clear reads 9/9 (brd-full). Their registered size
+    // stands in until the run is there and their list for this difficulty is known.
+    if (_runWing.empty())
+        if (DungeonWingLayout const* layout = DungeonWingRegistry::Get(_mapId);
+            layout && layout->select == WingSelect::Explicit)
+        {
+            DungeonWing const* wing = DcRunWing::Resolve(tank);
+            for (int hop = 0; wing && !wing->continueTo.empty() && hop < 4; ++hop)
+                if ((wing = DungeonWingRegistry::FindWing(*layout, wing->continueTo)))
+                    _record.bossesTotal += static_cast<uint32>(wing->bossEntries.size());
+        }
+}
+
+void DcTestRunJob::CountSteps(Player* tank, AiObjectContext* ctx, uint32 mask)
+{
+    std::vector<DungeonBossInfo> const bosses =
+        ctx->GetValue<std::vector<DungeonBossInfo>>(DcKey::DungeonBosses)->Get();
+    // Only a hand-over adds to the list: elsewhere the wing follows the party's position.
+    if (!_isScenario && _runWing.empty() && DungeonWingRegistry::HandsOver(_mapId))
+        LearnRoster(tank, bosses);
+    std::unordered_set<uint32> const& cleared =
+        ctx->GetValue<std::unordered_set<uint32>&>(DcKey::ClearedAnchors)->Get();
+    for (DungeonBossInfo const& b : bosses)
+        if (cleared.count(b.entry) || DcTargeting::StepDone(tank->GetMap(), b, mask))
+            _steps.Done(b.entry);
+    _record.bossesKilled = _steps.Count();
 }
 
 void DcTestRunJob::ApplyScenarioSkips(Player* tank, AiObjectContext* ctx)
@@ -2813,7 +2842,10 @@ void DcTestRunJob::TickMonitoring(uint32 dt)
         // stops the return from replaying every kill as fresh.
         uint32 mask = _lastMask;
         if (tank->GetMap() && tank->GetMap()->ToInstanceMap())
+        {
             mask = DcTargeting::CompletedEncounterMask(tank);
+            CountSteps(tank, ctx, mask);
+        }
         std::size_t const anchors =
             ctx->GetValue<std::unordered_set<uint32>&>(DcKey::ClearedAnchors)->Get().size();
 
@@ -2881,10 +2913,6 @@ void DcTestRunJob::TickMonitoring(uint32 dt)
             _lastAnchors = anchors;
             progressed = true;
         }
-        if (progressed)
-            _record.bossesKilled =
-                std::min<uint32>(static_cast<uint32>(_record.bossTimeline.size()),
-                                 _record.bossesTotal);
 
         // A kill is not the only evidence a run is alive. Keyed on kills alone
         // the watchdog fails runs that are working perfectly: a party can

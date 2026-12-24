@@ -126,6 +126,9 @@ public:
 
     // The wing owning `bossEntry` on `mapId`, or nullptr.
     static DungeonWing const* WingOf(uint32 mapId, uint32 bossEntry);
+
+    // Whether a run of `mapId` can go on into another wing (continueTo).
+    static bool HandsOver(uint32 mapId);
 };
 
 #endif

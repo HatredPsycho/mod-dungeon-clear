@@ -106,3 +106,10 @@ DungeonWing const* DungeonWingRegistry::WingOf(uint32 mapId, uint32 bossEntry)
             return &wing;
     return nullptr;
 }
+
+bool DungeonWingRegistry::HandsOver(uint32 mapId)
+{
+    DungeonWingLayout const* layout = Get(mapId);
+    return layout && std::any_of(layout->wings.begin(), layout->wings.end(),
+                                 [](DungeonWing const& wing) { return !wing.continueTo.empty(); });
+}

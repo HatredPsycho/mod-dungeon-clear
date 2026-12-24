@@ -284,6 +284,10 @@ public:
     static bool BossDone(Map* map, DungeonBossInfo const& info, uint32 mask);
     static bool BossDone(Map* map, uint32 entry, uint32 encounterIndex, bool sharedIndex, uint32 mask);
     static bool BossKillSeen(Map* map, uint32 entry);
+    // A step of the boss list the instance itself says is done: a boss killed, or an
+    // anchor its script reports. An objective reached is a latch of the run instead
+    // (DcKey::ClearedAnchors).
+    static bool StepDone(Map* map, DungeonBossInfo const& info, uint32 mask);
     // How many bosses this instance has credited: changes when one of several that
     // share a number dies, which the mask does not.
     static uint32 CreditedKills(uint32 instanceId);

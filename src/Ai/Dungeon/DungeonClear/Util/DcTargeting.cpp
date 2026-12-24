@@ -67,6 +67,7 @@
 #include "Ai/Dungeon/DungeonClear/Data/DungeonBossInfo.h"
 #include "Ai/Dungeon/DungeonClear/Data/DungeonEventRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Data/RoomAggroRegistry.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcAnchorDone.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcBossDone.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTickMemo.h"
 #include "Ai/Dungeon/DungeonClear/Util/DungeonEventExecutor.h"
@@ -1398,6 +1399,13 @@ bool DcTargeting::BossDone(Map* map, DungeonBossInfo const& info, uint32 mask)
 {
     return info.kind == DungeonAnchorKind::Boss &&
            BossDone(map, info.entry, info.encounterIndex, info.sharedIndex, mask);
+}
+
+bool DcTargeting::StepDone(Map* map, DungeonBossInfo const& info, uint32 mask)
+{
+    InstanceMap* const instance = map ? map->ToInstanceMap() : nullptr;
+    return BossDone(map, info, mask) ||
+           DcAnchorDoneByInstanceScript(info, instance ? instance->GetInstanceScript() : nullptr);
 }
 
 void DcTargeting::NoteScriptlessCredit(uint32 instanceId, uint32 encounterIndex)
