@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <unordered_map>
 
 namespace DcBossImpasse
 {
@@ -69,6 +70,26 @@ namespace DcBossImpasse
         return due && gatesBoss != target;
     }
 
+    // Who died in the instance. The same spawn dead again is an event that started
+    // over, not progress; the dead of a wave are summoned and have no spawn id.
+    struct Deaths
+    {
+        std::uint32_t fresh = 0;    // died for the first time
+        std::uint32_t total = 0;
+        std::uint32_t repeats = 0;  // how often the spawn that died the most came back
+        std::unordered_map<std::uint32_t, std::uint32_t> bySpawn;
+
+        void Add(std::uint32_t spawnId)
+        {
+            ++total;
+            std::uint32_t const times = spawnId ? ++bySpawn[spawnId] : 1;
+            if (times == 1)
+                ++fresh;
+            else
+                repeats = std::max(repeats, times - 1);
+        }
+    };
+
     struct Sample
     {
         std::uint32_t now = 0;
@@ -80,6 +101,8 @@ namespace DcBossImpasse
         bool targetFights = false;   // for an objective: the party does
         bool attackable = true;
         bool objective = false;      // only its fights are counted: a scripted wait has its own limit
+        std::uint32_t deaths = 0;    // at an objective, a fight that killed is no failed try...
+        std::uint32_t repeats = 0;   // ...but the event starting over is one
         float healthPct = 100.0f;
     };
 
@@ -91,6 +114,8 @@ namespace DcBossImpasse
         std::uint32_t waitedMs = 0;
         std::uint32_t tries = 0;
         std::uint32_t lastTryMs = 0;
+        std::uint32_t deaths = 0;
+        std::uint32_t repeats = 0;
         float healthPct = 100.0f;
         bool wasAt = false;     // where the tank was before the fight
         bool fighting = false;  // a fight that started from there
@@ -119,6 +144,8 @@ namespace DcBossImpasse
             clock.progress = in.progress;
             clock.lastMs = in.now;
             clock.healthPct = in.healthPct;
+            clock.deaths = in.deaths;
+            clock.repeats = in.repeats;
             clock.wasAt = in.partyFights ? same && before.wasAt : in.atTarget;
             clock.seen = in.target && in.targetFights;
             clock.fighting = same && clock.seen && (before.fighting || (!before.seen && before.wasAt));
@@ -133,16 +160,26 @@ namespace DcBossImpasse
 
         if (in.targetFights && !clock.seen && clock.wasAt)
             clock.fighting = true;
+        if (clock.fighting && clock.deaths != in.deaths)
+            clock.hurt = true;
+        if (clock.repeats != in.repeats && clock.wasAt)
+        {
+            ++clock.tries;
+            clock.lastTryMs = in.now;
+        }
+        clock.deaths = in.deaths;
+        clock.repeats = in.repeats;
         clock.seen = in.targetFights;
         if (clock.fighting && !in.targetFights)
         {
             bool const wasHurt = clock.hurt;
             clock.fighting = clock.hurt = false;
             if (wasHurt)
-                clock.tries = 0;
+                clock.tries = in.objective ? clock.tries : 0;
             else if (!clock.lastTryMs || in.now - clock.lastTryMs >= TRY_GAP_MS)
                 ++clock.tries;
-            clock.lastTryMs = in.now;
+            if (!wasHurt || !in.objective)
+                clock.lastTryMs = in.now;
         }
         if (in.partyFights)
         {

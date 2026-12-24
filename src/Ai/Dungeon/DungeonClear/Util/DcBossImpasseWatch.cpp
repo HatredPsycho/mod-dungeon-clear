@@ -4,11 +4,13 @@
 
 #include "DcBossImpasseWatch.h"
 
-#include <array>
 #include <atomic>
 #include <bit>
+#include <mutex>
 #include <optional>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 
 #include "Creature.h"
 #include "Group.h"
@@ -44,13 +46,34 @@ namespace
     constexpr uint32 SAMPLE_MS = 1000;
     constexpr float EVENT_GATE_RANGE = 60.0f;  // where the tank waits for the event that opens a boss
 
-    // Deaths per instance, by instance id. Two instances on one slot only take each
-    // other's deaths for progress.
-    std::array<std::atomic<uint32>, 1024> g_deaths{};
+    // The deaths in the instances a run is watched in. Maps update in parallel.
+    constexpr uint32 FORGET_INSTANCE_MS = 1800000;
 
-    std::atomic<uint32>& Deaths(Map const* map)
+    struct Watched
     {
-        return g_deaths[map->GetInstanceId() % g_deaths.size()];
+        DcBossImpasse::Deaths deaths;
+        uint32 seenMs = 0;
+    };
+
+    std::mutex g_mutex;
+    std::unordered_map<uint32, Watched> g_instances;
+    std::atomic<bool> g_watching{false};
+
+    // The counts so far; from here on the deaths in this instance are kept.
+    DcBossImpasse::Deaths DeathsIn(uint32 instanceId, uint32 now)
+    {
+        std::lock_guard<std::mutex> const lock(g_mutex);
+        if (!g_instances.contains(instanceId))
+            std::erase_if(g_instances, [now](auto const& entry)
+                          { return getMSTimeDiff(entry.second.seenMs, now) > FORGET_INSTANCE_MS; });
+        Watched& watched = g_instances[instanceId];
+        watched.seenMs = now;
+        g_watching = true;
+        DcBossImpasse::Deaths counts;
+        counts.fresh = watched.deaths.fresh;
+        counts.total = watched.deaths.total;
+        counts.repeats = watched.deaths.repeats;
+        return counts;
     }
 
     bool PartyFights(Player* bot)
@@ -66,7 +89,7 @@ namespace
     }
 
     DcBossImpasse::Sample Look(Player* bot, AiObjectContext* context, DcRunState const& run,
-                               DungeonBossInfo const& next)
+                               DungeonBossInfo const& next, DcBossImpasse::Deaths const& deaths)
     {
         DcBossImpasse::Sample in;
         in.objective = next.kind == DungeonAnchorKind::Objective;
@@ -87,8 +110,9 @@ namespace
         in.partyFights = PartyFights(bot);
         if (in.objective)
         {
-            in.progress += Deaths(bot->GetMap()).load(std::memory_order_relaxed) +
-                           std::popcount(DcTargeting::CompletedEncounterMask(bot)) +
+            in.deaths = deaths.total;
+            in.repeats = deaths.repeats;
+            in.progress += deaths.fresh + std::popcount(DcTargeting::CompletedEncounterMask(bot)) +
                            context->GetValue<std::unordered_set<uint32>&>(DcKey::ClearedAnchors)->Get().size();
             in.targetFights = in.partyFights;
             in.atTarget = !in.partyFights && DungeonEventExecutor::ObjectiveArrived(bot, context, next);
@@ -181,10 +205,14 @@ namespace
 
 void DcBossImpasseWatch::NoteDeath(Unit* unit)
 {
+    if (!g_watching.load(std::memory_order_relaxed))
+        return;
     Creature const* const dead = unit ? unit->ToCreature() : nullptr;
     if (!dead || !dead->GetMap()->IsDungeon() || dead->IsCritter() || dead->IsControlledByPlayer())
         return;
-    Deaths(dead->GetMap()).fetch_add(1, std::memory_order_relaxed);
+    std::lock_guard<std::mutex> const lock(g_mutex);
+    if (auto const it = g_instances.find(dead->GetInstanceId()); it != g_instances.end())
+        it->second.deaths.Add(dead->GetSpawnId());
 }
 
 void DcBossImpasseWatch::Tick(PlayerbotAI* ownerAI)
@@ -218,8 +246,9 @@ void DcBossImpasseWatch::Tick(PlayerbotAI* ownerAI)
     std::optional<DungeonBossInfo> const next =
         context->GetValue<std::optional<DungeonBossInfo>>(DcKey::NextDungeonBoss)->Get();
     DcBossImpasse::Sample in;
+    DcBossImpasse::Deaths const deaths = DeathsIn(bot->GetInstanceId(), now);
     if (next && next->mapId == bot->GetMapId())
-        in = Look(bot, context, run, *next);
+        in = Look(bot, context, run, *next, deaths);
     in.now = now;
 
     DcBossImpasse::Why const why = DcBossImpasse::Observe(run.bossImpasse, in, limits);

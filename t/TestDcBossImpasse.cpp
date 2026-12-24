@@ -197,7 +197,7 @@ TEST(DcBossImpasse, AnOldTryIsForgotten)
     EXPECT_EQ(run.clock.tries, 1u);
 }
 
-// The Tomb of the Seven: each fight ends within seconds and starts again, nobody dies.
+// Each fight ends within seconds and starts again, nobody dies.
 TEST(DcBossImpasse, SaysThatAnObjectiveStartsOver)
 {
     Watched run;
@@ -205,6 +205,59 @@ TEST(DcBossImpasse, SaysThatAnObjectiveStartsOver)
     for (int i = 0; i < 4; ++i)
         EXPECT_EQ(run.Fight(4, 100.0f, 10), Why::Nothing);
     EXPECT_EQ(run.Fight(4, 100.0f, 10), Why::StartsOver);
+}
+
+// The Tomb of the Seven: the dwarves come one by one, and the event resets in the
+// lull after the fourth. The same four die again each time.
+TEST(DcBossImpasse, SaysThatTheTombStartsOver)
+{
+    Watched run;
+    run.in.objective = true;
+    Deaths deaths;
+    int rounds = 0;
+    Why why = Why::Nothing;
+    for (; rounds < 20 && why == Why::Nothing; ++rounds)
+        for (std::uint32_t dwarf = 1; dwarf <= 4 && why == Why::Nothing; ++dwarf)
+        {
+            run.in.partyFights = run.in.targetFights = true;
+            EXPECT_EQ(run.For(3), Why::Nothing);
+            deaths.Add(dwarf);
+            run.in.progress = deaths.fresh;
+            run.in.deaths = deaths.total;
+            run.in.repeats = deaths.repeats;
+            EXPECT_EQ(run.For(1), Why::Nothing);
+            run.in.partyFights = run.in.targetFights = false;
+            why = run.For(25);
+        }
+    EXPECT_EQ(why, Why::StartsOver);
+    EXPECT_EQ(rounds, 6);  // the first one and five more
+}
+
+// One more dwarf than the last time is progress: the count starts again.
+TEST(DcBossImpasse, ANewDeathAtAnObjectiveStartsTheCountAgain)
+{
+    Deaths deaths;
+    deaths.Add(1);
+    deaths.Add(1);
+    deaths.Add(0);
+    deaths.Add(0);  // a wave has no spawn id: never the same twice
+    deaths.Add(2);
+    EXPECT_EQ(deaths.fresh, 4u);
+    EXPECT_EQ(deaths.repeats, 1u);
+    EXPECT_EQ(deaths.total, 5u);
+
+    Watched run;
+    run.in.objective = true;
+    EXPECT_EQ(run.For(2), Why::Nothing);
+    for (std::uint32_t i = 1; i <= 4; ++i)
+    {
+        run.in.repeats = i;
+        EXPECT_EQ(run.For(60), Why::Nothing);
+    }
+    EXPECT_EQ(run.clock.tries, 4u);
+    ++run.in.progress;
+    EXPECT_EQ(run.For(1), Why::Nothing);
+    EXPECT_EQ(run.clock.tries, 0u);
 }
 
 // Waves: each fight brings deaths. And a scripted wait, however long, is not counted.

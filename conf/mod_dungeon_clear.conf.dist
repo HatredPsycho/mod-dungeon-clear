@@ -509,7 +509,8 @@ DungeonClear.UnreachableBossTimeout = 60
 #        run. Resume tries again; `dc skip` leaves the boss. The run never
 #        goes on by itself. Only fights that start from where the boss is
 #        pulled count, and one is forgotten after ten minutes. At an
-#        objective, the fights in a row that end without a kill count.
+#        objective, a fight that ends without a kill counts, and so does an
+#        event that starts over with the same enemies back on their feet.
 #        A group of bots alone ends its run instead of pausing.
 #            0 = no such limit
 #
