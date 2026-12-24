@@ -6,6 +6,7 @@
 #include "DcStrategyGate.h"
 #include "DcModuleEnable.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcLeaderElection.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcLeaderSignal.h"
 #include "Group.h"
 
@@ -30,6 +31,13 @@ namespace
     char const* const kCombat    = "dungeon clear combat";
     char const* const kDead      = "dungeon clear dead";
 
+    void EndRun(PlayerbotAI* botAI)
+    {
+        if (DcRun::Of(botAI).enabled)
+            DcActionShared::DisableDungeonClear(
+                botAI, "Left the dungeon \xe2\x80\x94 dungeon clear disabled.");
+    }
+
     // Strip-time cleanup. A bot that is losing the DC strategies must not carry
     // any live run state past the triggers that owned it:
     //   * a LEADER's `dungeon clear enabled` flag would otherwise survive on its
@@ -46,9 +54,7 @@ namespace
     {
         AiObjectContext* ctx = botAI->GetAiObjectContext();
 
-        if (DcRun::Of(ctx).enabled)
-            DcActionShared::DisableDungeonClear(
-                botAI, "Left the dungeon \xe2\x80\x94 dungeon clear disabled.");
+        EndRun(botAI);
 
         ObjectGuid& followed =
             ctx->GetValue<ObjectGuid>(DcKey::FollowedTank)->RefGet();
@@ -88,6 +94,17 @@ namespace DcStrategyGate
         }
         else if (!running && g_parkedAutoPull.erase(bot->GetGUID()))
             botAI->ChangeStrategy("+coa auto pull", BOT_STATE_NON_COMBAT);
+    }
+
+    void EndRunLeftBehind(Player* bot)
+    {
+        PlayerbotAI* const botAI = DcModule::IsEnabled() && bot ? GET_PLAYERBOT_AI(bot) : nullptr;
+        if (!botAI)
+            return;
+        if (DcLeaderElection::LeftInstance(DcRun::Of(botAI).runInstance, bot->GetInstanceId()))
+            EndRun(botAI);
+        // An escort's boost taken along by a tank whose run ended on its way out.
+        bot->UpdateSpeed(MOVE_RUN, /*forced*/ true);
     }
 
     bool GroupUsesDungeonClear(Player* bot)

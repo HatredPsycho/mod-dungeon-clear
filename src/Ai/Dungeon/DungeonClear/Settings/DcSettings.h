@@ -96,6 +96,8 @@ namespace DcSettings
     // ends so leader GUIDs don't accumulate.
     void ResetOverride(ObjectGuid runOwner, std::string const& key);
     void ClearRun(ObjectGuid runOwner);
+    // The run has another leader: its overrides go with it.
+    void MoveRun(ObjectGuid from, ObjectGuid to);
 
     // True if `runOwner` has an explicit override for `key` (vs. inheriting the
     // conf/default). Used by the addon sync payload to flag overridden values.

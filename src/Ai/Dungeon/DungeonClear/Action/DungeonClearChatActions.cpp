@@ -40,7 +40,9 @@
 #include "Ai/Dungeon/DungeonClear/Util/DungeonClearUtil.h"
 #include "Ai/Dungeon/DungeonClear/Util/DungeonEventExecutor.h"
 #include "Ai/Dungeon/DungeonClear/Util/DungeonPathFollower.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcLeaderElection.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRealRunTracker.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcSocialQuarantine.h"
 #include "Ai/Dungeon/DungeonClear/Value/DungeonBossesValue.h"
 #include "Ai/Dungeon/DungeonClear/Value/DungeonClearStateValues.h"
 #include "Playerbots.h"
@@ -352,6 +354,62 @@ namespace
     }
 }
 
+namespace
+{
+    // The end of a run its tank no longer leads, without a word to the players: another tank has it.
+    void EndQuietly(Player* tank, AiObjectContext* context)
+    {
+        DcRun::Of(context).Reset();
+        DcRun::Of(context).keptInstance = 0;
+        ResetForResume(context);
+        ApplyPullSetting(tank, context, 2u);
+        DcStatusPublisher::UnmarkActiveTank(tank->GetGUID());
+        if (!tank->IsInWorld())
+            return;  // its speed is read again where it arrives (DcStrategyGate::EndRunLeftBehind)
+        HaltAllMovement(tank);
+        tank->UpdateSpeed(MOVE_RUN, /*forced*/ true);
+    }
+
+    // `dc on` for `starter`: the group's other runs on this map end (its first tank was dead, and rises later).
+    void EndOtherRuns(Player* starter)
+    {
+        Group* const group = starter->GetGroup();
+        if (!group)
+            return;
+        std::vector<Player*> members;
+        std::vector<DcLeaderElection::Tank> tanks;
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+            if (Player* const member = ref->GetSource();
+                member && GET_PLAYERBOT_AI(member) && member->FindMap() == starter->FindMap())
+            {
+                members.push_back(member);
+                tanks.push_back({member->GetGUID().GetRawValue(), DcRun::Of(GET_PLAYERBOT_AI(member)).enabled});
+            }
+        for (int const i : DcLeaderElection::RunsToEnd(tanks, starter->GetGUID().GetRawValue()))
+        {
+            PlayerbotAI* const ai = GET_PLAYERBOT_AI(members[i]);
+            LOG_INFO("playerbots.dungeonclear", "[DC:{}] run ended: {} starts one", members[i]->GetName(),
+                     starter->GetName());
+            DcRunWing::Inherit(DcRun::Of(GET_PLAYERBOT_AI(starter)).runWing, DcRun::Of(ai).runWing,
+                               starter->GetInstanceId());
+            DcActionShared::EndRun(ai, group, starter, "another tank starts a run");
+        }
+    }
+}
+
+void DcActionShared::EndRun(PlayerbotAI* tankAI, Group* group, Player* there, std::string const& reason)
+{
+    DcRealRunTracker::End(tankAI, reason);
+    EndQuietly(tankAI->GetBot(), tankAI->GetAiObjectContext());
+    if (!there || !there->IsInWorld())
+        return;
+    DcSocialQuarantine::ReleaseAll(there);
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        if (Player* const member = ref->GetSource();
+            member && member->IsInWorld() && member->GetMap() == there->GetMap() && GET_PLAYERBOT_AI(member))
+            member->UpdateSpeed(MOVE_RUN, /*forced*/ true);  // the escort's boost, as in DisableDungeonClear
+}
+
 bool DcOnAction::Execute(Event event)
 {
     if (!IsAuthorized(bot, event))
@@ -464,11 +522,14 @@ bool DcOnAction::Execute(Event event)
         botAI->ChangeStrategy("+dungeon clear combat", BOT_STATE_COMBAT);
 
     // Reset transient state and enable.
+    EndOtherRuns(bot);
     DcRun::Of(context).enabled = true;
     // Raid runs flip the non-interference contract (boss stand-down; see
     // DcRunState). Map::IsDungeon() was verified above, so this is the honest
     // map type, stamped once for the run session.
     DcRun::Of(context).raidRun = bot->GetMap()->IsRaid();
+    DcRun::Of(context).runGroup = bot->GetGroup() ? bot->GetGroup()->GetGUID() : ObjectGuid::Empty;
+    DcRun::Of(context).runInstance = bot->GetInstanceId();
     // Register this tank with the event-driven status pusher so the server
     // begins emitting STATUS packets on state transitions (replacing the
     // addon's old 2s poll). The matching UnmarkActiveTank lives in every
@@ -550,6 +611,55 @@ bool DcOnAction::Execute(Event event)
     // Trigger instant status addon message update
     DcActionShared::RefreshStatus(botAI);
     return true;
+}
+
+void DcActionShared::HandOverRun(PlayerbotAI* from, PlayerbotAI* to)
+{
+    Player* const oldTank = from->GetBot();
+    Player* const newTank = to->GetBot();
+    AiObjectContext* const was = from->GetAiObjectContext();
+    AiObjectContext* const now = to->GetAiObjectContext();
+
+    DcRun::Of(now) = DcRun::Of(was);
+    for (char const* const key : {DcKey::Skipped, DcKey::ClearedAnchors, DcKey::SeenBosses, DcKey::SeenDueEvents})
+        now->GetValue<std::unordered_set<uint32>&>(key)->Get() = was->GetValue<std::unordered_set<uint32>&>(key)->Get();
+    for (char const* const key : {DcKey::EventProgress, DcKey::ConditionalEventProgress})
+        now->GetValue<DungeonEventProgress&>(key)->Get() = was->GetValue<DungeonEventProgress&>(key)->Get();
+    for (char const* const key : {DcKey::StickyBoss, DcKey::RunInstance})
+        now->GetValue<uint32>(key)->Set(was->GetValue<uint32>(key)->Get());
+    now->GetValue<std::map<ObjectGuid, uint32>&>(DcKey::LootSkip)->Get() =
+        was->GetValue<std::map<ObjectGuid, uint32>&>(DcKey::LootSkip)->Get();
+    DcRealRunTracker::HandOver(oldTank->GetGUID(), newTank->GetGUID());
+    DcSettings::MoveRun(oldTank->GetGUID(), newTank->GetGUID());
+
+    uint32 const pullSetting = was->GetValue<uint32>(DcKey::PullSetting)->Get();
+    bool const paused = DcRun::Of(was).paused;
+    std::string const pauseReason = DcRun::Of(was).pauseReason;
+    ObjectGuid const pausedDoor = DcRun::Of(was).pausedDoor;
+    EndQuietly(oldTank, was);
+
+    DcRun::Of(now).enabled = true;
+    ResetForResume(now);
+    ApplyPullSetting(newTank, now, pullSetting);
+    DcRun::Of(now).paused = paused;
+    DcRun::Of(now).pauseReason = pauseReason;
+    DcRun::Of(now).pausedDoor = pausedDoor;
+    now->GetValue<std::vector<DungeonBossInfo>>(DcKey::DungeonBosses)->Reset();
+    now->GetValue<std::optional<DungeonBossInfo>>(DcKey::NextDungeonBoss)->Reset();
+    if (!to->HasStrategy("dungeon clear", BOT_STATE_NON_COMBAT))
+        to->ChangeStrategy("+dungeon clear", BOT_STATE_NON_COMBAT);
+    if (!to->HasStrategy("dungeon clear combat", BOT_STATE_COMBAT))
+        to->ChangeStrategy("+dungeon clear combat", BOT_STATE_COMBAT);
+    DcStatusPublisher::MarkActiveTank(newTank->GetGUID());
+
+    LOG_INFO("playerbots.dungeonclear", "[DC:{}] takes the run over from {}", newTank->GetName(), oldTank->GetName());
+    if (oldTank->GetGroup() != newTank->GetGroup())
+        DcStatusPublisher::SendAddonMessage(to, "CHAT\t" + oldTank->GetName() + " has left: " + newTank->GetName() +
+                                                    " leads the clear now.");
+    else
+        DcStatusPublisher::SendAddonMessage(to, "CHAT\t" + newTank->GetName() +
+                                                    " is Main Tank and leads the clear now.");
+    RefreshStatus(to);
 }
 
 bool DcOffAction::Execute(Event event)

@@ -116,6 +116,11 @@ namespace DcStrategyGate
     // from a DC trigger/action.
     void Reconcile(Player* bot);
 
+    // Ends the run of a bot that comes into another instance than its run's:
+    // going from one dungeon straight to another strips nothing, and the bot
+    // would lead the clear there. Map-changed hook.
+    void EndRunLeftBehind(Player* bot);
+
     // One-shot consumable defaults applied when a bot enters (or logs in on) a
     // dungeon/raid map: `food` everywhere, `worldbuff` in raids. Install-only and
     // deliberately NOT part of Reconcile() — the sweep would otherwise undo any

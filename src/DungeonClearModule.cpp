@@ -503,6 +503,7 @@ public:
 
     void OnPlayerMapChanged(Player* player) override
     {
+        DcStrategyGate::EndRunLeftBehind(player);
         DcStrategyGate::Reconcile(player);
         DcStrategyGate::ApplyEntryDefaults(player);
         DcPlayerLed::Forget(player);  // a Main Tank's lead clock belongs to the map he left
@@ -883,6 +884,8 @@ public:
         if (!DcModule::IsEnabled())
             return;
 
+        // First: what follows drops a tank that is no longer in the world.
+        DcLeaderSignal::HandOverRuns();
         DcFollowerLifecycle::ReapOrphanedFollows();
         // Authoritative advanced-pull passive teardown: release any follower DC
         // put passive once its leader is no longer mid-pull (released / dc off /

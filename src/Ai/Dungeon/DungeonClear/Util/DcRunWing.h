@@ -73,6 +73,15 @@ namespace DcRunWing
         return !Holds(latch, instanceId) || incoming >= latch.source;
     }
 
+    // A tank starts a run while the one of another tank of the group ends: the
+    // wing the players asked for was latched there (LatchHolder), so it comes
+    // over, whatever `mine` still says from before.
+    inline void Inherit(Latch& mine, Latch const& theirs, uint32 instanceId)
+    {
+        if (Holds(theirs, instanceId))
+            mine = theirs;
+    }
+
     // The fallback wing token: `regionWing` (the wing whose region the party
     // stands in, or nullptr) when it names one of the layout's wings, else the
     // layout's defaultWing, else the first wing's token.

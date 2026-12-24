@@ -20,6 +20,7 @@
 #include "Define.h"
 
 class GameObject;
+class Group;
 class PlayerbotAI;
 class Player;
 class Unit;
@@ -175,6 +176,14 @@ namespace DcActionShared
     // Leave `current` out of the run and head to the next boss: `dc skip`, and a
     // boss given up on. Not from inside the advance ladder, whose state it resets.
     void SkipBoss(PlayerbotAI* botAI, DungeonBossInfo const& current);
+
+    // Ends the run of a tank without a word to the players around it: they were
+    // told, or another tank has it. `there` is anyone where the run was, a player of
+    // its `group` or the tank, or nullptr.
+    void EndRun(PlayerbotAI* tankAI, Group* group, Player* there, std::string const& reason);
+
+    // `to` goes on with the run of `from`: same bosses left, skipped or picked, same pull setting.
+    void HandOverRun(PlayerbotAI* from, PlayerbotAI* to);
 
     // Whether a player standing at this door could open it by hand.
     bool CanOpenDoorByHand(Player* bot, GameObject* door);

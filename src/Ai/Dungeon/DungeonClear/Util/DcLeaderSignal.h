@@ -27,17 +27,22 @@ public:
     // candidate set is the alive tank BOTS on `reference`'s map (real-player
     // tanks are skipped — no PlayerbotAI to run the driving AI), and the winner
     // is chosen by group kind:
-    //   * Party (5-man): the lowest-GUID candidate — a deterministic, state-free
-    //     pick every member computes identically.
-    //   * Raid: the candidate flagged Main Tank (MEMBER_FLAG_MAINTANK) wins
-    //     outright; with no MT flagged (or the flagged member not an eligible tank
-    //     bot), the candidate with the highest equipped gear score wins,
+    //   * Party (5-man): the tank that owns the run, else the lowest GUID.
+    //   * Raid: the tank that owns the run; with no owner yet, the candidate
+    //     flagged Main Tank (MEMBER_FLAG_MAINTANK), else the one with the
+    //     highest equipped gear score,
     //     GUID-tiebroken — the most survivable tank to hold raid-wide threat.
     // Either way every member computes the same result (GetFirstMember walks the
     // whole raid, not just a sub-group), so they all agree on whom to follow.
     // Returns nullptr when no tank bot is present on the map. `reference` may be
     // any group member: the issuing player, a follower, or a tank itself.
     static Player* FindLeaderTank(Player* reference);
+
+    // Gives each raid run to the Main Tank named since it started, once the raid
+    // is out of combat, and each run whose tank left the group to the tank the
+    // group has left. World thread, every tick: a tank on its way out of the
+    // dungeon loses its run there.
+    static void HandOverRuns();
 
     // True when `bot` is the elected dungeon-clear leader for its group (see
     // FindLeaderTank). Only the leader runs the driving trigger ladder and owns
