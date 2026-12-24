@@ -69,22 +69,7 @@ namespace
                (liquid.Status & MAP_LIQUID_STATUS_IN_CONTACT) != 0;
     }
 
-    constexpr float REZZER_STEP = 5.0f;
     constexpr float REZZER_AT_BODY = 30.0f;
-
-    // Stamps the steps of the bot on its way to a body. Not in a raid: several walk
-    // at a time there, and half of the budget is their only grace.
-    void NoteRezzerStep(Player* member, DcRunState& run)
-    {
-        if (member->GetMap()->IsRaid() || !DcRezRecovery::IsElectedRezzer(member))
-            return;
-        if (run.rezzerMovedMs && member->GetExactDist(run.rezzerX, run.rezzerY, run.rezzerZ) < REZZER_STEP)
-            return;
-        run.rezzerX = member->GetPositionX();
-        run.rezzerY = member->GetPositionY();
-        run.rezzerZ = member->GetPositionZ();
-        run.rezzerMovedMs = std::max<uint32>(getMSTime(), 1);
-    }
 
     bool StandsByABody(Player* member)
     {
@@ -95,6 +80,22 @@ namespace
                                                  member->IsWithinLOSInMap(dead))
                 return true;
         return false;
+    }
+
+    // Stamps the steps of the bot on its way to a body. Not in a raid: several walk
+    // at a time there, and half of the budget is their only grace.
+    void NoteRezzerStep(Player* member, DcRunState& run)
+    {
+        if (member->GetMap()->IsRaid() || !DcRezRecovery::IsElectedRezzer(member))
+            return;
+        if (!DcStrandedDecision::RezzerGotOn(run.rezzerMovedMs != 0,
+                                             member->GetExactDist(run.rezzerX, run.rezzerY, run.rezzerZ),
+                                             StandsByABody(member)))
+            return;
+        run.rezzerX = member->GetPositionX();
+        run.rezzerY = member->GetPositionY();
+        run.rezzerZ = member->GetPositionZ();
+        run.rezzerMovedMs = std::max<uint32>(getMSTime(), 1);
     }
 
     // DcStrandedDecision::SparesRezzer for one member.

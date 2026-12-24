@@ -150,6 +150,13 @@ namespace DcStrandedDecision
         return d.casting || d.sitting || d.atBody || d.msSinceStep < kRezzerStuckMs;
     }
 
+    // Whether its place and time are taken down anew. By a body they always are: the
+    // seconds it stood there casting are not held against its walk to the next one.
+    inline bool RezzerGotOn(bool everSeen, float distToLast, bool atBody)
+    {
+        return !everSeen || atBody || distToLast >= 5.0f;
+    }
+
     // The bot elected to raise a dead member is out of range on purpose: it walks to
     // the body. The party waits for it, so the wait clock is already spent, and every
     // step past maxSpread brought it back to the tank at once: nine times in a row in

@@ -470,3 +470,20 @@ TEST(DcStrandedRecoveryTest, ABusyRezzerIsNeverBroughtBack)
     d.msSinceStep -= 1;  // still getting on, whatever its distance to the body
     EXPECT_TRUE(RezzerBusy(d));
 }
+
+TEST(DcStrandedRecoveryTest, TheWalkToASecondBodyIsNotCutShort)
+{
+    using namespace DcStrandedDecision;
+    // Stood ten seconds by the first body, which is up at 50s; the other one is far.
+    EXPECT_TRUE(RezzerGotOn(true, 0.0f, true));  // so its last step is from just now
+    RezzerDoing d;
+    d.msSinceStep = 200;
+    // The recovery's clock not restarted yet, then restarted.
+    EXPECT_TRUE(SparesRezzer(true, false, 1000, 51000, 90000, 0, RezzerBusy(d)));
+    EXPECT_TRUE(SparesRezzer(true, false, 51000, 95999, 90000, 1000, false));
+    EXPECT_FALSE(SparesRezzer(true, false, 51000, 96000, 90000, 1000, false));
+
+    EXPECT_TRUE(RezzerGotOn(false, 0.0f, false));
+    EXPECT_FALSE(RezzerGotOn(true, 4.9f, false));
+    EXPECT_TRUE(RezzerGotOn(true, 5.0f, false));
+}
