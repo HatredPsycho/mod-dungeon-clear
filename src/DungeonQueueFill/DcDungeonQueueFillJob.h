@@ -173,7 +173,7 @@ private:
     // The fill is then short a role for good, and nothing upstream notices:
     // the wait watches the PLAYER's LFG state and the player is still queued
     // perfectly happily, so the job sits there until MatchTimeoutSec runs out.
-    // Observed live — Benjy's tank answered DENY three seconds in and the fill
+    // Observed live — one bot tank answered DENY three seconds in and the fill
     // spent its whole 122s budget waiting for a proposal that could never be
     // built out of four remaining bots with no tank among them.
     //

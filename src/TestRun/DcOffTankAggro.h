@@ -10,7 +10,7 @@
 #include <unordered_map>
 #include <vector>
 
-// "Do the mobs run for the healer?" (Jealous #11173) — measured, not felt.
+// "Do the mobs run for the healer?" (core issue #11173) — measured, not felt.
 //
 // Every monitor sample the job lists which mob is beating on which member, and
 // the role that member holds in the comp. This is the pure rule that turns

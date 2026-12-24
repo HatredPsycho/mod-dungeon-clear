@@ -282,7 +282,7 @@ public:
     }
 };
 
-// Ghost probe (2.9.5, diagnostic asked by the Pilote for bissakov's ghost fix).
+// Ghost probe (2.9.5, a diagnostic for bots that stay ghosts).
 // Once a minute, on the world thread (OnUpdate runs before the map updates, so no
 // map thread touches a player while this reads it), every player that has been a
 // ghost for 10 minutes gets ONE line: who (random bot, party bot or human), where,

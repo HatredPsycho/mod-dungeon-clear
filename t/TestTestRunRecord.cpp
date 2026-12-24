@@ -459,7 +459,7 @@ TEST(DcRunStateTelemetryTest, TelemetrySurvivesResetUntilExplicitlyCleared)
     EXPECT_TRUE(rs.testExtras.empty());
 }
 
-// Jealous #11173: the off-tank counts reach the line as whole seconds.
+// Core issue #11173: the off-tank counts reach the line as whole seconds.
 TEST(DcTestRunRecordTest, OffTankCountsAreWritten)
 {
     auto rec = SampleRecord();
