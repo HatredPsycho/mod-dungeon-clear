@@ -2880,7 +2880,7 @@ void DcTestRunJob::TickMonitoring(uint32 dt)
                             break;
                     }
                 if (kill.name.empty())
-                    kill.name = "encounter #" + std::to_string(bit);
+                    kill.name = DcTargeting::EncounterName(tank->GetMap(), bit);
                 _record.bossTimeline.push_back(kill);
                 progressed = true;
             }

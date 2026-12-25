@@ -41,6 +41,7 @@
 #include "ItemTemplate.h"
 #include "LootMgr.h"
 #include "Log.h"
+#include "DBCStores.h"
 #include "ObjectMgr.h"
 #include "InstanceScript.h"
 #include "LootObjectStack.h"
@@ -1420,6 +1421,25 @@ void DcTargeting::ForgetScriptlessCredits(uint32 instanceId)
 {
     std::lock_guard<std::mutex> guard(gScriptlessCreditsLock);
     gScriptlessCredits.erase(instanceId);
+}
+
+std::string DcTargeting::EncounterName(Map* map, uint32 encounterIndex)
+{
+    std::string name;
+    for (uint32 i = 0; map && i < sDungeonEncounterStore.GetNumRows(); ++i)
+    {
+        DungeonEncounterEntry const* const dbc = sDungeonEncounterStore.LookupEntry(i);
+        if (!dbc || dbc->mapId != map->GetId() || dbc->difficulty != uint32(map->GetDifficulty()) ||
+            dbc->encounterIndex != encounterIndex || !dbc->encounterName[0] || !*dbc->encounterName[0])
+            continue;
+        if (!name.empty() && name != dbc->encounterName[0])
+        {
+            name.clear();
+            break;
+        }
+        name = dbc->encounterName[0];
+    }
+    return name.empty() ? "encounter #" + std::to_string(encounterIndex) : name;
 }
 
 uint32 DcTargeting::CompletedEncounterMask(Player* bot)

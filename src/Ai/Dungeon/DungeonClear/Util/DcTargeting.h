@@ -267,6 +267,11 @@ public:
     // NoteScriptlessCredit below.
     static uint32 CompletedEncounterMask(Player* bot);
 
+    // What the run logs call a kill that no step of the boss list has the number
+    // of: the client's name for that encounter, or "encounter #N" when it has
+    // none, or several under that number.
+    static std::string EncounterName(Map* map, uint32 encounterIndex);
+
     // The encounter credits Map::UpdateEncounterState hands an instance with no
     // InstanceScript, kept per instance id for CompletedEncounterMask (the
     // module's GlobalScript feeds them, OnAfterUpdateEncounterState). The core

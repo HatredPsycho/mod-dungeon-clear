@@ -188,7 +188,7 @@ namespace DcRealRunTracker
                                     break;
                             }
                         if (kill.name.empty())
-                            kill.name = "encounter #" + std::to_string(bit);
+                            kill.name = DcTargeting::EncounterName(map, bit);
                         live.rec.bossTimeline.push_back(kill);
                     }
                 }
