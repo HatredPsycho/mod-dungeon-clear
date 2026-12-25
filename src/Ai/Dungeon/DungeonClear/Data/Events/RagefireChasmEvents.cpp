@@ -26,7 +26,8 @@
 // Four bosses have a spawn. The fifth, ZELEMAR THE WRATHFUL (17830), comes when
 // somebody clicks the Blood Filled Orb (GO 182024): no item, no quest, on every
 // difficulty. He appears beside it, cannot be hit for 3 s, then goes for the
-// nearest player. He is optional (DungeonClear.SummonZelemar).
+// nearest player. He is optional (DungeonClear.SummonZelemar). Jergosh dies on the
+// same spot, so the click waits for the party to recover.
 //
 // The orb serves once, then it is gone until the instance resets. After a wipe he
 // waits at his place, summoned without a despawn timer, and the clear takes him as
@@ -113,7 +114,7 @@ void RegisterRagefireChasmEvents(std::vector<DungeonEvent>& out)
                       .SummonHoldRadius(kOrbHoldRadius)
                       .ClearRadius(kOrbX, kOrbY, kOrbZ, kOrbClearRadius, kOrbFloorBand)
                           .Timeout(kOrbClearMs).ContinueOnTimeout()
-                      .UseGO(kBloodFilledOrb, kOrbSearch).OnlyIfSpawned().StartsEncounter()
+                      .UseGO(kBloodFilledOrb, kOrbSearch).OnlyIfSpawned().StartsEncounter().WaitPartyReady()
                           .Timeout(kOrbUseMs).ContinueOnTimeout()
                       .WaitForSpawn(kZelemar, true, kZelemarComesMs).ContinueOnTimeout()
                       .Custom(HOOK_ZELEMAR_CAME)

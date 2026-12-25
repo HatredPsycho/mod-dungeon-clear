@@ -296,6 +296,11 @@ struct EventStep
     // Main Tank mode only (see EncounterStartFlag). A DC run ignores it.
     EncounterStartFlag startsEncounter{EncounterStartFlag::Default};
 
+    // Conditional events of a DC run only: the step does not run until the party is
+    // as ready as for a boss (health, mana, loot, everyone near, nobody to raise).
+    // For a click that brings one on the spot.
+    bool   waitPartyReady{false};
+
     uint32 durationMs{0};    // Wait: dwell length
     uint32 timeoutMs{0};     // 0 => EventStepTimeout config default; else per-step
     // A best-effort step: when it runs out of time (its own timeout or the
@@ -775,6 +780,8 @@ public:
     //   .UseGO(GO_DOOR_LEVER, 14).NoEncounterStart()
     EventBuilder& StartsEncounter();
     EventBuilder& NoEncounterStart();
+    // Hold the LAST-added step until the party is ready. See EventStep::waitPartyReady.
+    EventBuilder& WaitPartyReady();
 
     EventBuilder& MoveTo(float x, float y, float z, float radius = 0.0f);
     // Ballistic jump to (x,y,z): MotionMaster::MoveJump at run speed. Bridges a

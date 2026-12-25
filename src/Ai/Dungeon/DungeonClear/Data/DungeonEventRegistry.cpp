@@ -195,6 +195,13 @@ EventBuilder& EventBuilder::NoEncounterStart()
     return *this;
 }
 
+EventBuilder& EventBuilder::WaitPartyReady()
+{
+    if (!_ev.steps.empty())
+        _ev.steps.back().waitPartyReady = true;
+    return *this;
+}
+
 EventBuilder& EventBuilder::ReportUse()
 {
     if (!_ev.steps.empty())

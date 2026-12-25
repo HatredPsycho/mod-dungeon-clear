@@ -77,6 +77,9 @@ TEST(DcRagefireChasm, TheOrbCallsHimAndEveryStepEnds)
     EXPECT_EQ(ev->steps[1].goEntry, 182024u);
     EXPECT_TRUE(ev->steps[1].onlyIfSpawned);  // one already used is never clicked
     EXPECT_EQ(ev->steps[2].kind, EventStepKind::WaitForSpawn);
+    // He attacks 3 s after the click: only the click waits for the party.
+    for (std::size_t i = 0; i < ev->steps.size(); ++i)
+        EXPECT_EQ(ev->steps[i].waitPartyReady, i == 1) << i;
     for (std::size_t i = 0; i < 3; ++i)
     {
         EXPECT_GT(ev->steps[i].timeoutMs, 0u) << i;
@@ -85,6 +88,21 @@ TEST(DcRagefireChasm, TheOrbCallsHimAndEveryStepEnds)
     // Nobody came: the last step skips him.
     EXPECT_EQ(ev->steps[3].kind, EventStepKind::Custom);
     EXPECT_TRUE(ObjectiveHookRegistry::Has(ev->steps[3].hookId));
+}
+
+// No other event waits for the party before a step.
+TEST(DcRagefireChasm, OnlyTheOrbWaitsForTheParty)
+{
+    std::size_t waiting = 0;
+    for (DungeonEvent const& ev : DungeonEventRegistry::AllEvents())
+        for (EventStep const& step : ev.steps)
+            if (step.waitPartyReady)
+            {
+                ++waiting;
+                EXPECT_EQ(ev.mapId, 389u) << ev.name;
+                EXPECT_EQ(step.goEntry, 182024u) << ev.name;
+            }
+    EXPECT_EQ(waiting, 1u);
 }
 
 // With a player as Main Tank DC runs no custom step: none may stand before the click, which waits for the go.
