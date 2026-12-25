@@ -262,7 +262,8 @@ public:
     // PartyMaxSpread: the nearest living enemy that has such a bot as its target, or
     // nullptr. Nullptr too in a raid, and while the tank or anyone near it is fighting.
     // Real players are not counted, as in the combat latch. Whether the way there is
-    // free is DcTargeting::FightWay.
+    // free is DcTargeting::FightWay. An enemy beyond DC_LEADER_ASSIST_FAR_RANGE counts
+    // once such a fight has gone on for DC_LEADER_ASSIST_LONG_CALL_MS.
     static Unit* FarFightTarget(Player* leader);
 
     // Is that enemy still on a bot of this group, at any distance from the tank?

@@ -566,7 +566,7 @@ namespace
     }
 }
 
-DcFarFight::Way DcTargeting::FightWay(Player* bot, Unit* to, bool nearFight)
+DcFarFight::Way DcTargeting::FightWay(Player* bot, Unit* to, bool nearFight, float maxWalk)
 {
     if (!bot || !to)
         return DcFarFight::Way::NoRoute;
@@ -606,7 +606,7 @@ DcFarFight::Way DcTargeting::FightWay(Player* bot, Unit* to, bool nearFight)
     {
         GameObject* const door = bot->GetMap()->GetGameObject(guid);
         if (DcEngageGeometry::IsDoorClosed(door) &&
-            bot->GetExactDist2d(door) <= DC_LEADER_ASSIST_FAR_WALK + DC_DOOR_BAND)
+            bot->GetExactDist2d(door) <= maxWalk + DC_DOOR_BAND)
             doors.push_back(door);
     }
 
@@ -614,7 +614,7 @@ DcFarFight::Way DcTargeting::FightWay(Player* bot, Unit* to, bool nearFight)
     // the core's widest aggro radius plus both reaches, as in
     // DcEngageGeometry::BystanderSpheres.
     float const margin = DcSettings::GetFloat(bot, "PullEnRouteMargin");
-    float const search = DC_LEADER_ASSIST_FAR_WALK + 50.0f + margin;
+    float const search = maxWalk + 50.0f + margin;
     std::list<Creature*> nearby;
     Acore::AnyUnitInObjectRangeCheck check(bot, search);
     Acore::CreatureListSearcher<Acore::AnyUnitInObjectRangeCheck> searcher(bot, nearby, check);
@@ -639,7 +639,7 @@ DcFarFight::Way DcTargeting::FightWay(Player* bot, Unit* to, bool nearFight)
 
     size_t who = 0;
     DcFarFight::Way way = DcFarFight::Check(
-        route, sleepers, DC_LEADER_ASSIST_FAR_WALK, DC_Z_LEVEL_TOLERANCE,
+        route, sleepers, maxWalk, DC_Z_LEVEL_TOLERANCE,
         [bot, &doors](G3D::Vector3 const& a, G3D::Vector3 const& b)
         { return GoesThroughClosedDoor(bot, doors, a, b); },
         // +2yd: the walker's eyes, as in SeesTheWalk.

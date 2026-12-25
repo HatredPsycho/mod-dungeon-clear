@@ -1148,6 +1148,7 @@ private:
 
     // The far enemy the tank set out for, empty = none. See DcFarFight.
     ObjectGuid _farFight;
+    float _farMaxWalk = 0.0f;  // the longest way to it, from where the tank set out
     // When the way was last asked about, and the enemy it was free to (empty = none).
     uint32 _farCheckMs = 0;
     ObjectGuid _farClear;

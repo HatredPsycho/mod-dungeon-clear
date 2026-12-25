@@ -1416,6 +1416,8 @@ Unit* DcLeaderSignal::FarFightTarget(Player* leader)
     float const spread = DcSettings::GetFloat(leader, "PartyMaxSpread");
     Unit* best = nullptr;
     float bestDist = 0.0f;
+    Unit* beyond = nullptr;
+    float beyondDist = 0.0f;
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
@@ -1423,18 +1425,30 @@ Unit* DcLeaderSignal::FarFightTarget(Player* leader)
             continue;
         for (Unit* const enemy : member->getAttackers())
         {
-            if (!enemy || !enemy->IsInWorld() || enemy->FindMap() != map ||
-                !DcFarFight::Calls(FarMember(leader, member), FarFoe(leader, member, enemy),
-                                   DC_FIGHT_HOLDER_RADIUS, spread, DC_LEADER_ASSIST_FAR_RANGE))
+            if (!enemy || !enemy->IsInWorld() || enemy->FindMap() != map)
                 continue;
+            DcFarFight::Member const m = FarMember(leader, member);
+            DcFarFight::Foe const f = FarFoe(leader, member, enemy);
+            if (!DcFarFight::Calls(m, f, DC_FIGHT_HOLDER_RADIUS, spread, DC_LEADER_ASSIST_LONG_CALL_RANGE))
+                continue;
+            bool const inRange =
+                DcFarFight::Calls(m, f, DC_FIGHT_HOLDER_RADIUS, spread, DC_LEADER_ASSIST_FAR_RANGE);
+            Unit*& pick = inRange ? best : beyond;
+            float& pickDist = inRange ? bestDist : beyondDist;
             float const dist = leader->GetExactDist2d(enemy);
-            if (best && dist >= bestDist)
+            if (pick && dist >= pickDist)
                 continue;
-            best = enemy;
-            bestDist = dist;
+            pick = enemy;
+            pickDist = dist;
         }
     }
-    return best;
+    if (best || !beyond)
+        return best;
+    PlayerbotAI* const leaderAI = GET_PLAYERBOT_AI(leader);
+    return leaderAI && DcRun::Of(leaderAI).farFightCall.Due(getMSTime(), DC_LEADER_ASSIST_LONG_CALL_MS,
+                                                            DC_LEADER_ASSIST_STAND_FORGET_MS)
+               ? beyond
+               : nullptr;
 }
 bool DcLeaderSignal::IsLeaderDynamicScouting(Player* bot)
 {

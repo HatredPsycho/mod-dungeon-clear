@@ -2404,6 +2404,10 @@ bool DungeonClearLeaderAssistAction::Execute(Event /*event*/)
     {
         _farFight.Clear();
         farEnemy = DcLeaderSignal::FarFightTarget(bot);
+        Unit* const attacked = farEnemy ? farEnemy->GetVictim() : nullptr;
+        _farMaxWalk = attacked && bot->GetExactDist2d(attacked) > DC_LEADER_ASSIST_FAR_RANGE
+                          ? DC_LEADER_ASSIST_LONG_CALL_WALK
+                          : DC_LEADER_ASSIST_FAR_WALK;
     }
     Unit* leftAlone = nullptr;
     if (farEnemy)
@@ -2412,7 +2416,7 @@ bool DungeonClearLeaderAssistAction::Execute(Event /*event*/)
         if (!_farCheckMs || getMSTimeDiff(_farCheckMs, now) >= DC_LEADER_ASSIST_FAR_CHECK_MS)
         {
             _farCheckMs = now ? now : 1u;
-            _farClear = DcTargeting::FightWay(bot, farEnemy, /*nearFight*/ false) == DcFarFight::Way::Clear
+            _farClear = DcTargeting::FightWay(bot, farEnemy, /*nearFight*/ false, _farMaxWalk) == DcFarFight::Way::Clear
                             ? farEnemy->GetGUID()
                             : ObjectGuid::Empty;
         }

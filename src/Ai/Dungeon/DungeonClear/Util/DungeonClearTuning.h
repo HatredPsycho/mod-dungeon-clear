@@ -399,6 +399,13 @@ constexpr float DC_LEADER_ASSIST_FAR_RANGE = 60.0f;
 // The same bound on the way there: near in a straight line can be a whole wing of
 // stairs away on foot.
 constexpr float DC_LEADER_ASSIST_FAR_WALK = 90.0f;
+// A fight further out than that is not always over soon: in Deadmines three bots fought
+// Cookie and his pirates 80yd from a tank that stood unhurt at its camp, for minutes,
+// until they were dead. One that has gone on for this long calls the tank as well, from
+// up to this far and over this long a walk.
+constexpr uint32 DC_LEADER_ASSIST_LONG_CALL_MS = 15000;
+constexpr float DC_LEADER_ASSIST_LONG_CALL_RANGE = DC_ENGAGEMENT_RADIUS;
+constexpr float DC_LEADER_ASSIST_LONG_CALL_WALK = 150.0f;
 // How often "is the way there free?" may be asked, whatever the enemy. It costs a
 // path, a grid search and a few rays, and idle packs move little in half a second.
 constexpr uint32 DC_LEADER_ASSIST_FAR_CHECK_MS = 500;

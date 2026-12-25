@@ -236,6 +236,8 @@ struct DcRunState
 
     // No new pull while an enemy is on a bot (leader-owned). See DcFarFight::PullWait.
     DcFarFight::PullWait partyFightWait;
+    // How long a bot has been attacked out of the tank's ordinary range (leader-owned).
+    DcFarFight::LongCall farFightCall;
 
     // Mobs a stuck tank leaves alone behind a shut door, already in the log.
     DcShutDoor::Said shutDoorSaid;

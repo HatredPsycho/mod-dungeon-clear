@@ -59,6 +59,27 @@ namespace DcFarFight
         return IsOn(m, f, holderRadius) && m.fromTank > spread && m.fromTank <= farRange;
     }
 
+    // A fight out of the ordinary range calls the tank once it has gone on for `callMs`.
+    // Asked only while such a fight is on; a gap shorter than `forgetMs` does not start
+    // the clock again.
+    class LongCall
+    {
+    public:
+        bool Due(std::uint32_t now, std::uint32_t callMs, std::uint32_t forgetMs)
+        {
+            if (!_active || now - _last >= forgetMs)
+                _since = now;
+            _active = true;
+            _last = now;
+            return now - _since >= callMs;
+        }
+
+    private:
+        bool _active = false;
+        std::uint32_t _since = 0;
+        std::uint32_t _last = 0;
+    };
+
     // The walk to a far fight, from one tick to the next. The order given to the mover
     // outlives the tick that gave it, so handing the tick back is not enough when the
     // way closes: the tank must be told to stop, once, and on that very tick.

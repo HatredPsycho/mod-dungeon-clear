@@ -179,6 +179,19 @@ TEST(DcFarFight, TheNextPullWaitsForABotUnderAttackButNotForEver)
     EXPECT_TRUE(w.Holds(true, 40000, 30000, 5000));
 }
 
+TEST(DcFarFight, AFightThatGoesOnFurtherOutCallsTheTankLater)
+{
+    LongCall call;
+    EXPECT_FALSE(call.Due(1000, 15000, 5000));
+    // Attacked now and then: the same fight.
+    for (uint32_t t = 5000; t < 16000; t += 4000)
+        EXPECT_FALSE(call.Due(t, 15000, 5000));
+    EXPECT_TRUE(call.Due(16000, 15000, 5000));
+    EXPECT_TRUE(call.Due(17000, 15000, 5000));
+    // Another fight later on waits its own time.
+    EXPECT_FALSE(call.Due(30000, 15000, 5000));
+}
+
 TEST(DcFarFight, AWayThatClosesStopsTheTankAtOnceAndOnce)
 {
     Walk walk;
