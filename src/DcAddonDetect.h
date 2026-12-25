@@ -21,6 +21,24 @@ namespace DcAddonDetect
     {
         return param == "silent" || param == "addon";
     }
+
+    // What the word after `dc pause` asks for. Without one the command toggles,
+    // which undoes a pause the run took by itself just before the click.
+    enum class PauseWord
+    {
+        Toggle,
+        Pause,
+        Resume
+    };
+
+    inline PauseWord ReadPauseWord(std::string_view param)
+    {
+        if (param == "on" || param == "pause")
+            return PauseWord::Pause;
+        if (param == "off" || param == "resume")
+            return PauseWord::Resume;
+        return PauseWord::Toggle;
+    }
 }
 
 #endif

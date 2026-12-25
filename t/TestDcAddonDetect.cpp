@@ -21,3 +21,12 @@ TEST(DcAddonDetect, KnowsAPanelByItsSilentQuestions)
     EXPECT_FALSE(IsAddonAnswer(""));
     EXPECT_FALSE(IsAddonAnswer("dynamic"));
 }
+
+TEST(DcAddonDetect, PauseTogglesUnlessItIsToldWhich)
+{
+    EXPECT_EQ(ReadPauseWord("on"), PauseWord::Pause);
+    EXPECT_EQ(ReadPauseWord("pause"), PauseWord::Pause);
+    EXPECT_EQ(ReadPauseWord("off"), PauseWord::Resume);
+    EXPECT_EQ(ReadPauseWord("resume"), PauseWord::Resume);
+    EXPECT_EQ(ReadPauseWord(""), PauseWord::Toggle);
+}

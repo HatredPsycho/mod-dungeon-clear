@@ -4,6 +4,7 @@
  */
 
 #include "DungeonClearChatActions.h"
+#include "DcAddonDetect.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 #include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPlayerLed.h"
@@ -1538,14 +1539,14 @@ bool DcPauseAction::Execute(Event event)
 
     bool const paused = DcRun::Of(context).paused;
 
-    // Explicit intent ("dc pause pause" / "dc pause resume", sent by the addon
-    // button): a bare `dc pause` is a stateless TOGGLE, which races the
+    // Explicit intent (`dc pause on` / `dc pause off`, or "pause" / "resume", sent
+    // by the addon button): a bare `dc pause` is a stateless TOGGLE, which races the
     // auto-pause sites — a click aimed at "Pause" that lands just after the run
     // auto-paused (door, wait-at-boss) reads the flipped flag and RESUMES, and
     // vice versa. With an intent that already holds, do nothing but re-push
     // status so the addon's button label resyncs. Chat stays a plain toggle.
-    std::string const intent = event.getParam();
-    if ((intent == "pause" && paused) || (intent == "resume" && !paused))
+    DcAddonDetect::PauseWord const word = DcAddonDetect::ReadPauseWord(event.getParam());
+    if ((word == DcAddonDetect::PauseWord::Pause && paused) || (word == DcAddonDetect::PauseWord::Resume && !paused))
     {
         DcActionShared::RefreshStatus(botAI);
         return true;

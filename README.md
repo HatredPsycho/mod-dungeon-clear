@@ -155,7 +155,7 @@ the group, and `.dc on` works inside a dungeon only.
 |---|---|---|
 | `.dc on` | `dc on` | Start the clear. |
 | `.dc off` | `dc off` | Stop, and give the bots back to you. |
-| `.dc pause` | `dc pause` | Hold in place; the same command resumes. |
+| `.dc pause [on\|off]` | `dc pause` | Hold in place; the same command resumes. `on` only holds, `off` only resumes. |
 | `.dc skip` | `dc skip` | Skip the current objective when the tank is stuck. |
 | `.dc pull` | `dc pull` | Change the pull mode. |
 | `.dc status` | `dc status` | Show the run status. |
