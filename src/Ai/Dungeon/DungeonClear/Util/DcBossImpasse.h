@@ -64,6 +64,13 @@ namespace DcBossImpasse
                f.doorShut || f.roomClear;
     }
 
+    // A shut door is waited for. Not one the tank attacks through, like the cells beside
+    // Rethilgore: nobody opens it, and the time spent at the boss behind it counts.
+    constexpr bool DoorHoldsTheTank(bool shut, bool attacksThrough)
+    {
+        return shut && !attacksThrough;
+    }
+
     // A due event has the run, except the one that opens the very boss the run is
     // after: when nobody gets on with that one, he is what the run is stuck at.
     constexpr bool EventHasTheRun(bool due, std::uint32_t gatesBoss, std::uint32_t target)

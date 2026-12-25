@@ -331,6 +331,26 @@ TEST(DcBossImpasse, EveryExclusionCounts)
     }
 }
 
+// Rethilgore protected, the tank in a shut cell's doorway: it attacked for 12 minutes and never stopped.
+TEST(DcBossImpasse, AGrateTheTankAttacksThroughDoesNotStopTheClock)
+{
+    EXPECT_TRUE(DoorHoldsTheTank(true, false));
+    EXPECT_FALSE(DoorHoldsTheTank(true, true));
+    EXPECT_FALSE(DoorHoldsTheTank(false, false));
+
+    auto const stops = [](bool attacksThrough)
+    {
+        Facts f{.alive = true, .leaderAlive = true};
+        f.doorShut = DoorHoldsTheTank(true, attacksThrough);
+        Watched run;
+        run.in.attackable = false;
+        run.in.busy = Busy(f);
+        return run.For(720);
+    };
+    EXPECT_EQ(stops(true), Why::NotAttackable);
+    EXPECT_EQ(stops(false), Why::Nothing);
+}
+
 // A repeatable event is never noted as done. With the boss up, it must not keep the watch away from him.
 TEST(DcBossImpasse, AnEventThatOpensTheBossDoesNotHideHim)
 {

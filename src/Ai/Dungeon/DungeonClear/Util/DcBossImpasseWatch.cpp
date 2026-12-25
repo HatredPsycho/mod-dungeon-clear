@@ -149,7 +149,10 @@ namespace
         facts.rezPending = DcRezRecovery::IsPending(bot);
         facts.looting = DcPartyState::IsAnyPartyMemberLooting(bot);
         facts.partyNotReady = !DcTickMemoAccess::BetweenPullsReady(bot, context, false);
-        facts.doorShut = DcEngageGeometry::ClosedDoorBetween(bot, next.x, next.y, next.z);
+        // The same two questions the at-boss trigger asks before it lets the tank attack.
+        facts.doorShut = DcBossImpasse::DoorHoldsTheTank(
+            DcEngageGeometry::ClosedDoorBetween(bot, next.x, next.y, next.z),
+            DcEngageGeometry::OnlyEventGatesBetween(bot, next.x, next.y, next.z));
         in.busy = DcBossImpasse::Busy(facts);
         return in;
     }
