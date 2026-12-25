@@ -6,6 +6,7 @@
 #ifndef _DC_FAR_FIGHT_H
 #define _DC_FAR_FIGHT_H
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -104,6 +105,49 @@ namespace DcFarFight
     inline bool NearFightMayBeWalkedTo(Way way)
     {
         return way == Way::Clear || way == Way::NoRoute;
+    }
+
+    // The box around a door's model, in the door's own axes, and where the door stands.
+    struct DoorBox
+    {
+        G3D::Vector3 at;
+        G3D::Vector3 axis;      // x, y, z of the rotation quaternion
+        float w = 1.0f;         // and its w
+        G3D::Vector3 low, high;
+
+        bool Known() const { return low.x < high.x && low.y < high.y && low.z < high.z; }
+    };
+
+    // Does the leg a->b go through the door? `slack` widens the box up and down only: a
+    // route runs along the floor, a little over or under the threshold. Not sideways: a
+    // shut door fills its doorway, and one beside the way must not count.
+    inline bool GoesThrough(DoorBox const& door, G3D::Vector3 const& a, G3D::Vector3 const& b, float slack)
+    {
+        // Into the door's axes: the inverse rotation, v + 2q x (q x v + wv).
+        auto const local = [&door](G3D::Vector3 const& p)
+        {
+            G3D::Vector3 const v = p - door.at;
+            G3D::Vector3 const q = -door.axis;
+            return v + q.cross(q.cross(v) + v * door.w) * 2.0f;
+        };
+        G3D::Vector3 const from = local(a);
+        G3D::Vector3 const step = local(b) - from;
+        float enter = 0.0f, leave = 1.0f;
+        for (int i = 0; i < 3; ++i)
+        {
+            float const pad = i == 2 ? slack : 0.0f;
+            float const low = door.low[i] - pad, high = door.high[i] + pad;
+            if (std::fabs(step[i]) < 1e-6f)
+            {
+                if (from[i] < low || from[i] > high)
+                    return false;
+                continue;
+            }
+            float const t1 = (low - from[i]) / step[i], t2 = (high - from[i]) / step[i];
+            enter = std::max(enter, std::min(t1, t2));
+            leave = std::min(leave, std::max(t1, t2));
+        }
+        return enter <= leave;
     }
 
     // What the path engine made of the way to a near fight.

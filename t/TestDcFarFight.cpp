@@ -194,3 +194,47 @@ TEST(DcFarFight, AWayThatClosesStopsTheTankAtOnceAndOnce)
     walk.Going();
     EXPECT_TRUE(walk.MustStop(false));
 }
+
+// Shadowfang Keep: the places and boxes of its doors.
+namespace
+{
+    DoorBox CellDoor(float x, float y, float z)
+    {
+        return {{x, y, z}, {0.0f, 0.0f, -0.186524f}, 0.98245f,
+                G3D::Vector3(-0.184702f, -1.75547f, -0.034533f) * 1.37f,
+                G3D::Vector3(0.184702f, 1.75547f, 4.40085f) * 1.37f};
+    }
+    DoorBox const COURTYARD{{-242.581f, 2159.05f, 90.6226f}, {0.0f, 0.0f, -0.826589f}, 0.562806f,
+                            {-0.380419f, -0.465986f, 0.001343f}, {0.380436f, 3.49338f, 5.04303f}};
+}
+
+TEST(DcFarFight, ACellDoorBesideTheWayIsNotInTheWay)
+{
+    G3D::Vector3 const tank(-248.0f, 2122.0f, 81.3f), boss(-252.1f, 2123.1f, 81.2f);
+    for (DoorBox const& cell : {CellDoor(-247.757f, 2125.23f, 81.0625f), CellDoor(-251.244f, 2116.38f, 81.218f)})
+    {
+        ASSERT_TRUE(cell.Known());
+        EXPECT_FALSE(GoesThrough(cell, tank, boss, 2.0f));
+        EXPECT_FALSE(GoesThrough(cell, boss, tank, 2.0f));
+    }
+    // The way into the cell does go through it.
+    EXPECT_TRUE(GoesThrough(CellDoor(-247.757f, 2125.23f, 81.0625f), {-245.9f, 2124.5f, 81.1f},
+                            {-249.6f, 2125.96f, 81.1f}, 2.0f));
+}
+
+TEST(DcFarFight, AGrateAcrossTheWayIsInTheWay)
+{
+    // The middle of the panel, which is not where the door's own point is. The floor
+    // here is a little lower than the threshold.
+    G3D::Vector3 const mid(-241.17f, 2158.5f, 90.0f), ahead(-0.3666f, -0.9304f, 0.0f);
+    EXPECT_TRUE(GoesThrough(COURTYARD, mid + ahead * 3.0f, mid - ahead * 3.0f, 2.0f));
+    // A leg that stops before it, and one a floor above.
+    EXPECT_FALSE(GoesThrough(COURTYARD, mid + ahead * 6.0f, mid + ahead * 1.0f, 2.0f));
+    G3D::Vector3 const up(0.0f, 0.0f, 9.0f);
+    EXPECT_FALSE(GoesThrough(COURTYARD, mid + ahead * 3.0f + up, mid - ahead * 3.0f + up, 2.0f));
+}
+
+TEST(DcFarFight, ADoorWithoutABoxIsNotKnown)
+{
+    EXPECT_FALSE(DoorBox{}.Known());
+}

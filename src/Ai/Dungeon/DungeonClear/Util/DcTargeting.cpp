@@ -526,8 +526,9 @@ namespace
     // A shut door the leg a->b goes THROUGH. CollectClosedDoors + SegmentHitsClosedDoor
     // ask for one within DC_DOOR_BAND, which a door beside the way also answers: next to
     // the cells of Shadowfang Keep the tank refused a four yard walk to the boss that was
-    // beating a bot. So the door's own model has to be hit. A door without a model, or
-    // with one that is switched off, cannot be asked and still counts by its distance.
+    // beating a bot. So the way has to cross the box around the door, bars and gaps alike,
+    // or hit its model, should that stand out of the box. A door with neither box nor
+    // model cannot be asked, and still counts by its distance.
     bool GoesThroughClosedDoor(Player* bot, std::vector<GameObject*> const& doors, G3D::Vector3 const& a,
                                G3D::Vector3 const& b)
     {
@@ -537,9 +538,20 @@ namespace
             DoorPt const at{door->GetPositionX(), door->GetPositionY(), door->GetPositionZ()};
             if (!SegmentHitsClosedDoor(Seg2D{a.x, a.y, a.z, b.x, b.y, b.z}, {at}))
                 continue;
-            if (!door->m_model || !door->m_model->isEnabled())
+            DcFarFight::DoorBox box;
+            if (GameObjectDisplayInfoEntry const* const info =
+                    sGameObjectDisplayInfoStore.LookupEntry(door->GetDisplayId()))
+            {
+                float const scale = door->GetObjectScale();
+                G3D::Quat const turn = door->GetFinalWorldRotation();
+                box = {{at.x, at.y, at.z}, {turn.x, turn.y, turn.z}, turn.w,
+                       G3D::Vector3(info->minX, info->minY, info->minZ) * scale,
+                       G3D::Vector3(info->maxX, info->maxY, info->maxZ) * scale};
+            }
+            bool const modelOn = door->m_model && door->m_model->isEnabled();
+            if (box.Known() ? DcFarFight::GoesThrough(box, a, b, 2.0f) : !modelOn)
                 return true;
-            if (length < 0.01f)
+            if (!modelOn || length < 0.01f)
                 continue;
             // +2yd, as in DcEngageGeometry::ClosedDoorBetween: the panel, not the threshold.
             G3D::Ray const ray =
