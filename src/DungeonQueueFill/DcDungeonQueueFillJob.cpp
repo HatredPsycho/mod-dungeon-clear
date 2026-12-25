@@ -1165,23 +1165,32 @@ void DcDungeonQueueFillJob::TickProvisioning()
 
     if (slot.plan.anyCoaClass)
     {
-        if (!DcProvisionBudget::Take())
+        // Asked before the roll: a class without the role costs no gear.
+        bool const classPlays = DcPoolBots::CoaClassPlays(bot, slot.plan.roleMask);
+        if (classPlays && !DcProvisionBudget::Take())
             return;
 
         // Rolled like any slot (level, gear under the fill's ceiling), with no
         // premade template: the CoA classes have none. The role comes after,
         // from the class's own specializations, because the roll picks a
         // specialization of its own.
-        DcBotProvisioning::Roll(bot, _level, _gearQuality, _gearScoreLimit, -1, &_id);
-        bool const switched = DcPoolBots::SwitchCoaRole(bot, slot.plan.roleMask);
-        LOG_INFO("playerbots.dungeonclear.queuefill", "QUEUEFILL {} gear {} after role: {}", _id, bot->GetName(),
-                 DcBotProvisioning::GearTrace(bot));
+        bool switched = false;
+        if (classPlays)
+        {
+            DcBotProvisioning::Roll(bot, _level, _gearQuality, _gearScoreLimit, -1, &_id);
+            switched = DcPoolBots::SwitchCoaRole(bot, slot.plan.roleMask);
+            LOG_INFO("playerbots.dungeonclear.queuefill", "QUEUEFILL {} gear {} after role: {}", _id,
+                     bot->GetName(), DcBotProvisioning::GearTrace(bot));
+        }
         if (!switched)
         {
-            DcPoolBots::MarkCoaClassUnable(slot.plan.classId, slot.plan.roleMask);
+            // This character alone may be refused (a switch the realm forbids it):
+            // its class stays open, and it counts as one of the tries.
+            if (!classPlays)
+                DcPoolBots::MarkCoaClassUnable(slot.plan.classId, slot.plan.roleMask);
             LOG_INFO("playerbots.dungeonclear.queuefill", "QUEUEFILL {} {} ({}) cannot play {}", _id,
                      bot->GetName(), DcBotProvisioning::ClassToken(slot.plan.classId), slot.plan.role);
-            if (RedrawSlot(_provisionIdx, /*classRefused*/ true))
+            if (RedrawSlot(_provisionIdx, /*classRefused*/ !classPlays))
             {
                 EnterStage(Stage::LoggingIn);
                 return;

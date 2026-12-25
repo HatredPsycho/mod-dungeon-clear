@@ -175,8 +175,7 @@ private:
     // none, a different class of the same role). False when nothing is left
     // to try or the slot has been swapped often enough: once, or a few times
     // for a Conquest of Azeroth class, whose roles are only known in world.
-    // `classRefused`: the class cannot play the role, and is already marked so.
-    bool RedrawSlot(std::size_t i, bool classRefused = false);
+    bool RedrawSlot(std::size_t i);
 
     ObjectGuid ClaimFor(Slot& slot);
 

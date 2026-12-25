@@ -224,15 +224,30 @@ namespace DcPoolBots
         return ObjectGuid::Empty;
     }
 
+#if DC_HAS_COA_ROLES
+    static CoaRole CoaRoleFor(std::uint8_t roleMask)
+    {
+        return roleMask == DcDungeonQueueFillPlanner::kRoleTank     ? CoaRole::Tank
+               : roleMask == DcDungeonQueueFillPlanner::kRoleHealer ? CoaRole::Heal
+                                                                    : CoaRole::Dps;
+    }
+#endif
+
+    bool CoaClassPlays(Player* bot, std::uint8_t roleMask)
+    {
+#if DC_HAS_COA_ROLES
+        return bot && CoaCanSwitchRole(bot, CoaRoleFor(roleMask));
+#else
+        (void)bot;
+        (void)roleMask;
+        return false;
+#endif
+    }
+
     bool SwitchCoaRole(Player* bot, std::uint8_t roleMask)
     {
 #if DC_HAS_COA_ROLES
-        if (!bot)
-            return false;
-        CoaRole const role = roleMask == DcDungeonQueueFillPlanner::kRoleTank     ? CoaRole::Tank
-                             : roleMask == DcDungeonQueueFillPlanner::kRoleHealer ? CoaRole::Heal
-                                                                                  : CoaRole::Dps;
-        return CoaCanSwitchRole(bot, role) && CoaSwitchRole(bot, role);
+        return CoaClassPlays(bot, roleMask) && CoaSwitchRole(bot, CoaRoleFor(roleMask));
 #else
         (void)bot;
         (void)roleMask;

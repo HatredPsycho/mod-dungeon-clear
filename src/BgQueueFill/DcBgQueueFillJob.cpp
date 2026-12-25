@@ -934,7 +934,7 @@ bool DcBgQueueFillJob::TickSlotProvisioning(std::size_t i)
             DcPoolBots::MarkCoaClassUnable(slot.plan.classId, mask);
             if (std::string(slot.plan.role) == "heal")
             {
-                if (RedrawSlot(i, /*classRefused*/ true))
+                if (RedrawSlot(i))
                     return true;
                 slot.plan.role = "dps";
                 DcPoolBots::SwitchCoaRole(bot, DcDungeonQueueFillPlanner::kRoleDamage);
@@ -1234,12 +1234,12 @@ void DcBgQueueFillJob::FailSlot(std::size_t i, std::string const& reason)
     EnterSlotStage(slot, SlotStage::Dropped);
 }
 
-bool DcBgQueueFillJob::RedrawSlot(std::size_t i, bool classRefused)
+bool DcBgQueueFillJob::RedrawSlot(std::size_t i)
 {
     Slot& slot = _slots[i];
     ObjectGuid const old = slot.guid;
     std::uint8_t const oldClass = slot.plan.classId;
-    if (!classRefused && slot.redraws >= (oldClass >= DcPoolBots::kFirstCoaClass ? kCoaRedrawsMax : 1))
+    if (slot.redraws >= (oldClass >= DcPoolBots::kFirstCoaClass ? kCoaRedrawsMax : 1))
         return false;
 
     slot.guid = ObjectGuid::Empty;
@@ -1268,8 +1268,7 @@ bool DcBgQueueFillJob::RedrawSlot(std::size_t i, bool classRefused)
     slot.strategiesChecked = false;
     slot.invitedMs = 0;
     slot.portRetryMs = 0;
-    if (!classRefused)
-        ++slot.redraws;
+    ++slot.redraws;
     sRandomPlayerbotMgr.AddPlayerBot(slot.guid, 0);
     EnterSlotStage(slot, SlotStage::LoggingIn);
     return true;

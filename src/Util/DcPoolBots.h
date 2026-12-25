@@ -78,6 +78,9 @@ namespace DcPoolBots
                                      std::function<bool(ObjectGuid)> const& heldByCaller,
                                      std::uint8_t& classOut);
 
+    // Whether the class of `bot` has a specialization of `roleMask`'s role.
+    bool CoaClassPlays(Player* bot, std::uint8_t roleMask);
+
     // Gives `bot` (a CoA class) a specialization of `roleMask`'s role, its
     // gear left as it is. False when its class has no such specialization, or
     // when this build cannot switch roles.
