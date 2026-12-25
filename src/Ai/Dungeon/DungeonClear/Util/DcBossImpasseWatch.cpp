@@ -95,7 +95,7 @@ namespace
         return nullptr;
     }
 
-    void LogFlag(Player* bot, DcRunState& run, Player* member, Creature* boss, bool fight)
+    void LogFlag(Player* bot, DcRunState& run, Player* member, Creature* boss, DcBossImpasse::Flag flag)
     {
         if (run.Throttled(DcThrottle::BossClockLog, 30000))
             return;
@@ -106,8 +106,11 @@ namespace
                 with = other->GetName();
                 break;
             }
+        char const* const what = flag == DcBossImpasse::Flag::Fight      ? "reset"
+                                 : flag == DcBossImpasse::Flag::Leftover ? "goes on, no fight"
+                                                                         : "waits";
         LOG_INFO("playerbots.dungeonclear", "[DC:{}] impasse clock at {} {}: {} in combat with {}", bot->GetName(),
-                 boss->GetName(), fight ? "reset" : "goes on, no fight", member->GetName(), with);
+                 boss->GetName(), what, member->GetName(), with);
     }
 
     DcBossImpasse::Sample Look(Player* bot, AiObjectContext* context, DcRunState& run,
@@ -146,10 +149,12 @@ namespace
         in.attackable = bot->IsValidAttackTarget(boss);
         in.healthPct = boss->GetHealthPct();
         // Asked every time: the question counts how long the flag has had no fight behind it.
-        in.partyFights = DcBossImpasse::FlagIsAFight(flagged != nullptr, DcCombatFlag::IsPhantomFlag(bot, context),
-                                                     in.targetFights);
+        bool const leftover = DcCombatFlag::IsPhantomFlag(bot, context);
+        DcBossImpasse::Flag const flag = DcBossImpasse::ReadFlag(
+            flagged != nullptr, DcCombatFlag::AnyPartyEngagement(bot), leftover, in.targetFights);
+        in.partyFights = flag == DcBossImpasse::Flag::Fight;
         if (flagged && !in.targetFights && DcTickMemoAccess::AtBossEngage(bot, context, next))
-            LogFlag(bot, run, flagged, boss, in.partyFights);
+            LogFlag(bot, run, flagged, boss, flag);
         if (in.partyFights)
             return in;
 
@@ -179,7 +184,7 @@ namespace
         facts.doorShut = DcBossImpasse::DoorHoldsTheTank(
             DcEngageGeometry::ClosedDoorBetween(bot, bossX, bossY, bossZ),
             DcEngageGeometry::OnlyEventGatesBetween(bot, bossX, bossY, bossZ));
-        in.busy = DcBossImpasse::Busy(facts);
+        in.busy = DcBossImpasse::Busy(facts) || flag == DcBossImpasse::Flag::Unsure;
         return in;
     }
 

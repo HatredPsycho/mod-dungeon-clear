@@ -71,12 +71,25 @@ namespace DcBossImpasse
         return shut && !attacksThrough;
     }
 
-    // A member flagged in combat is a fight. Not a flag with no fight behind it, while
-    // the boss is in none either: the tank goes on at him all the same
-    // (DcCombatFlag::IsPhantomFlag), and so does the clock.
-    constexpr bool FlagIsAFight(bool flagged, bool phantom, bool bossFights)
+    // What a member flagged in combat means for the clock.
+    enum class Flag
     {
-        return flagged && (bossFights || !phantom);
+        None,
+        Unsure,    // nobody fights, but not for long enough to be sure: the clock waits
+        Leftover,  // no fight behind it: the tank goes on at the boss, and so does the clock
+        Fight,     // the clock starts again
+    };
+
+    // `leftover` is DcCombatFlag::IsPhantomFlag, true only after a few seconds without a
+    // fight. A flag that drops and comes back asks for those seconds anew every time, so
+    // they must not count as a fight: the clock would start again with each of them.
+    constexpr Flag ReadFlag(bool flagged, bool engaged, bool leftover, bool bossFights)
+    {
+        if (!flagged)
+            return Flag::None;
+        if (engaged || bossFights)
+            return Flag::Fight;
+        return leftover ? Flag::Leftover : Flag::Unsure;
     }
 
     // A due event has the run, except the one that opens the very boss the run is

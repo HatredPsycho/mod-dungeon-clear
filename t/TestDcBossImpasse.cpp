@@ -3,6 +3,7 @@
  */
 
 #include "Ai/Dungeon/DungeonClear/Util/DcBossImpasse.h"
+#include "Ai/Dungeon/DungeonClear/Util/DungeonClearMath.h"
 
 #include "gtest/gtest.h"
 
@@ -351,30 +352,57 @@ TEST(DcBossImpasse, AGrateTheTankAttacksThroughDoesNotStopTheClock)
     EXPECT_EQ(stops(false), Why::Nothing);
 }
 
-// A repeatable event is never noted as done. With the boss up, it must not keep the watch away from him.
 TEST(DcBossImpasse, ACombatFlagWithoutAFightDoesNotStopTheClock)
 {
-    EXPECT_FALSE(FlagIsAFight(false, false, false));
-    EXPECT_FALSE(FlagIsAFight(true, true, false));
+    EXPECT_EQ(ReadFlag(false, false, false, false), Flag::None);
+    EXPECT_EQ(ReadFlag(true, false, true, false), Flag::Leftover);
+    EXPECT_EQ(ReadFlag(true, false, false, false), Flag::Unsure);
     // A fight elsewhere, an add or a pull, is one.
-    EXPECT_TRUE(FlagIsAFight(true, false, false));
+    EXPECT_EQ(ReadFlag(true, true, false, false), Flag::Fight);
     // The boss is in combat himself: the fight has its own limits.
-    EXPECT_TRUE(FlagIsAFight(true, true, true));
-
-    // A player keeps the flag for the whole wait: he is still given up after three minutes.
-    Watched run;
-    run.in.attackable = false;
-    run.in.partyFights = FlagIsAFight(true, true, false);
-    EXPECT_EQ(run.For(179), Why::Nothing);
-    EXPECT_EQ(run.For(2), Why::NotAttackable);
-
-    // With a fight behind it he never is.
-    Watched fight;
-    fight.in.attackable = false;
-    fight.in.partyFights = FlagIsAFight(true, false, false);
-    EXPECT_EQ(fight.For(600), Why::Nothing);
+    EXPECT_EQ(ReadFlag(true, false, true, true), Flag::Fight);
 }
 
+// The flag as the server reads it: DcCombatFlag's grace, then the clock.
+TEST(DcBossImpasse, AFlagThatDropsAndComesBackDoesNotStartTheClockAgain)
+{
+    // Seconds until the boss is given up. A member is flagged `on` seconds out of every
+    // `on` + `off`; with `fights`, an enemy is on it during that time.
+    auto const givenUpAfter = [](int on, int off, bool fights)
+    {
+        Watched run;
+        run.in.attackable = false;
+        std::uint32_t since = 0;
+        for (int i = 0; i < 1200; ++i)
+        {
+            bool const flagged = i % (on + off) < on;
+            bool const engaged = flagged && fights;
+            bool const leftover =
+                DungeonClearMath::MayDriveWhileFlagged(flagged, engaged, run.in.now, 5000, since) && flagged;
+            Flag const flag = ReadFlag(flagged, engaged, leftover, false);
+            run.in.partyFights = flag == Flag::Fight;
+            run.in.busy = flag == Flag::Unsure;
+            if (run.For(1) != Why::Nothing)
+                return i;
+        }
+        return -1;
+    };
+    // Never dropped: only the first seconds are lost.
+    int const steady = givenUpAfter(1200, 0, false);
+    EXPECT_GE(steady, 180);
+    EXPECT_LE(steady, 190);
+    // Cleared every half minute, and back two seconds later.
+    int const cleared = givenUpAfter(30, 2, false);
+    EXPECT_GT(cleared, steady);
+    EXPECT_LE(cleared, 240);
+    // Gone before it is sure: slower, but he is given up.
+    EXPECT_GT(givenUpAfter(4, 4, false), 0);
+    // A real fight keeps the clock at zero, even with holes in it.
+    EXPECT_EQ(givenUpAfter(1200, 0, true), -1);
+    EXPECT_EQ(givenUpAfter(30, 5, true), -1);
+}
+
+// A repeatable event is never noted as done. With the boss up, it must not keep the watch away from him.
 TEST(DcBossImpasse, AnEventThatOpensTheBossDoesNotHideHim)
 {
     EXPECT_FALSE(EventHasTheRun(false, 0, 10808));
