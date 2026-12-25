@@ -684,6 +684,20 @@ DungeonClearAdvanceAction::Step DungeonClearAdvanceAction::TryEngageHold(Advance
     if (next->kind != DungeonAnchorKind::Boss)
         return Step::Continue;
 
+    DcApproachState const& appr = *st.appr;
+    if (atBoss && liveBoss &&
+        DungeonClearMath::ShouldLeaveBossHold(appr.bossWalkRefusedTarget == liveBoss->GetGUID(),
+                                              bot->IsWithinLOSInMap(liveBoss), appr.bossWalkRefusedMs,
+                                              appr.bossWalkRefusedLastMs, getMSTime(),
+                                              DC_BOSS_STANDOFF_TAG_GRACE_MS))
+    {
+        if (!DcRun::Of(context).Throttled(DcThrottle::BossHoldLeft, 10000))
+            LOG_INFO("playerbots.dungeonclear",
+                     "[DC:{}] walk to {} refused for {} ms, out of sight at {:.0f}yd -> back on the route",
+                     bot->GetName(), next->name, getMSTimeDiff(appr.bossWalkRefusedMs, getMSTime()), engageDist);
+        return Step::Continue;
+    }
+
     if (atBoss)
     {
         ChunkedPathfinder::Result const& currentPath =

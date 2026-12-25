@@ -380,6 +380,14 @@ namespace DungeonClearMath
                                    float maxRange, std::uint32_t refusedSinceMs,
                                    std::uint32_t now, std::uint32_t graceMs);
 
+    // The other half of that refusal (pure): the boss is OUT of sight, so he cannot be
+    // tagged either. The engage waits for a walk, Advance's hold waits for the engage,
+    // and nobody moves (Lord Alexei Barov 28yd away down a
+    // stair, party ready, until the run gave up three minutes later). True once the
+    // refusal has lasted `graceMs` and is still fresh: Advance walks its own route.
+    bool ShouldLeaveBossHold(bool refusedForThisBoss, bool inLos, std::uint32_t refusedSinceMs,
+                             std::uint32_t refusedLastMs, std::uint32_t now, std::uint32_t graceMs);
+
     // Engage-trash sticky staleness (pure). The sticky pins a walk-in target so the
     // pick does not bounce between two equidistant corridor mobs, and it never
     // releases on distance. But the trigger fires on its OWN fresh pick: once the

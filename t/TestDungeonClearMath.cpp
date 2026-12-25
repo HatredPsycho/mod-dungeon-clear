@@ -625,6 +625,18 @@ TEST(DungeonClearBossStandoffTagTest, HoldsWhileWalkingOrOutOfSightOrFar)
     EXPECT_FALSE(ShouldTagBossFromStandoff(true, false, true, 30.5f, 40.0f, 0u, 20000u, 3000u));
 }
 
+// The same refusal with the boss out of sight: Lord Alexei Barov, 28yd down a stair.
+TEST(DungeonClearBossStandoffTagTest, WalksOnWhenTheBossIsOutOfSight)
+{
+    using DungeonClearMath::ShouldLeaveBossHold;
+    EXPECT_FALSE(ShouldLeaveBossHold(true, false, 10000u, 12900u, 12999u, 3000u));
+    EXPECT_TRUE(ShouldLeaveBossHold(true, false, 10000u, 12900u, 13000u, 3000u));
+    EXPECT_FALSE(ShouldLeaveBossHold(true, true, 10000u, 12900u, 13000u, 3000u));   // in sight: tag him
+    EXPECT_FALSE(ShouldLeaveBossHold(false, false, 10000u, 12900u, 13000u, 3000u));  // another boss
+    EXPECT_FALSE(ShouldLeaveBossHold(true, false, 0u, 12900u, 13000u, 3000u));       // the walk went through
+    EXPECT_FALSE(ShouldLeaveBossHold(true, false, 10000u, 12900u, 16000u, 3000u));   // an old refusal
+}
+
 TEST(DungeonClearBossStandoffTagTest, SurvivesMsTimeWrap)
 {
     EXPECT_TRUE(ShouldTagBossFromStandoff(true, false, true, 30.5f, 40.0f, 0xFFFFFF00u, 0x00000C00u, 3000u));

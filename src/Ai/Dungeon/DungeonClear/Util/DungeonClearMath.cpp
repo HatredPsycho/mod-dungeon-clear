@@ -268,6 +268,15 @@ bool DungeonClearMath::ShouldTagBossFromStandoff(bool walkRefused, bool botMovin
     return now - refusedSinceMs >= graceMs;
 }
 
+bool DungeonClearMath::ShouldLeaveBossHold(bool refusedForThisBoss, bool inLos,
+                                           std::uint32_t refusedSinceMs, std::uint32_t refusedLastMs,
+                                           std::uint32_t now, std::uint32_t graceMs)
+{
+    if (!refusedForThisBoss || inLos || refusedSinceMs == 0)
+        return false;
+    return now - refusedLastMs <= graceMs && now - refusedSinceMs >= graceMs;
+}
+
 bool DungeonClearMath::ShouldDropTrashSticky(bool haveFresh, bool freshIsSticky,
                                              bool stickyInCombat, bool stickyInBand,
                                              float stickyDist, float freshDist, float margin)
