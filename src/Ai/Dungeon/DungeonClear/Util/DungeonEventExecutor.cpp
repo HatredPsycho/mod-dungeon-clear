@@ -205,11 +205,13 @@ namespace
     // strand on the lip. Once the leader has landed, relocate any party BOT still
     // stuck on the far side to the tank. (A follower jump would hit the same
     // missing mesh; the teleport is the robust fix and is user-sanctioned.)
-    void PullStrandedFollowersAcross(Player* leader, float lx, float ly, float lz)
+    // `facing` >= 0: behind a leader that faces that way (EventStep::landFacing).
+    // Returns how many bots were brought over.
+    uint32 PullStrandedFollowersAcross(Player* leader, float lx, float ly, float lz, float facing = -1.0f)
     {
         Group* group = leader->GetGroup();
         if (!group)
-            return;
+            return 0;
 
         // Past this from the landing => "didn't make the drop". Comfortably wider
         // than the jump span so a follower that DID land is never yanked back.
@@ -245,7 +247,8 @@ namespace
             // DropInHole the leader is already physically on the landing, so this is
             // the same point.) Drop any stale follow spline first so it can't drag
             // them back toward the lip.
-            float const angle = leader->GetOrientation() + static_cast<float>(idx) * 0.7f;
+            float const angle = facing >= 0.0f ? DcStrandedDecision::BehindAngle(facing, idx)
+                                               : leader->GetOrientation() + static_cast<float>(idx) * 0.7f;
             float const off = 1.5f + 0.5f * static_cast<float>(idx);
             float const tx = lx + std::cos(angle) * off;
             float const ty = ly + std::sin(angle) * off;
@@ -259,6 +262,7 @@ namespace
                       "[dungeon-clear] {} pulled stranded follower {} across the jump gap",
                       leader->GetName(), member->GetName());
         }
+        return idx;
     }
 
     // Drop the combat the party is carrying across a one-way relocation.
@@ -997,7 +1001,7 @@ StepResult DungeonEventExecutor::RunStep(Player* bot, AiObjectContext* context,
             // re-teleport the leader.
             if (bot->GetExactDist(step.landX, step.landY, step.landZ) <= radius)
             {
-                PullStrandedFollowersAcross(bot, step.landX, step.landY, step.landZ);
+                PullStrandedFollowersAcross(bot, step.landX, step.landY, step.landZ, step.landFacing);
                 return StepResult::Done;
             }
 
@@ -1083,8 +1087,10 @@ StepResult DungeonEventExecutor::RunStep(Player* bot, AiObjectContext* context,
                 return StepResult::Running;
             }
             bot->GetMotionMaster()->Clear();
-            bot->NearTeleportTo(step.landX, step.landY, step.landZ, bot->GetOrientation());
-            PullStrandedFollowersAcross(bot, step.landX, step.landY, step.landZ);
+            bot->NearTeleportTo(step.landX, step.landY, step.landZ,
+                                step.landFacing >= 0.0f ? step.landFacing : bot->GetOrientation());
+            uint32 const taken =
+                PullStrandedFollowersAcross(bot, step.landX, step.landY, step.landZ, step.landFacing);
             // Backstop for whatever combat survived the gate above (a follower
             // flagged by something the leader was not, an add that landed on the
             // teleport tick, or the bounded hold expiring). Everything the party
@@ -1124,11 +1130,9 @@ StepResult DungeonEventExecutor::RunStep(Player* bot, AiObjectContext* context,
                 context->GetValue<std::optional<DungeonBossInfo>>(DcKey::NextDungeonBoss)
                     ->Reset();
             }
-            LOG_DEBUG("playerbots.dungeonclear",
-                      "[dungeon-clear] {} TeleportParty: ({:.1f},{:.1f},{:.1f}) -> "
-                      "landing ({:.1f},{:.1f},{:.1f})",
-                      bot->GetName(), step.x, step.y, step.z,
-                      step.landX, step.landY, step.landZ);
+            LOG_INFO("playerbots.dungeonclear",
+                     "[DC:{}] party drop: {} bots taken along from ({:.1f},{:.1f},{:.1f}) to ({:.1f},{:.1f},{:.1f})",
+                     bot->GetName(), taken, step.x, step.y, step.z, step.landX, step.landY, step.landZ);
             return StepResult::Done;
         }
 

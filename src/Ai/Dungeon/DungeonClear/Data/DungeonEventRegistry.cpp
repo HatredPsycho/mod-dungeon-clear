@@ -513,6 +513,13 @@ EventBuilder& EventBuilder::TeleportParty(float checkpointX, float checkpointY,
     return *this;
 }
 
+EventBuilder& EventBuilder::LandFacing(float orientation)
+{
+    if (!_ev.steps.empty())
+        _ev.steps.back().landFacing = orientation;
+    return *this;
+}
+
 // --- The event table ------------------------------------------------------
 // The rows themselves live one-file-per-dungeon under Data/Events/, each
 // exposing a Register<Dungeon>Events appender (declared in DungeonEventTables.h).

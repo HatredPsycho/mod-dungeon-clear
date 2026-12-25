@@ -154,9 +154,11 @@ namespace
     // Fan the strays out a little around the tank so they don't stack on
     // one point, and drop any stale follow spline that would otherwise drag
     // them straight back toward wherever they were stuck.
-    void BringTo(Player* leader, Player* member, uint32 moved)
+    // In a fight they land behind the tank, out of what it faces.
+    void BringTo(Player* leader, Player* member, uint32 moved, bool behind = false)
     {
-        float const angle = leader->GetOrientation() + static_cast<float>(moved) * 0.7f;
+        float const angle = behind ? DcStrandedDecision::BehindAngle(leader->GetOrientation(), moved)
+                                   : leader->GetOrientation() + static_cast<float>(moved) * 0.7f;
         float const off = 1.5f + 0.5f * static_cast<float>(moved);
         member->GetMotionMaster()->Clear();
         member->NearTeleportTo(leader->GetPositionX() + std::cos(angle) * off,
@@ -426,10 +428,22 @@ namespace DcStrandedRecovery
             since = now;  // a member with a way is asked about again later, not every tick
             if (!NoWayBetween(member, tank))
                 continue;
-            BringTo(tank, member, moved);
+            BringTo(tank, member, moved, /*behind*/ true);
             ++moved;
             LOG_INFO("playerbots.dungeonclear", "[DC:{}] rescue: {} brought to the tank, no path, dz {:.0f}",
                      tank->GetName(), member->GetName(), m.dz);
+        }
+        if (moved == 0)
+            return;
+
+        // A camp left on the floor they came from would call them back to it, as in
+        // Recover. The tank's own trail leads up there too, so the camp comes to the
+        // tank. No pull is under way here (see `fights`).
+        DcPullContext& pull = context->GetValue<DcPullContext&>(DcKey::PullContext)->Get();
+        if (pull.HasCamp())
+        {
+            pull.camp = tank->GetPosition();
+            pull.laneOk = false;
         }
     }
 

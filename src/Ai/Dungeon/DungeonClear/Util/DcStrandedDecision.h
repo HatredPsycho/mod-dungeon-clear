@@ -237,6 +237,14 @@ namespace DcStrandedDecision
         return distToLanding <= reach && dz < kOtherFloorDz;
     }
 
+    // Where the idx-th bot lands around a tank that faces `facing`: straight behind
+    // it, then to one side and the other, never past its shoulders in a party of five.
+    constexpr float BehindAngle(float facing, std::uint32_t idx)
+    {
+        float const side = 0.7f * static_cast<float>((idx + 1) / 2);
+        return facing + 3.14159265f + (idx % 2 ? side : -side);
+    }
+
     // `sinceMs` is when OnOtherFloor began to hold for this member, 0 = it does not.
     // True: ask the navmesh now, and bring the member over if no way joins the two.
     constexpr bool DueFromOtherFloor(std::uint32_t sinceMs, std::uint32_t nowMs, bool inCombat)

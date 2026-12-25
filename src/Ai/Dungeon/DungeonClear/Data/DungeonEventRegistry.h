@@ -349,6 +349,9 @@ struct EventStep
     // --- DropInHole only --------------------------------------------------
     // The deep-floor LANDING the leader falls onto and the followers teleport to.
     // (`x,y,z` is the over-hole nudge target the leader glides to before MoveFall.)
+    // TeleportParty: which way the tank faces on the landing, and the bots then land
+    // behind it. Negative: it keeps its facing and they fan out around it.
+    float  landFacing{-1.0f};
     float  landX{0.0f};
     float  landY{0.0f};
     float  landZ{0.0f};
@@ -969,6 +972,8 @@ public:
     EventBuilder& TeleportParty(float checkpointX, float checkpointY, float checkpointZ,
                                 float landX, float landY, float landZ,
                                 float radius = 12.0f);
+    // The last TeleportParty lands beside an enemy: see EventStep::landFacing.
+    EventBuilder& LandFacing(float orientation);
 
     DungeonEvent Build() const { return _ev; }
 

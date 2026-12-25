@@ -85,11 +85,15 @@ namespace
     // navmesh walks across that floor and has no link down, so the tank reached the
     // middle, was sent straight at her and fell in alone, while the others waited
     // for a route: they came down late, or never. The whole party goes down at once
-    // instead, on the spot the tank used to land on.
+    // instead. No ground down there is out of both her reach and her students': the
+    // tank lands in front of her, on the side away from them, and the bots behind it.
     constexpr uint32 kJandice = 10503;
     constexpr uint32 kEventDropToJandice = 3;
     constexpr float kFloorX = 267.9f, kFloorY = 73.7f, kFloorZ = 110.0f;
-    constexpr float kRoomZ = 95.9f;
+    constexpr float kRoomX = 268.2f, kRoomY = 70.2f, kRoomZ = 95.9f;
+    constexpr float kFacingHer = 1.571f;
+    // Short of the floor above her: the trash up there still has to be pulled.
+    constexpr float kJandiceHoldRadius = 10.0f;
     constexpr float kFloorReach = 6.0f;
 
     bool JandiceDropDue(Player* bot, AiObjectContext* context)
@@ -125,7 +129,9 @@ void RegisterScholomanceEvents(std::vector<DungeonEvent>& out)
                       .Conditional(&JandiceDropDue)
                       .Repeatable()
                       .PanelBeforeBoss(kJandice)
-                      .TeleportParty(kFloorX, kFloorY, kFloorZ, kFloorX, kFloorY, kRoomZ, kFloorReach)
+                      .SummonHoldRadius(kJandiceHoldRadius)
+                      .TeleportParty(kFloorX, kFloorY, kFloorZ, kRoomX, kRoomY, kRoomZ, kFloorReach)
+                      .LandFacing(kFacingHer)
                       .Build());
 
     out.push_back(EventBuilder(289, 1, "Clear the room (Marduk & Vectus)")
