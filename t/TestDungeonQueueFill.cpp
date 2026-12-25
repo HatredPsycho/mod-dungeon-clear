@@ -734,25 +734,47 @@ TEST(DcDungeonQueueFillPlanner, PickCoaCandidateFailsWhenEveryClassIsUnable)
     EXPECT_EQ(PickCoaCandidate({}, {}, {}, state), -1);
 }
 
-// Eight classes in twenty-one heal. Right after a start none is known yet: a slot
-// that marks each class refused always ends on one that does, whatever the seed.
-TEST(DcDungeonQueueFillPlanner, PickCoaCandidateEndsOnAClassThatPlaysTheRole)
+// Nine classes in twenty-one heal. Right after a start none is known yet: the slot
+// goes on until it draws one, however many classes it has to rule out first.
+TEST(DcDungeonQueueFillPlanner, ACoaSlotGoesOnUntilAClassPlaysTheRole)
 {
     std::vector<std::uint8_t> classes;
     for (std::uint8_t c = 12; c < 33; ++c)
         classes.push_back(c);
+    std::size_t mostRefused = 0;
     for (std::uint32_t seed = 1; seed <= 200; ++seed)
     {
         std::set<std::uint8_t> unable;
+        std::uint8_t redraws = 0;
         std::uint32_t state = seed;
         std::ptrdiff_t i = PickCoaCandidate(classes, unable, {}, state);
-        while (i >= 0 && classes[i] >= 20)
+        while (i >= 0 && classes[i] >= 21)
         {
-            EXPECT_TRUE(unable.insert(classes[i]).second);
+            unable.insert(classes[i]);
+            ASSERT_TRUE(TakeCoaRedraw(redraws, /*classRefused*/ true));
             i = PickCoaCandidate(classes, unable, {}, state);
         }
-        EXPECT_GE(i, 0);
+        ASSERT_GE(i, 0);
+        mostRefused = std::max(mostRefused, unable.size());
     }
+    EXPECT_GT(mostRefused, std::size_t(COA_REDRAWS_MAX));
+}
+
+// A character refused for itself, its class open: a few tries, no more.
+TEST(DcDungeonQueueFillPlanner, ACoaSlotHasAFewTriesWhenTheClassIsNotAtFault)
+{
+    std::uint8_t redraws = 0;
+    for (std::uint8_t n = 0; n < COA_REDRAWS_MAX; ++n)
+        EXPECT_TRUE(TakeCoaRedraw(redraws, /*classRefused*/ false));
+    EXPECT_FALSE(TakeCoaRedraw(redraws, /*classRefused*/ false));
+    EXPECT_TRUE(TakeCoaRedraw(redraws, /*classRefused*/ true));
+}
+
+TEST(DcDungeonQueueFillPlanner, SetupIsBoundedRedrawsIncluded)
+{
+    EXPECT_FALSE(SetupTookTooLong(0, 60000));
+    EXPECT_FALSE(SetupTookTooLong(119999, 60000));
+    EXPECT_TRUE(SetupTookTooLong(120000, 60000));
 }
 
 TEST(DcDungeonQueueFillPlanner, PickCoaCandidateReplaysFromItsSeed)

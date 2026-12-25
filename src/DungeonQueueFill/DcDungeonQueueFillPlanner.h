@@ -150,6 +150,22 @@ namespace DcDungeonQueueFillPlanner
                                     std::set<std::uint8_t> const& usedClasses,
                                     std::uint32_t& state);
 
+    // How many other characters a CoA slot may try after its first. A class refused
+    // for the role is not one of them: it is marked, and the next draw has one fewer.
+    inline constexpr std::uint8_t COA_REDRAWS_MAX = 4;
+
+    // One more try for a CoA slot: false when it has had them all.
+    bool TakeCoaRedraw(std::uint8_t& redraws, bool classRefused);
+
+    // Setup as a whole, redraws included, against SetupTimeoutSec: each stage has
+    // that long, and a redraw starts them again.
+    inline constexpr std::uint32_t SETUP_TIMEOUTS_MAX = 2;
+
+    inline bool SetupTookTooLong(std::uint32_t setupMs, std::uint32_t stageTimeoutMs)
+    {
+        return setupMs / SETUP_TIMEOUTS_MAX >= stageTimeoutMs;
+    }
+
     // Whether a fill may open, by DungeonQueueFill.Enable and
     // DungeonQueueFill.MaxHumansOnline:
     //   Enable = 1           -> always on, however many players are online;

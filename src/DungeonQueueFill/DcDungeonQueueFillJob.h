@@ -204,9 +204,6 @@ private:
     // slot.plan.classId; false when the pool has nobody left for the role.
     bool ClaimCoaSlot(Slot& slot, std::set<std::uint8_t> const& used);
 
-    // How many other characters a CoA slot may try after its first. A class refused
-    // for the role is not one of them: MarkCoaClassUnable leaves one class fewer.
-    static constexpr std::uint8_t kCoaRedrawsMax = 4;
     static constexpr std::uint8_t kLastResortsMax = 2;  // arena teams' bots a slot may try
 
     // The classes the other slots field, for a CoA claim's variety.
@@ -333,6 +330,7 @@ private:
     Stage _stage = Stage::Observed;
     std::uint32_t _stageMs = 0;
     std::uint32_t _totalMs = 0;
+    std::uint32_t _setupMs = 0;  // spent setting the bots up, every redraw included
     std::string _releaseReason;
     bool _notifyPlayer = false;
     std::string _playerReason;

@@ -194,6 +194,13 @@ void DcDungeonQueueFillJob::Tick(std::uint32_t diff)
             Release("player left the queue");
             return;
         }
+        _setupMs += diff;
+        if (DcDungeonQueueFillPlanner::SetupTookTooLong(_setupMs, SetupTimeoutMs()))
+        {
+            Release("setting up the bots took too long, redraws included", /*notifyPlayer*/ true,
+                    "setting up the bots took too long");
+            return;
+        }
     }
 
     switch (_stage)
@@ -615,7 +622,7 @@ bool DcDungeonQueueFillJob::RedrawSlot(std::size_t i, bool classRefused)
     // so a refused class is learned (MarkCoaClassUnable) and the next draw skips it.
     if (slot.plan.anyCoaClass)
     {
-        if (!classRefused && slot.coaRedraws >= kCoaRedrawsMax)
+        if (!DcDungeonQueueFillPlanner::TakeCoaRedraw(slot.coaRedraws, classRefused))
             return ReplaceByLastResort(i);
         ObjectGuid const previous = slot.guid;
         std::uint8_t const previousClass = slot.plan.classId;
@@ -634,8 +641,6 @@ bool DcDungeonQueueFillJob::RedrawSlot(std::size_t i, bool classRefused)
         LOG_INFO("playerbots.dungeonclear.queuefill", "QUEUEFILL {} re-drawing {} as {} instead of {}", _id,
                  slot.plan.role, DcBotProvisioning::ClassToken(slot.plan.classId),
                  DcBotProvisioning::ClassToken(previousClass));
-        if (!classRefused)
-            ++slot.coaRedraws;
         slot.name.clear();
         slot.relocated = false;
         slot.provisioned = false;
