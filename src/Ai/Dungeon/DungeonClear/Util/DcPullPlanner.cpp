@@ -821,10 +821,20 @@ void DcPullPlanner::UpdateDynamicPullMode(PlayerbotAI* botAI, AiObjectContext* c
                 bot->GetExactDist2d(a) < bot->GetExactDist2d(aggressor))
                 aggressor = a;
         }
+        // A room fought from a camp outside it answers an unplanned aggro the same
+        // way, on any difficulty its setting is on.
+        Creature* const roomFoe = DcTargeting::CampRoomFoe(bot);
+        if (roomFoe)
+        {
+            if (!aggressor)
+                aggressor = roomFoe;
+            for (auto const& [guid, ref] : bot->GetCombatManager().GetPvECombatRefs())
+                bossInFight = bossInFight || isBoss(ref->GetOther(bot));
+        }
         if (DungeonClearMath::ShouldAdvanceUnclassifiedAggro(
                 /*inCombat*/ true, /*phaseIdle*/ true, curBool,
                 pull.decision != DcPullDecisionCode::None,
-                DcEngageGeometry::EnRouteSweepApplies(bot), bossInFight))
+                roomFoe || DcEngageGeometry::EnRouteSweepApplies(bot), bossInFight))
         {
             pull.decisionTarget      = aggressor ? aggressor->GetGUID() : ObjectGuid::Empty;
             pull.decisionTargetEntry = aggressor ? aggressor->GetEntry() : 0u;
@@ -833,9 +843,10 @@ void DcPullPlanner::UpdateDynamicPullMode(PlayerbotAI* botAI, AiObjectContext* c
             ++pull.decisionSeq;
             pull.predictedThirds = 0;
             pull.predictedCount  = 0;
-            DC_PULL_INFO("[DC:{}] dynamic: unclassified aggro on a sweep map — {} (entry {}) "
+            DC_PULL_INFO("[DC:{}] dynamic: unclassified aggro {} — {} (entry {}) "
                          "at {:.1f}yd bit the scout leg with no verdict -> ADVANCED, the "
                          "maneuver drags it to a fresh camp", bot->GetName(),
+                         roomFoe ? "in a camp room" : "on a sweep map",
                          aggressor ? aggressor->GetName() : std::string("-"),
                          aggressor ? aggressor->GetEntry() : 0u,
                          aggressor ? bot->GetExactDist2d(aggressor) : 0.0f);
@@ -936,7 +947,9 @@ void DcPullPlanner::UpdateDynamicPullMode(PlayerbotAI* botAI, AiObjectContext* c
         DcEngageGeometry::EnRouteSweepApplies(bot) &&
         DcEngageGeometry::TargetInsideBystanderPack(bot, target);
 
+    // Fourth: a room that is fought from a camp outside it (PullCampRooms).
     bool const forceAdv = DcTargeting::RoomClearForcesAdvanced(bot, context) ||
+                          DcTargeting::IsOfCampRoom(bot, target) ||
                           insideNeighbour ||
                           DcSettings::GetBool(bot, "PullForceAdvanced");
 

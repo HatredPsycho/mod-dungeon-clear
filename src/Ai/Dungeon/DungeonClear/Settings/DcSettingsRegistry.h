@@ -664,6 +664,10 @@ inline constexpr DcSettingDef kDcSettings[] =
     // 6 times the ceiling, and 5 of those 15 were wipes (4 in 1339 below that size).
     // 0 = off, the normal-difficulty default: no pull of any size wiped there.
     { "PullCrowdHoldRatio",         DcType::Float,  0,  0,  20,  true,   4 },
+    // The rooms of CampRoomRegistry (Scholomance, the Blood Steward's hall): every
+    // pack is taken to a camp outside and fought there, even one that bites the tank
+    // before a pull was planned. Off on normal, where the hall has not been measured.
+    { "PullCampRooms",              DcType::Bool,   0,  0,   1,  true,   1 },
     // Force every Dynamic verdict to Advanced, whatever the pack's estimate says.
     // OFF everywhere by default, on BOTH difficulties, and deliberately not given
     // a heroic default: it exists so "always Advanced" can be MEASURED against the

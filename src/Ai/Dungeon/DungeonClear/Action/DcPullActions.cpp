@@ -615,13 +615,28 @@ namespace
             // A pack in a crowded room is fought at the camp too. Its casters stay
             // where they were tagged, and a tank walking from one to the next wakes
             // the room pack by pack (Scholomance heroic, first hall: 21 elites).
-            if (pull.bossPullback ||
+            // The rooms of CampRoomRegistry are held whatever the estimate says: there
+            // is none for a pack that bit before a pull was planned.
+            bool const campRoom = !pull.bossPullback &&
+                (DcTargeting::CampRoomFoe(bot) ||
+                 (!pull.pullTarget.IsEmpty() &&
+                  DcTargeting::IsOfCampRoom(bot, ObjectAccessor::GetUnit(*bot, pull.pullTarget))));
+            if (pull.bossPullback || (!campRoom &&
                 !DcPullDecision::WakesTheRoom(pull.predictedThirds, pull.predictedCeiling,
-                                              DcSettings::GetFloat(bot, "PullCrowdHoldRatio")))
+                                              DcSettings::GetFloat(bot, "PullCrowdHoldRatio"))))
                 return;
             pull.roomCampFight = true;
             pull.crowdPull = true;
+            pull.campRoom = campRoom;
             pull.crowdHold = {};
+            if (campRoom)
+            {
+                DC_PULL_INFO("[DC:{}] camp room: this hall is fought from outside -> the fight "
+                             "stays at the camp ({:.1f},{:.1f},{:.1f})", bot->GetName(),
+                             pull.camp.GetPositionX(), pull.camp.GetPositionY(),
+                             pull.camp.GetPositionZ());
+                return;
+            }
             DC_PULL_INFO("[DC:{}] crowded room: {} thirds expected against a ceiling of {} -> the "
                          "fight stays at the camp", bot->GetName(), pull.predictedThirds,
                          pull.predictedCeiling);
@@ -2796,6 +2811,9 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
     // the authored camp rather than in the room; what changes is that the healer
     // unpins and the DPS engage during the seconds the tank cannot move. A slow on a
     // scripted stage still changes nothing at all.
+    //
+    // A camp room's drag survives a slow as well as a stun, and either one releases
+    // the party: where the tank stands is the room that must not be fought in.
     if (DcSettings::GetBool(bot, "PullCcAssist"))
     {
         bool const scripted = pull.scriptedStage >= 0;
@@ -2808,7 +2826,7 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
         bool const ccAbort = DungeonClearMath::ShouldAbortPullForCc(
             ccReason != nullptr, pull.ccSince, now, graceMs, ccSinceOut);
         pull.ccSince = ccSinceOut;
-        if (ccAbort && scripted)
+        if (ccAbort && (scripted || pull.campRoom))
         {
             // One-shot per maneuver: SafetyRelease is idempotent, but leaving the
             // latch armed would re-log it every grace period for the whole stun.
@@ -2816,10 +2834,11 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
             if (!pull.partyReleased)
             {
                 pull.SafetyRelease(now);
-                DC_PULL_INFO("[DC:{}] scripted-pull: tank {} mid-drag (held >{} ms) "
+                DC_PULL_INFO("[DC:{}] {}: tank {} mid-drag (held >{} ms) "
                              "at {:.1f}yd from camp — the drag has stopped, so it is "
                              "not a drag -> releasing the party to it, pull kept",
-                             bot->GetName(), ccReason, graceMs,
+                             bot->GetName(), scripted ? "scripted-pull" : "camp room",
+                             ccReason, graceMs,
                              bot->GetExactDist(&camp));
             }
         }
@@ -3109,8 +3128,12 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
     }
     if (legElapsed > DcPullLegTimeoutMs(pull, legBudgetDist))
     {
-        // Return leg wedged — fight where we are rather than freeze.
-        pull.DropCrowdHold();
+        // Return leg wedged — fight where we are rather than freeze. In a camp room
+        // the hold stays, around this spot: going on into the room wakes the rest.
+        if (pull.campRoom)
+            pull.PublishCamp(bot->GetPosition(), now);
+        else
+            pull.DropCrowdHold();
         DcSetPullPhase(context, DcPullPhase::Engage);
         DC_PULL_INFO("[DC:{}] advanced-pull: return leg wedged at {:.1f}yd from camp "
                      "after {} ms -> fighting in place",

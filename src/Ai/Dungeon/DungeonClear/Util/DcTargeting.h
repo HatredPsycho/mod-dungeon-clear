@@ -349,6 +349,14 @@ public:
     // probe already run for the pull path).
     static bool RoomClearForcesAdvanced(Player* bot, AiObjectContext* ctx);
 
+    // Does `mob` live in a room that is fought from a camp outside it
+    // (CampRoomRegistry, PullCampRooms)? Read off its home, not where it stands.
+    static bool IsOfCampRoom(Player* bot, Unit const* mob);
+
+    // The nearest enemy fighting `bot` that lives in such a room, or nullptr. Reads
+    // the combat references: at the combat flag nobody attacks yet.
+    static Creature* CampRoomFoe(Player* bot);
+
     // The widened avoid-sphere skirt (yd) of the room-aggro boss currently being
     // pre-cleared, or 0 when no room-clear is active or that boss carries no skirt
     // override (RoomAggroBoss::skirtRadius). The advanced-pull camp raises its boss

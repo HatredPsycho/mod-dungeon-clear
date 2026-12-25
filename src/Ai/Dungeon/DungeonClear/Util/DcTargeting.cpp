@@ -70,6 +70,7 @@
 #include "Ai/Dungeon/DungeonClear/Data/DcTargetExclusionRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Data/DungeonBossInfo.h"
 #include "Ai/Dungeon/DungeonClear/Data/DungeonEventRegistry.h"
+#include "Ai/Dungeon/DungeonClear/Data/CampRoomRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Data/RoomAggroRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcAnchorDone.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcBossDone.h"
@@ -1701,6 +1702,30 @@ bool DcTargeting::RoomClearForcesAdvanced(Player* bot, AiObjectContext* ctx)
         return false;
 
     return IsRoomClearActive(bot, ctx);
+}
+bool DcTargeting::IsOfCampRoom(Player* bot, Unit const* mob)
+{
+    Creature const* const c = bot && mob ? mob->ToCreature() : nullptr;
+    if (!c)
+        return false;
+    Position const home = c->GetHomePosition();
+    return CampRoomRegistry::Holds(c->GetMapId(), home.GetPositionX(), home.GetPositionY(),
+                                   home.GetPositionZ()) &&
+           DcSettings::GetBool(bot, "PullCampRooms");
+}
+Creature* DcTargeting::CampRoomFoe(Player* bot)
+{
+    if (!bot)
+        return nullptr;
+    Creature* nearest = nullptr;
+    for (auto const& [guid, ref] : bot->GetCombatManager().GetPvECombatRefs())
+    {
+        Unit* const foe = ref->GetOther(bot);
+        if (foe && foe->IsAlive() && IsOfCampRoom(bot, foe) &&
+            (!nearest || bot->GetExactDist2d(foe) < bot->GetExactDist2d(nearest)))
+            nearest = foe->ToCreature();
+    }
+    return nearest;
 }
 float DcTargeting::ActiveRoomSkirt(Player* bot, AiObjectContext* ctx)
 {

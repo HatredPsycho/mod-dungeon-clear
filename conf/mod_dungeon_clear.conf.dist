@@ -1414,6 +1414,22 @@ DungeonClear.PullDynamicMaxLeeroyMobs = 5
 DungeonClear.PullCrowdHoldRatio = 0
 
 #
+#    DungeonClear.PullCampRooms
+#        Scholomance, the Blood Steward of Kirtonos' hall: every pack is taken
+#        back to a camp outside the hall and fought there, even one that attacks
+#        the tank before a pull was planned. The tank no longer walks from caster
+#        to caster into the hall, which woke all of it. Other rooms and other
+#        dungeons are not changed. Dynamic pull only.
+#            0 = no
+#            1 = yes
+#
+#        Default: 0 on normal difficulty, 1 on heroic and mythic (both read the
+#        .Heroic line below)
+#
+
+DungeonClear.PullCampRooms = 0
+
+#
 #    DungeonClear.PullForceAdvanced
 #        Dynamic pull only. With 1, EVERY pack is pulled with the careful
 #        Advanced pull-to-camp maneuver regardless of how small the estimate
@@ -1718,6 +1734,9 @@ DungeonClear.SpectateSpeed = 2.5
 
 #    Fight a crowded room's packs at the camp (see PullCrowdHoldRatio above).
 # DungeonClear.PullCrowdHoldRatio.Heroic = 4
+
+#    Fight the Blood Steward's hall from a camp outside (see PullCampRooms above).
+# DungeonClear.PullCampRooms.Heroic = 1
 
 #    Pad every mob's proximity reach further, so a neighbour that is merely NEAR
 #    the fight is counted by the estimate instead of joining it uncounted. A

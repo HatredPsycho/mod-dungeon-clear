@@ -143,6 +143,11 @@ struct DcPullContext
                                                  // not for a camp box: this one lets
                                                  // go of the camp once the fight
                                                  // stands still.
+    bool        campRoom = false;                // crowdPull was latched for a
+                                                 // room of CampRoomRegistry: a slow
+                                                 // does not end the drag, and a drag
+                                                 // that gets stuck keeps the hold
+                                                 // where it stopped.
     DcCrowdHold crowdHold;                       // whether that fight still gets on.
     float       scriptedReturnBest = 0.0f;       // closest the tank has been to the
                                                  // camp on the CURRENT scripted
@@ -625,6 +630,7 @@ struct DcPullContext
         if (!crowdPull)
             return;
         crowdPull = false;
+        campRoom = false;
         roomCampFight = false;
         crowdHold = {};
     }
