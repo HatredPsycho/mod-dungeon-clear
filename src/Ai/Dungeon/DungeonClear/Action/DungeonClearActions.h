@@ -11,6 +11,7 @@
 #include "MovementActions.h"
 #include "Position.h"
 #include "Ai/Dungeon/DungeonClear/DcApproachState.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcFarFight.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPbCompat.h"
 #include "Ai/Dungeon/DungeonClear/Util/DungeonClearApproach.h"
 #include "Ai/Dungeon/DungeonClear/Util/DungeonPathFollower.h"
@@ -1147,6 +1148,7 @@ private:
     // When the way was last asked about, and the enemy it was free to (empty = none).
     uint32 _farCheckMs = 0;
     ObjectGuid _farClear;
+    DcFarFight::Walk _farWalk;
 };
 
 #endif

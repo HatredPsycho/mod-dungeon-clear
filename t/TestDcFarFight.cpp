@@ -103,3 +103,19 @@ TEST(DcFarFight, NoRouteALongRouteOrADoorKeepsTheTank)
     auto const doorOnSecondLeg = [](G3D::Vector3 const& a, G3D::Vector3 const&) { return a.x > 10.0f; };
     EXPECT_EQ(Check(HALL, {}, WALK, FLOOR, doorOnSecondLeg, Sees), Way::Door);
 }
+
+TEST(DcFarFight, AWayThatClosesStopsTheTankAtOnceAndOnce)
+{
+    Walk walk;
+    // Never set out: nothing to stop, whatever the way.
+    EXPECT_FALSE(walk.MustStop(false));
+    walk.Going();
+    EXPECT_FALSE(walk.MustStop(true));
+    walk.Going();
+    EXPECT_TRUE(walk.MustStop(false));
+    // Stopped: a walk another step orders next must not be cut every tick.
+    EXPECT_FALSE(walk.MustStop(false));
+    // Open again, and closed again.
+    walk.Going();
+    EXPECT_TRUE(walk.MustStop(false));
+}

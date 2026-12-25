@@ -2401,15 +2401,24 @@ bool DungeonClearLeaderAssistAction::Execute(Event /*event*/)
             _farFight = farEnemy->GetGUID();
             target = farEnemy;
         }
-        else
-        {
-            _walkMs = 0;
-            // Stay, unless another fight is near the tank: that one is the ordinary
-            // assist's, which must not walk to this enemy or to the bot it is on.
-            if (!underWay || !DcLeaderSignal::IsFightNearTank(bot))
-                return false;
-            leftAlone = farEnemy;
-        }
+    }
+    // The way has closed, or that fight is over while another one calls: end the walk
+    // here. The rungs below would let it run on for a few ticks, through the door or
+    // the pack that closed it.
+    if (_farWalk.MustStop(/*wayFree*/ target != nullptr))
+    {
+        DC_PULL_TRACE("[DC:{}] far fight: walk ended -> stopping", bot->GetName());
+        DcMovement::StopBot(bot, DcMovement::Stop::Hold);
+        _walkMs = 0;
+    }
+    if (farEnemy && !target)
+    {
+        _walkMs = 0;
+        // Stay, unless another fight is near the tank: that one is the ordinary
+        // assist's, which must not walk to this enemy or to the bot it is on.
+        if (!underWay || !DcLeaderSignal::IsFightNearTank(bot))
+            return false;
+        leftAlone = farEnemy;
     }
 
     for (GroupReference* ref = target ? nullptr : group->GetFirstMember(); ref; ref = ref->next())
@@ -2539,6 +2548,7 @@ bool DungeonClearLeaderAssistAction::Execute(Event /*event*/)
     if (target && closeEnough && bot->IsWithinLOSInMap(target))
     {
         _walkMs = 0;
+        _farWalk = {};
         bot->SetSelection(target->GetGUID());
         context->GetValue<Unit*>(DcKey::Stock::CurrentTarget)->Set(target);
         if (!bot->IsInCombat())
@@ -2587,6 +2597,8 @@ bool DungeonClearLeaderAssistAction::Execute(Event /*event*/)
     bool const owns = DungeonClearMath::LeaderAssistOwnsTheWalk(moved, bot->isMoving(), sinceWalk,
                                                                 DC_LEADER_ASSIST_WALK_MS);
     _walkMs = owns ? (now ? now : 1u) : 0;
+    if (owns && farEnemy && target == farEnemy)
+        _farWalk.Going();
     return owns;
 }
 

@@ -57,6 +57,27 @@ namespace DcFarFight
         return IsOn(m, f, holderRadius) && m.fromTank > spread && m.fromTank <= farRange;
     }
 
+    // The walk to a far fight, from one tick to the next. The order given to the mover
+    // outlives the tick that gave it, so handing the tick back is not enough when the
+    // way closes: the tank must be told to stop, once, and on that very tick.
+    class Walk
+    {
+    public:
+        void Going() { _going = true; }
+
+        // Asked every tick, before any other move. True = stop the tank now.
+        bool MustStop(bool wayFree)
+        {
+            bool const stop = _going && !wayFree;
+            if (stop)
+                _going = false;
+            return stop;
+        }
+
+    private:
+        bool _going = false;
+    };
+
     // An idle hostile near the way, with the distance at which it is taken to notice
     // the tank. Bosses are not told apart: none may be woken.
     struct Sleeper
