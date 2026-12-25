@@ -1648,6 +1648,8 @@ bool DcResumeOnDoorOpenedAction::Execute(Event event)
         return false;
 
     ResetForResume(context);
+    // That door is open: an answer about it must not outlive this pause.
+    DcRun::Of(context).doorOffer = {};
 
     std::optional<DungeonBossInfo> next = AI_VALUE(std::optional<DungeonBossInfo>, DcKey::NextDungeonBoss);
     std::string const target = next.has_value() ? next->name : "the next boss";
