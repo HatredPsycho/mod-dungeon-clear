@@ -180,6 +180,13 @@ TEST(DcLootWait, ABossOfTheRunGoesOnTheListOfABotThatLoots)
     EXPECT_FALSE(DcLootPolicy::ListsBossCorpse(true, false, true, false));
 }
 
+TEST(DcLootWait, NothingIsListedWhereBotsDoNotLoot)
+{
+    EXPECT_TRUE(DcLootPolicy::BotsLootInGroup(false, false));
+    EXPECT_TRUE(DcLootPolicy::BotsLootInGroup(true, true));
+    EXPECT_FALSE(DcLootPolicy::BotsLootInGroup(true, false));
+}
+
 // ---- Blocked-state door watchdog (DcApproachState::ObserveDoorStall) ------
 //
 // The door-blocked action's give-up clock. Only its ARRIVAL park observes it;

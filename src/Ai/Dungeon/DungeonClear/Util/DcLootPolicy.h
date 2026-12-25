@@ -171,6 +171,12 @@ public:
     {
         return runOn && !paused && bossOfTheRun && botLoots;
     }
+    // Free for all: stock bots loot nothing in a group unless AiPlayerbot.FreeMethodLoot
+    // is on. The tank would wait at a corpse nobody opens.
+    static constexpr bool BotsLootInGroup(bool freeForAll, bool freeMethodLoot)
+    {
+        return !freeForAll || freeMethodLoot;
+    }
 
 };
 

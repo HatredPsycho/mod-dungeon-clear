@@ -416,9 +416,11 @@ void DcLootPolicy::NoteBossCorpse(Unit* dead)
     if (!boss || !boss->GetMap()->IsDungeon())
         return;
     Group* const group = boss->GetLootRecipientGroup();
-    if (!group)
+    if (!group || !BotsLootInGroup(group->GetLootMethod() == FREE_FOR_ALL, DC_PB_CONFIG(FreeMethodLoot, freeMethodLoot)))
         return;
 
+    Player* tank = nullptr;
+    uint32 bots = 0;
     bool asked = false;
     bool runOn = false;
     bool paused = false;
@@ -436,6 +438,7 @@ void DcLootPolicy::NoteBossCorpse(Unit* dead)
             PlayerbotAI* const ownerAI = owner ? GET_PLAYERBOT_AI(owner) : nullptr;
             if (!ownerAI)
                 return;
+            tank = owner;
             AiObjectContext* const context = ownerAI->GetAiObjectContext();
             DcRunState const& run = DcRun::Of(context);
             runOn = run.enabled;
@@ -448,9 +451,13 @@ void DcLootPolicy::NoteBossCorpse(Unit* dead)
                 botAI->GetAiObjectContext()->GetValue<LootObjectStack*>(DcKey::Stock::AvailableLoot)->Get())
         {
             stack->Remove(boss->GetGUID());  // an old entry keeps its old time
-            stack->Add(boss->GetGUID());
+            if (stack->Add(boss->GetGUID()))
+                ++bots;
         }
     }
+    if (bots)
+        LOG_INFO("playerbots.dungeonclear", "[DC:{}] boss corpse: {} on the loot list of {} bot(s), tank {:.0f}yd away",
+                 tank->GetName(), boss->GetName(), bots, tank->GetDistance(boss));
 }
 
 std::string DcLootPolicy::DescribePendingBossLoot(Player* driver, std::vector<DungeonBossInfo> const& bosses)
