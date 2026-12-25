@@ -1403,6 +1403,14 @@ void DcTestRunJob::TickGrouping()
                         botAI->SetMaster(gm);
                     botAI->ChangeStrategy("-follow", BOT_STATE_NON_COMBAT);
                     botAI->ChangeStrategy("-follow", BOT_STATE_COMBAT);
+                    // Stock gives "avoid aoe" to a bot that has a group or a player for
+                    // master when its strategies are set. Ours are set in Provisioning,
+                    // before both, so such a bot stood in every ground effect.
+                    if (DC_PB_CONFIG(AutoAvoidAoe, autoAvoidAoe))
+                    {
+                        botAI->ChangeStrategy("+avoid aoe", BOT_STATE_COMBAT);
+                        botAI->ChangeStrategy("+avoid aoe", BOT_STATE_NON_COMBAT);
+                    }
                 }
 
         EnterStage(Stage::Teleporting);
