@@ -352,6 +352,29 @@ TEST(DcBossImpasse, AGrateTheTankAttacksThroughDoesNotStopTheClock)
 }
 
 // A repeatable event is never noted as done. With the boss up, it must not keep the watch away from him.
+TEST(DcBossImpasse, ACombatFlagWithoutAFightDoesNotStopTheClock)
+{
+    EXPECT_FALSE(FlagIsAFight(false, false, false));
+    EXPECT_FALSE(FlagIsAFight(true, true, false));
+    // A fight elsewhere, an add or a pull, is one.
+    EXPECT_TRUE(FlagIsAFight(true, false, false));
+    // The boss is in combat himself: the fight has its own limits.
+    EXPECT_TRUE(FlagIsAFight(true, true, true));
+
+    // A player keeps the flag for the whole wait: he is still given up after three minutes.
+    Watched run;
+    run.in.attackable = false;
+    run.in.partyFights = FlagIsAFight(true, true, false);
+    EXPECT_EQ(run.For(179), Why::Nothing);
+    EXPECT_EQ(run.For(2), Why::NotAttackable);
+
+    // With a fight behind it he never is.
+    Watched fight;
+    fight.in.attackable = false;
+    fight.in.partyFights = FlagIsAFight(true, false, false);
+    EXPECT_EQ(fight.For(600), Why::Nothing);
+}
+
 TEST(DcBossImpasse, AnEventThatOpensTheBossDoesNotHideHim)
 {
     EXPECT_FALSE(EventHasTheRun(false, 0, 10808));

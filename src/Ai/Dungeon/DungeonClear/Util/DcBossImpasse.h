@@ -71,6 +71,14 @@ namespace DcBossImpasse
         return shut && !attacksThrough;
     }
 
+    // A member flagged in combat is a fight. Not a flag with no fight behind it, while
+    // the boss is in none either: the tank goes on at him all the same
+    // (DcCombatFlag::IsPhantomFlag), and so does the clock.
+    constexpr bool FlagIsAFight(bool flagged, bool phantom, bool bossFights)
+    {
+        return flagged && (bossFights || !phantom);
+    }
+
     // A due event has the run, except the one that opens the very boss the run is
     // after: when nobody gets on with that one, he is what the run is stuck at.
     constexpr bool EventHasTheRun(bool due, std::uint32_t gatesBoss, std::uint32_t target)

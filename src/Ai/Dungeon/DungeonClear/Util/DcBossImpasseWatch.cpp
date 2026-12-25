@@ -35,6 +35,7 @@
 #include "Ai/Dungeon/DungeonClear/DcValueKeys.h"
 #include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcBossImpasse.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcCombatFlag.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcEngageGeometry.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcHandsOn.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPartyState.h"
@@ -81,19 +82,35 @@ namespace
         return counts;
     }
 
-    bool PartyFights(Player* bot)
+    // The first member flagged in combat, players included.
+    Player* MemberInCombat(Player* bot)
     {
         if (bot->IsInCombat())
-            return true;
+            return bot;
         if (Group* const group = bot->GetGroup())
             for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
                 if (Player* const member = ref->GetSource();
                     DcPartyState::SameInstance(member, bot) && member->IsInCombat())
-                    return true;
-        return false;
+                    return member;
+        return nullptr;
     }
 
-    DcBossImpasse::Sample Look(Player* bot, AiObjectContext* context, DcRunState const& run,
+    void LogFlag(Player* bot, DcRunState& run, Player* member, Creature* boss, bool fight)
+    {
+        if (run.Throttled(DcThrottle::BossClockLog, 30000))
+            return;
+        std::string with = "nothing";
+        for (auto const& [guid, ref] : member->GetCombatManager().GetPvECombatRefs())
+            if (Unit* const other = ref->GetOther(member))
+            {
+                with = other->GetName();
+                break;
+            }
+        LOG_INFO("playerbots.dungeonclear", "[DC:{}] impasse clock at {} {}: {} in combat with {}", bot->GetName(),
+                 boss->GetName(), fight ? "reset" : "goes on, no fight", member->GetName(), with);
+    }
+
+    DcBossImpasse::Sample Look(Player* bot, AiObjectContext* context, DcRunState& run,
                                DungeonBossInfo const& next, DcBossImpasse::Deaths const& deaths)
     {
         DcBossImpasse::Sample in;
@@ -112,7 +129,8 @@ namespace
             return in;
 
         in.target = next.entry;
-        in.partyFights = PartyFights(bot);
+        Player* const flagged = MemberInCombat(bot);
+        in.partyFights = flagged != nullptr;
         if (in.objective)
         {
             in.deaths = deaths.total;
@@ -127,6 +145,11 @@ namespace
         in.targetFights = boss->IsInCombat();
         in.attackable = bot->IsValidAttackTarget(boss);
         in.healthPct = boss->GetHealthPct();
+        // Asked every time: the question counts how long the flag has had no fight behind it.
+        in.partyFights = DcBossImpasse::FlagIsAFight(flagged != nullptr, DcCombatFlag::IsPhantomFlag(bot, context),
+                                                     in.targetFights);
+        if (flagged && !in.targetFights && DcTickMemoAccess::AtBossEngage(bot, context, next))
+            LogFlag(bot, run, flagged, boss, in.partyFights);
         if (in.partyFights)
             return in;
 

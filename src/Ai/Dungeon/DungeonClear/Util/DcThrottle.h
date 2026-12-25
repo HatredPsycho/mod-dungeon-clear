@@ -104,6 +104,7 @@ enum class DcThrottle : uint8
     EngageHoldLog,       // Advance's "held at the boss for a minute" line
     BossHoldLeft,        // the walk to a boss out of sight is refused, back on the route
     BossWalkRefusedLog,  // why the walk to a boss was refused
+    BossClockLog,        // a member in combat starts the clock at a boss again
     RouteEndLog,         // the route ends inside engage range, rebuilt every tick
 
     // --- action floors (time only) -----------------------------------------
