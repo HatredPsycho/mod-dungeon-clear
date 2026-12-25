@@ -1149,6 +1149,9 @@ private:
     uint32 _farCheckMs = 0;
     ObjectGuid _farClear;
     DcFarFight::Walk _farWalk;
+    // The same question for a fight near the tank but out of its sight.
+    uint32 _nearCheckMs = 0;
+    bool _nearWayOpen = true;
 };
 
 #endif

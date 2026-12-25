@@ -17,7 +17,7 @@
 // The decisions behind "a bot is attacked far behind the tank": who may call it, and
 // whether it can get there without waking anything. No game object in here, so the
 // tests run the same code as the server. The callers are DcLeaderSignal::FarFightTarget
-// and DcTargeting::FarFightWalkIsClear.
+// and DcTargeting::FightWay.
 namespace DcFarFight
 {
     // The tank answers in a five-man dungeon only. In a raid a second tank may be
@@ -79,7 +79,7 @@ namespace DcFarFight
     };
 
     // An idle hostile near the way, with the distance at which it is taken to notice
-    // the tank. Bosses are not told apart: none may be woken.
+    // the tank. The caller chooses which ones count.
     struct Sleeper
     {
         float x = 0.0f, y = 0.0f, z = 0.0f;
@@ -94,6 +94,14 @@ namespace DcFarFight
         Door,
         Wakes
     };
+
+    // A fight near the tank but out of its sight: may the tank walk there? Near in a
+    // straight line can be a wing of stairs away on foot, right past a sleeping boss.
+    // Without a route the mover decides, as it always did.
+    inline bool NearFightMayBeWalkedTo(Way way)
+    {
+        return way == Way::Clear || way == Way::NoRoute;
+    }
 
     // Walks `route` leg by leg. `doorOnLeg(a, b)` says whether a closed door stands on
     // a leg, `sees(i, point)` whether sleeper i has a line of sight to a point; it is

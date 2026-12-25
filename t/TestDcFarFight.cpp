@@ -104,6 +104,21 @@ TEST(DcFarFight, NoRouteALongRouteOrADoorKeepsTheTank)
     EXPECT_EQ(Check(HALL, {}, WALK, FLOOR, doorOnSecondLeg, Sees), Way::Door);
 }
 
+// Through the wall 19yd, on foot 185yd past the boss: the tank stays where it is.
+TEST(DcFarFight, ANearFightBehindAWallIsWalkedToOnlyByAShortFreeWay)
+{
+    for (Way const way : {Way::TooLong, Way::Door, Way::Wakes})
+        EXPECT_FALSE(NearFightMayBeWalkedTo(way));
+    EXPECT_TRUE(NearFightMayBeWalkedTo(Way::Clear));
+    // No route: left to the mover, as before.
+    EXPECT_TRUE(NearFightMayBeWalkedTo(Way::NoRoute));
+
+    std::vector<G3D::Vector3> const round{{0.0f, 0.0f, 0.0f}, {-10.0f, 20.0f, 6.0f}, {60.0f, 20.0f, 6.0f},
+                                          {60.0f, -20.0f, 0.0f}, {19.0f, 0.0f, 0.0f}};
+    EXPECT_FALSE(NearFightMayBeWalkedTo(Check(round, {}, WALK, FLOOR, NoDoor, Sees)));
+    EXPECT_TRUE(NearFightMayBeWalkedTo(Check(HALL, {}, WALK, FLOOR, NoDoor, Sees)));
+}
+
 TEST(DcFarFight, AWayThatClosesStopsTheTankAtOnceAndOnce)
 {
     Walk walk;

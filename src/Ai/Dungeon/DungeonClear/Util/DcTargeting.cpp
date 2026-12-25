@@ -477,15 +477,15 @@ namespace
     }
 }
 
-bool DcTargeting::FarFightWalkIsClear(Player* bot, Unit* enemy)
+DcFarFight::Way DcTargeting::FightWay(Player* bot, Unit* to, bool bossesOnly)
 {
-    if (!bot || !enemy)
-        return false;
+    if (!bot || !to)
+        return DcFarFight::Way::NoRoute;
 
     Movement::PointsArray route;
-    if (!DcEngageGeometry::ComputeCorridor(bot, enemy->GetPositionX(), enemy->GetPositionY(),
-                                           enemy->GetPositionZ(), route))
-        return false;
+    if (!DcEngageGeometry::ComputeCorridor(bot, to->GetPositionX(), to->GetPositionY(),
+                                           to->GetPositionZ(), route))
+        return DcFarFight::Way::NoRoute;
 
     auto const doors = CollectClosedDoors(bot->GetMap(), bot->GetPositionX(), bot->GetPositionY(),
                                           DC_LEADER_ASSIST_FAR_WALK + DC_DOOR_BAND);
@@ -500,13 +500,17 @@ bool DcTargeting::FarFightWalkIsClear(Player* bot, Unit* enemy)
     Acore::CreatureListSearcher<Acore::AnyUnitInObjectRangeCheck> searcher(bot, nearby, check);
     Cell::VisitObjects(bot, searcher, search);
 
+    PlayerbotAI* const botAI = GET_PLAYERBOT_AI(bot);
+    AiObjectContext* const ctx = botAI ? botAI->GetAiObjectContext() : nullptr;
     std::vector<Creature*> mobs;
     std::vector<DcFarFight::Sleeper> sleepers;
     for (Creature* c : nearby)
     {
         // A mob already in combat has nothing left to wake.
-        if (!c || c == enemy || !c->IsAlive() || c->IsInCombat() || !bot->IsHostileTo(c) ||
+        if (!c || c == to || !c->IsAlive() || c->IsInCombat() || !bot->IsHostileTo(c) ||
             c->IsCritter() || c->IsTotem() || DcEngageGeometry::IsDisplayedDead(c))
+            continue;
+        if (bossesOnly && !c->IsDungeonBoss() && !c->isWorldBoss() && !IsDungeonBossEntry(ctx, c->GetEntry()))
             continue;
         mobs.push_back(c);
         sleepers.push_back({c->GetPositionX(), c->GetPositionY(), c->GetPositionZ(),
@@ -522,12 +526,14 @@ bool DcTargeting::FarFightWalkIsClear(Player* bot, Unit* enemy)
         [&mobs](size_t i, G3D::Vector3 const& p) { return mobs[i]->IsWithinLOS(p.x, p.y, p.z + 2.0f); },
         &who);
     if (way == DcFarFight::Way::Wakes)
-        DC_PULL_TRACE("[DC:{}] far fight: the way to {} would wake {} (entry {}) -> staying",
-                      bot->GetName(), enemy->GetName(), mobs[who]->GetName(), mobs[who]->GetEntry());
+        DC_PULL_TRACE("[DC:{}] {} fight: the way to {} would wake {} (entry {}) -> staying",
+                      bot->GetName(), bossesOnly ? "near" : "far", to->GetName(), mobs[who]->GetName(),
+                      mobs[who]->GetEntry());
     else if (way != DcFarFight::Way::Clear)
-        DC_PULL_TRACE("[DC:{}] far fight: no free way to {} ({}) -> staying", bot->GetName(),
-                      enemy->GetName(), way == DcFarFight::Way::Door ? "closed door" : "too long or no route");
-    return way == DcFarFight::Way::Clear;
+        DC_PULL_TRACE("[DC:{}] {} fight: no free way to {} ({})", bot->GetName(),
+                      bossesOnly ? "near" : "far", to->GetName(),
+                      way == DcFarFight::Way::Door ? "closed door" : "too long or no route");
+    return way;
 }
 
 Unit* DcTargeting::FindBlockingTrash(Player* bot,
