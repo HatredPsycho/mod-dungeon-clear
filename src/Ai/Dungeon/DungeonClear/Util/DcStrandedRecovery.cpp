@@ -24,6 +24,7 @@
 #include "Ai/Dungeon/DungeonClear/Util/DcStrandedDecision.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTargeting.h"
 #include "Ai/Dungeon/DungeonClear/Util/LongRangePathfinder.h"
+#include "Ai/Dungeon/DungeonClear/Util/NavmeshSnap.h"
 
 #include <algorithm>
 #include <cmath>
@@ -160,10 +161,22 @@ namespace
         float const angle = behind ? DcStrandedDecision::BehindAngle(leader->GetOrientation(), moved)
                                    : leader->GetOrientation() + static_cast<float>(moved) * 0.7f;
         float const off = 1.5f + 0.5f * static_cast<float>(moved);
+        float x = leader->GetPositionX() + std::cos(angle) * off;
+        float y = leader->GetPositionY() + std::sin(angle) * off;
+        float z = leader->GetPositionZ();
+        if (behind)
+        {
+            // A tank with its back to a wall or a ledge has no ground there: onto it then.
+            NavmeshSnap::Result const snap = NavmeshSnap::Snap(leader, x, y, z, /*maxRadius*/ 2.0f);
+            bool const ground = snap.ok && std::hypot(snap.x - x, snap.y - y) < 1.0f && std::fabs(snap.z - z) < 2.0f &&
+                                leader->IsWithinLOS(snap.x, snap.y, snap.z + leader->GetCollisionHeight());
+            x = ground ? snap.x : leader->GetPositionX();
+            y = ground ? snap.y : leader->GetPositionY();
+            z = ground ? snap.z : z;
+        }
         member->GetMotionMaster()->Clear();
-        member->NearTeleportTo(leader->GetPositionX() + std::cos(angle) * off,
-                               leader->GetPositionY() + std::sin(angle) * off, leader->GetPositionZ(),
-                               member->GetOrientation(), /*casting*/ false, /*vehicle*/ false, /*withPet*/ true);
+        member->NearTeleportTo(x, y, z, member->GetOrientation(), /*casting*/ false, /*vehicle*/ false,
+                               /*withPet*/ true);
     }
 
     // The navmesh itself does not join the two places. A way that is only long,
