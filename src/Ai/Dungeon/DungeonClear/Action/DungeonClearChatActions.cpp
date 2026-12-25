@@ -433,10 +433,16 @@ bool DcOnAction::Execute(Event event)
     if (!DcLeaderSignal::IsDungeonClearLeader(bot))
     {
         if (Player* const tank = DcPlayerLed::FlaggedHuman(bot) ? nullptr : DcLeaderSignal::DeadTankToName(bot))
-            DcRefuse(botAI, bot,
-                     DcLeaderSignal::AreAllBotsDead(bot)
-                         ? std::string(DcLeaderSignal::ALL_BOTS_DEAD)
-                         : "Your tank " + tank->GetName() + " is dead: raise them first.");
+        {
+            std::string const why = DcLeaderSignal::AreAllBotsDead(bot)
+                                        ? std::string(DcLeaderSignal::ALL_BOTS_DEAD)
+                                        : "Your tank " + tank->GetName() + " is dead: raise them first.";
+            DcRefuse(botAI, bot, why);
+            // A refusal goes to the bot's own player: tell the one who asked too.
+            Player* const asker = event.getOwner();
+            if (asker && asker != botAI->GetMaster() && !GET_PLAYERBOT_AI(asker))
+                bot->Whisper(DcStatusPublisher::ForPlayer(asker, why), LANG_UNIVERSAL, asker);
+        }
         if (!bot->IsAlive())
             return false;
         if (!botAI->HasStrategy("dungeon clear", BOT_STATE_NON_COMBAT))
