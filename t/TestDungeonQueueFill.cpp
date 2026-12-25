@@ -734,6 +734,27 @@ TEST(DcDungeonQueueFillPlanner, PickCoaCandidateFailsWhenEveryClassIsUnable)
     EXPECT_EQ(PickCoaCandidate({}, {}, {}, state), -1);
 }
 
+// Eight classes in twenty-one heal. Right after a start none is known yet: a slot
+// that marks each class refused always ends on one that does, whatever the seed.
+TEST(DcDungeonQueueFillPlanner, PickCoaCandidateEndsOnAClassThatPlaysTheRole)
+{
+    std::vector<std::uint8_t> classes;
+    for (std::uint8_t c = 12; c < 33; ++c)
+        classes.push_back(c);
+    for (std::uint32_t seed = 1; seed <= 200; ++seed)
+    {
+        std::set<std::uint8_t> unable;
+        std::uint32_t state = seed;
+        std::ptrdiff_t i = PickCoaCandidate(classes, unable, {}, state);
+        while (i >= 0 && classes[i] >= 20)
+        {
+            EXPECT_TRUE(unable.insert(classes[i]).second);
+            i = PickCoaCandidate(classes, unable, {}, state);
+        }
+        EXPECT_GE(i, 0);
+    }
+}
+
 TEST(DcDungeonQueueFillPlanner, PickCoaCandidateReplaysFromItsSeed)
 {
     std::vector<std::uint8_t> const classes = {12, 13, 14, 15, 16, 17};

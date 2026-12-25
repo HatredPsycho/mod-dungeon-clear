@@ -204,7 +204,8 @@ private:
     // slot.plan.classId; false when the pool has nobody left for the role.
     bool ClaimCoaSlot(Slot& slot, std::set<std::uint8_t> const& used);
 
-    // How many other characters a CoA slot may try after its first.
+    // How many other characters a CoA slot may try after its first. A class refused
+    // for the role is not one of them: MarkCoaClassUnable leaves one class fewer.
     static constexpr std::uint8_t kCoaRedrawsMax = 4;
     static constexpr std::uint8_t kLastResortsMax = 2;  // arena teams' bots a slot may try
 
@@ -233,7 +234,8 @@ private:
     bool ClaimFromReserve(Slot& slot, std::set<std::uint8_t> const& used);
     // Re-draw slot `i` on a different class of the same role. False when
     // nothing is left to try (or the slot has already been swapped once).
-    bool RedrawSlot(std::size_t i);
+    // `classRefused`: the class cannot play the role, and is already marked so.
+    bool RedrawSlot(std::size_t i, bool classRefused = false);
 
     // Resolved gear ceiling for the fill, read from the conf once at Planning.
     std::uint32_t _gearQuality = 0;

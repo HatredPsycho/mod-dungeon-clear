@@ -577,7 +577,7 @@ std::vector<DcTestComp::Slot> DcDungeonQueueFillJob::ShuffledRolePool(
     return pool;
 }
 
-bool DcDungeonQueueFillJob::RedrawSlot(std::size_t i)
+bool DcDungeonQueueFillJob::RedrawSlot(std::size_t i, bool classRefused)
 {
     Slot& slot = _slots[i];
 
@@ -610,12 +610,12 @@ bool DcDungeonQueueFillJob::RedrawSlot(std::size_t i)
     }
 
     // A CoA slot: another character, of another class when the pool has one.
-    // A few tries rather than one: the claim cannot know a class's roles
-    // before its character is in the world, so a refused class is learned
-    // (MarkCoaClassUnable) and the next draw skips it.
+    // A few tries rather than one, and as many as there are classes to refuse:
+    // the claim cannot know a class's roles before its character is in the world,
+    // so a refused class is learned (MarkCoaClassUnable) and the next draw skips it.
     if (slot.plan.anyCoaClass)
     {
-        if (slot.coaRedraws >= kCoaRedrawsMax)
+        if (!classRefused && slot.coaRedraws >= kCoaRedrawsMax)
             return ReplaceByLastResort(i);
         ObjectGuid const previous = slot.guid;
         std::uint8_t const previousClass = slot.plan.classId;
@@ -634,7 +634,8 @@ bool DcDungeonQueueFillJob::RedrawSlot(std::size_t i)
         LOG_INFO("playerbots.dungeonclear.queuefill", "QUEUEFILL {} re-drawing {} as {} instead of {}", _id,
                  slot.plan.role, DcBotProvisioning::ClassToken(slot.plan.classId),
                  DcBotProvisioning::ClassToken(previousClass));
-        ++slot.coaRedraws;
+        if (!classRefused)
+            ++slot.coaRedraws;
         slot.name.clear();
         slot.relocated = false;
         slot.provisioned = false;
@@ -1180,7 +1181,7 @@ void DcDungeonQueueFillJob::TickProvisioning()
             DcPoolBots::MarkCoaClassUnable(slot.plan.classId, slot.plan.roleMask);
             LOG_INFO("playerbots.dungeonclear.queuefill", "QUEUEFILL {} {} ({}) cannot play {}", _id,
                      bot->GetName(), DcBotProvisioning::ClassToken(slot.plan.classId), slot.plan.role);
-            if (RedrawSlot(_provisionIdx))
+            if (RedrawSlot(_provisionIdx, /*classRefused*/ true))
             {
                 EnterStage(Stage::LoggingIn);
                 return;
