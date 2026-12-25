@@ -1109,6 +1109,12 @@ bool DungeonClearCampHoldActionBase::Execute(Event /*event*/)
                 : DcPullPlanner::ComputeHealApproach(bot, healTarget, camp, healRange);
             if (bot->GetExactDist(&approach) > DC_PULL_SLOT_RADIUS)
             {
+                if (dragTank)
+                {
+                    // Not a recall losing ground: the next one is measured afresh.
+                    DcPullContext& own = context->GetValue<DcPullContext&>(DcKey::PullContext)->Get();
+                    own.campHoldClosest = own.campHoldBest = 0.0f;
+                }
                 DcMoveTo(bot->GetMapId(), approach.GetPositionX(), approach.GetPositionY(),
                        approach.GetPositionZ(), /*idle*/ false, /*react*/ false,
                        /*normal_only*/ false, /*exact_waypoint*/ false,
