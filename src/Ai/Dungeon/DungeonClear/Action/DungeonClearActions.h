@@ -1142,10 +1142,11 @@ private:
     // See DungeonClearMath::LeaderAssistOwnsTheWalk.
     uint32 _walkMs = 0;
 
-    // The last answer of DcTargeting::FarFightWalkIsClear, and for which enemy.
+    // The far enemy the tank set out for, empty = none. See DcFarFight.
     ObjectGuid _farFight;
+    // When the way was last asked about, and the enemy it was free to (empty = none).
     uint32 _farCheckMs = 0;
-    bool _farClear = false;
+    ObjectGuid _farClear;
 };
 
 #endif

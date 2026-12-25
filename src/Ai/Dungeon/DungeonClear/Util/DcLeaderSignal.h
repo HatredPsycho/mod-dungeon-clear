@@ -248,12 +248,19 @@ public:
     // DungeonClearLeaderAssistTrigger.
     static bool IsLeaderShouldAssistFight(Player* bot);
 
+    // Is a bot within PartyMaxSpread of the tank, or the tank itself, in combat? The
+    // combat latch above, for the leader-assist action.
+    static bool IsFightNearTank(Player* leader);
+
     // The enemy to walk to when the only bots fighting are further away than
     // PartyMaxSpread: the nearest living enemy that has such a bot as its target, or
-    // nullptr. Nullptr too while the tank has a fight of its own or anyone near it is
-    // fighting, which the combat latch answers. Real players are not counted, as in
-    // that latch. Whether the way there is free is DcTargeting::FarFightWalkIsClear.
+    // nullptr. Nullptr too in a raid, and while the tank or anyone near it is fighting.
+    // Real players are not counted, as in the combat latch. Whether the way there is
+    // free is DcTargeting::FarFightWalkIsClear.
     static Unit* FarFightTarget(Player* leader);
+
+    // Is that enemy still on a bot of this group, at any distance from the tank?
+    static bool IsOnAGroupBot(Player* leader, Unit* enemy);
 
     // True when `bot`'s elected leader is running DYNAMIC pull (pull setting == 2)
     // and is still scouting/deciding the next pack — i.e. out of combat with the

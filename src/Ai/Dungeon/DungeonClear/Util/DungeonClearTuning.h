@@ -399,8 +399,8 @@ constexpr float DC_LEADER_ASSIST_FAR_RANGE = 60.0f;
 // The same bound on the way there: near in a straight line can be a whole wing of
 // stairs away on foot.
 constexpr float DC_LEADER_ASSIST_FAR_WALK = 90.0f;
-// How long one answer to "is the way there free?" stands. It costs a path, a grid
-// search and a few rays, and idle packs do not move much in half a second.
+// How often "is the way there free?" may be asked, whatever the enemy. It costs a
+// path, a grid search and a few rays, and idle packs move little in half a second.
 constexpr uint32 DC_LEADER_ASSIST_FAR_CHECK_MS = 500;
 
 // Half-width of the capsule around a NO_STOP route leg within which the pull

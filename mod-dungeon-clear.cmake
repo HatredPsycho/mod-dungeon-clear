@@ -89,6 +89,7 @@ if (BUILD_TESTING)
             "${MOD_PATH}/t/TestScriptedPull.cpp"
             "${MOD_PATH}/t/TestSocialQuarantine.cpp"
             "${MOD_PATH}/t/TestDcDoorOffer.cpp"
+            "${MOD_PATH}/t/TestDcFarFight.cpp"
             "${MOD_PATH}/t/TestSealedEncounter.cpp"
             "${MOD_PATH}/t/TestWaitAtBoss.cpp"
             "${MOD_PATH}/t/TestDungeonClearUtil.cpp"

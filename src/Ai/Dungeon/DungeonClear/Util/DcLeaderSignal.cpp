@@ -6,6 +6,7 @@
 #include "DcLeaderSignal.h"
 
 #include "DungeonClearUtil.h"   // DC_PULL_* log macros
+#include "DcFarFight.h"
 #include "DungeonClearMath.h"
 #include "DungeonClearTuning.h"
 #include "DcLeaderElection.h"
@@ -1341,15 +1342,48 @@ bool DcLeaderSignal::IsLeaderShouldAssistFight(Player* bot)
     return IsPartyEngagedLatched(leader, latchMs) || FarFightTarget(leader);
 }
 
+bool DcLeaderSignal::IsFightNearTank(Player* leader)
+{
+    return IsPartyEngagedLatched(
+        leader, uint32(DcSettings::GetFloat(leader, "PartyCombatLatch") * 1000.0f));
+}
+
+namespace
+{
+    DcFarFight::Member FarMember(Player* leader, Player* member)
+    {
+        return {GET_PLAYERBOT_AI(member) != nullptr, member->IsInCombat(),
+                leader->GetExactDist2d(member)};
+    }
+
+    // `enemy` must be in the world, on the member's map.
+    DcFarFight::Foe FarFoe(Player* leader, Player* member, Unit* enemy)
+    {
+        return {enemy->IsAlive(), enemy->ToCreature() != nullptr, enemy->GetVictim() == member,
+                enemy->GetCombatManager().IsInEvadeMode(), leader->IsValidAttackTarget(enemy),
+                member->GetExactDist(enemy)};
+    }
+}
+
+bool DcLeaderSignal::IsOnAGroupBot(Player* leader, Unit* enemy)
+{
+    if (!leader || !enemy || !enemy->IsInWorld() || enemy->FindMap() != leader->FindMap())
+        return false;
+    Unit* const victim = enemy->GetVictim();
+    Player* const member = victim ? victim->ToPlayer() : nullptr;
+    return member && member != leader && member->IsAlive() && leader->IsInSameGroupWith(member) &&
+           DcFarFight::IsOn(FarMember(leader, member), FarFoe(leader, member, enemy),
+                            DC_FIGHT_HOLDER_RADIUS);
+}
+
 Unit* DcLeaderSignal::FarFightTarget(Player* leader)
 {
     Group* group = leader ? leader->GetGroup() : nullptr;
-    if (!group || leader->GetVictim() || !leader->getAttackers().empty())
-        return nullptr;
-
-    uint32 const latchMs =
-        uint32(DcSettings::GetFloat(leader, "PartyCombatLatch") * 1000.0f);
-    if (IsPartyEngagedLatched(leader, latchMs))
+    Map* const map = leader ? leader->FindMap() : nullptr;
+    if (!group || !map ||
+        !DcFarFight::TankMayAnswer(map->IsRaid() || group->isRaidGroup(),
+                                   leader->GetVictim() || !leader->getAttackers().empty(),
+                                   IsFightNearTank(leader)))
         return nullptr;
 
     float const spread = DcSettings::GetFloat(leader, "PartyMaxSpread");
@@ -1358,23 +1392,13 @@ Unit* DcLeaderSignal::FarFightTarget(Player* leader)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || member == leader || !member->IsAlive() ||
-            member->FindMap() != leader->FindMap())
+        if (!member || member == leader || !member->IsAlive() || member->FindMap() != map)
             continue;
-
         for (Unit* const enemy : member->getAttackers())
         {
-            // Really on this member: alive, a creature, having it as its target, near
-            // enough to matter, and not on its way home.
-            bool const onIt = enemy && enemy->IsInWorld() && enemy->IsAlive() && enemy->ToCreature() &&
-                              enemy->FindMap() == member->FindMap() && enemy->GetVictim() == member &&
-                              !enemy->GetCombatManager().IsInEvadeMode() &&
-                              member->GetExactDist(enemy) <= DC_FIGHT_HOLDER_RADIUS;
-            if (!DungeonClearMath::FarFightCallsTheTank(GET_PLAYERBOT_AI(member) != nullptr,
-                                                        member->IsInCombat(), onIt,
-                                                        leader->GetExactDist2d(member), spread,
-                                                        DC_LEADER_ASSIST_FAR_RANGE) ||
-                !leader->IsValidAttackTarget(enemy))
+            if (!enemy || !enemy->IsInWorld() || enemy->FindMap() != map ||
+                !DcFarFight::Calls(FarMember(leader, member), FarFoe(leader, member, enemy),
+                                   DC_FIGHT_HOLDER_RADIUS, spread, DC_LEADER_ASSIST_FAR_RANGE))
                 continue;
             float const dist = leader->GetExactDist2d(enemy);
             if (best && dist >= bestDist)

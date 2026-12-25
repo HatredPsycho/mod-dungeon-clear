@@ -110,10 +110,9 @@ public:
 
     // Can the tank walk to `enemy` without waking anything? True only with a complete
     // route no longer than DC_LEADER_ASSIST_FAR_WALK, no closed door on it, and no idle
-    // hostile (a boss included) that would see the tank come within its aggro reach. A
-    // mob already in reach and sight of the member `enemy` is on does not count: that
-    // member stands there and it has not stirred. One path, one grid search and a ray
-    // per mob beside the route, so the caller keeps the answer a moment.
+    // hostile (a boss included) that would see the tank come within its aggro reach.
+    // A tank already in reach of one may walk away from it, not closer. One path, one
+    // grid search and a ray per mob beside the route: ask it on a clock.
     static bool FarFightWalkIsClear(Player* bot, Unit* enemy);
 
     // The trash pack the advanced-pull maneuver should grab, or nullptr. Mirrors

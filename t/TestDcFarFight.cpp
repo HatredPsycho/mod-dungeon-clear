@@ -1,0 +1,105 @@
+#include "Ai/Dungeon/DungeonClear/Util/DcFarFight.h"
+
+#include "gtest/gtest.h"
+
+using namespace DcFarFight;
+
+namespace
+{
+    constexpr float HOLDER = 40.0f, SPREAD = 25.0f, RANGE = 60.0f, WALK = 90.0f, FLOOR = 5.0f;
+
+    Member Attacked(float fromTank) { return {true, true, fromTank}; }
+    Foe Biting() { return {true, true, true, false, true, 3.0f}; }
+
+    // The tank at the origin, the attacked bot 40yd down a straight hall.
+    std::vector<G3D::Vector3> const HALL{{0.0f, 0.0f, 0.0f}, {20.0f, 0.0f, 0.0f}, {40.0f, 0.0f, 0.0f}};
+
+    bool NoDoor(G3D::Vector3 const&, G3D::Vector3 const&) { return false; }
+    bool Sees(std::size_t, G3D::Vector3 const&) { return true; }
+    bool Blind(std::size_t, G3D::Vector3 const&) { return false; }
+
+    Way WayPast(std::vector<Sleeper> const& mobs) { return Check(HALL, mobs, WALK, FLOOR, NoDoor, Sees); }
+}
+
+TEST(DcFarFight, OnlyAFiveManTankWithNothingElseToDoAnswers)
+{
+    EXPECT_TRUE(TankMayAnswer(false, false, false));
+    EXPECT_FALSE(TankMayAnswer(/*raid*/ true, false, false));
+    EXPECT_FALSE(TankMayAnswer(false, /*tankHasFight*/ true, false));
+    EXPECT_FALSE(TankMayAnswer(false, false, /*fightNearTank*/ true));
+}
+
+TEST(DcFarFight, ABotIsHeardBetweenTheSpreadAndTheLimit)
+{
+    EXPECT_TRUE(Calls(Attacked(40.0f), Biting(), HOLDER, SPREAD, RANGE));
+    EXPECT_TRUE(Calls(Attacked(60.0f), Biting(), HOLDER, SPREAD, RANGE));
+    EXPECT_FALSE(Calls(Attacked(60.1f), Biting(), HOLDER, SPREAD, RANGE));
+    EXPECT_FALSE(Calls(Attacked(25.0f), Biting(), HOLDER, SPREAD, RANGE));
+    // Once the tank is on its way, the same enemy still counts at any distance.
+    EXPECT_TRUE(IsOn(Attacked(10.0f), Biting(), HOLDER));
+}
+
+TEST(DcFarFight, OnlyARealEnemyOnABotCounts)
+{
+    auto const heard = [](Member const& m, Foe const& f) { return Calls(m, f, HOLDER, SPREAD, RANGE); };
+    Member player = Attacked(40.0f);
+    player.bot = false;
+    EXPECT_FALSE(heard(player, Biting()));
+    Member calm = Attacked(40.0f);
+    calm.inCombat = false;
+    EXPECT_FALSE(heard(calm, Biting()));
+
+    Foe dead = Biting(), notCreature = Biting(), otherTarget = Biting(), leaving = Biting(), immune = Biting(),
+        away = Biting();
+    dead.alive = false;
+    notCreature.creature = false;
+    otherTarget.targetsMember = false;
+    leaving.goingHome = true;
+    immune.attackable = false;
+    away.fromMember = 41.0f;
+    for (Foe const& f : {dead, notCreature, otherTarget, leaving, immune, away})
+        EXPECT_FALSE(heard(Attacked(40.0f), f));
+}
+
+TEST(DcFarFight, AFreeHallIsWalked)
+{
+    EXPECT_EQ(WayPast({}), Way::Clear);
+    EXPECT_EQ(WayPast({{20.0f, 35.0f, 0.0f, 29.0f}}), Way::Clear);
+}
+
+// The pack stands 25yd from the attacked bot, which it has not noticed, right on the
+// tank's way. It must not be excused because the bot is near it.
+TEST(DcFarFight, APackOnTheWayKeepsTheTankWhereItIs)
+{
+    std::size_t who = 99;
+    std::vector<Sleeper> const mobs{{20.0f, 60.0f, 0.0f, 29.0f}, {15.0f, 0.0f, 0.0f, 29.0f}};
+    // The tank starts 15yd from it, already inside the cautious reach: closer is refused.
+    EXPECT_EQ(Check(HALL, mobs, WALK, FLOOR, NoDoor, Sees, &who), Way::Wakes);
+    EXPECT_EQ(who, 1u);
+    // The same pack 25yd off to the side of the bot, beyond the way's end.
+    EXPECT_EQ(WayPast({{40.0f, 25.0f, 0.0f, 29.0f}}), Way::Wakes);
+}
+
+TEST(DcFarFight, TheTankMayLeaveABossButNotCrossIt)
+{
+    EXPECT_EQ(WayPast({{-4.0f, 0.0f, 0.0f, 29.0f}}), Way::Clear);
+    EXPECT_EQ(WayPast({{4.0f, 0.0f, 0.0f, 29.0f}}), Way::Wakes);
+}
+
+TEST(DcFarFight, AWallOrAnotherFloorHidesTheTank)
+{
+    std::vector<Sleeper> const beside{{20.0f, 10.0f, 0.0f, 29.0f}};
+    EXPECT_EQ(Check(HALL, beside, WALK, FLOOR, NoDoor, Blind), Way::Clear);
+    EXPECT_EQ(WayPast({{20.0f, 10.0f, 12.0f, 29.0f}}), Way::Clear);
+    // Up the stairs the height is the stairs', not the tank's.
+    std::vector<G3D::Vector3> const stairs{{0.0f, 0.0f, 0.0f}, {20.0f, 0.0f, 12.0f}, {40.0f, 0.0f, 12.0f}};
+    EXPECT_EQ(Check(stairs, {{40.0f, 10.0f, 12.0f, 20.0f}}, WALK, FLOOR, NoDoor, Sees), Way::Wakes);
+}
+
+TEST(DcFarFight, NoRouteALongRouteOrADoorKeepsTheTank)
+{
+    EXPECT_EQ(Check({}, {}, WALK, FLOOR, NoDoor, Sees), Way::NoRoute);
+    EXPECT_EQ(Check({{0.0f, 0.0f, 0.0f}, {91.0f, 0.0f, 0.0f}}, {}, WALK, FLOOR, NoDoor, Sees), Way::TooLong);
+    auto const doorOnSecondLeg = [](G3D::Vector3 const& a, G3D::Vector3 const&) { return a.x > 10.0f; };
+    EXPECT_EQ(Check(HALL, {}, WALK, FLOOR, doorOnSecondLeg, Sees), Way::Door);
+}
