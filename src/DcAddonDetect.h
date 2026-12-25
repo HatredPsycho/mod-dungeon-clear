@@ -35,6 +35,11 @@ namespace DcAddonDetect
 
     inline PauseWord ReadPauseWord(std::string_view param)
     {
+        // "dc pause  on": the second space comes along.
+        while (!param.empty() && param.front() == ' ')
+            param.remove_prefix(1);
+        while (!param.empty() && param.back() == ' ')
+            param.remove_suffix(1);
         std::string word;
         for (char const c : param)
             word += c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;

@@ -33,4 +33,8 @@ TEST(DcAddonDetect, PauseTogglesUnlessItIsToldWhich)
     EXPECT_EQ(ReadPauseWord("ON"), PauseWord::Pause);
     EXPECT_EQ(ReadPauseWord("Off"), PauseWord::Resume);
     EXPECT_EQ(ReadPauseWord("onn"), PauseWord::Unknown);
+    EXPECT_EQ(ReadPauseWord(" on"), PauseWord::Pause);
+    EXPECT_EQ(ReadPauseWord("  off "), PauseWord::Resume);
+    EXPECT_EQ(ReadPauseWord("  "), PauseWord::Toggle);
+    EXPECT_EQ(ReadPauseWord("o ff"), PauseWord::Unknown);
 }
