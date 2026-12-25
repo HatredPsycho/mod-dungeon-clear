@@ -1274,6 +1274,12 @@ bool DungeonClearEngageBossAction::Execute(Event /*event*/)
     }
 
     DcApproachState& appr = context->GetValue<DcApproachState&>(DcKey::ApproachState)->Get();
+    if (appr.bossWalkRefusedTarget == boss->GetGUID() && appr.bossRoute.Runs(getMSTime()) &&
+        !bot->IsWithinLOSInMap(boss))
+    {
+        appr.bossWalkRefusedLastMs = getMSTime();  // still refused, only not asked again yet
+        return false;
+    }
     if (!EngageDirect(static_cast<Unit*>(boss)))
     {
         // The walk-in was refused (stock finds no route to the boss's own spot) and
@@ -1285,11 +1291,16 @@ bool DungeonClearEngageBossAction::Execute(Event /*event*/)
         if (appr.bossWalkRefusedTarget != boss->GetGUID() || appr.bossWalkRefusedMs == 0 ||
             now - appr.bossWalkRefusedLastMs > DC_BOSS_STANDOFF_TAG_GRACE_MS)
         {
+            if (appr.bossWalkRefusedTarget != boss->GetGUID())
+                appr.bossRoute = {};
             appr.bossWalkRefusedTarget = boss->GetGUID();
             appr.bossWalkRefusedMs = now;
         }
         appr.bossWalkRefusedLastMs = now;
         float const dist = bot->GetExactDist(boss);
+        if (lastRefusal && !DcRun::Of(context).Throttled(DcThrottle::BossWalkRefusedLog, 10000))
+            LOG_INFO("playerbots.dungeonclear", "[DC:{}] walk to {} refused at {:.0f}yd (in sight {}): {}",
+                     bot->GetName(), next->name, dist, bot->IsWithinLOSInMap(boss), lastRefusal);
         if (!DungeonClearMath::ShouldTagBossFromStandoff(
                 /*walkRefused*/ true, bot->isMoving(), bot->IsWithinLOSInMap(boss), dist,
                 DC_BOSS_STANDOFF_TAG_RANGE, appr.bossWalkRefusedMs, now,

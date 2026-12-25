@@ -121,6 +121,7 @@ struct DcApproachState
     ObjectGuid bossWalkRefusedTarget;
     uint32 bossWalkRefusedMs = 0;
     uint32 bossWalkRefusedLastMs = 0;
+    DungeonClearMath::BossRouteTurn bossRoute;  // for bossWalkRefusedTarget
     uint32 stuckCount          = 0;  // MoveTo-returned-false backup (was "stuck count")
     uint32 rebuildAttempts     = 0;  // consecutive rebuilds w/o progress ("stride rebuild attempts")
     uint32 resnapAttempts      = 0;  // consecutive Resnap recoveries w/o progress (rung-1 give-up)

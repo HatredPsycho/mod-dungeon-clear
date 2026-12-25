@@ -58,6 +58,9 @@ protected:
                   MovementPriority priority = MovementPriority::MOVEMENT_NORMAL, bool lessDelay = false,
                   bool backwards = false, bool ignoreEnemyTargets = true);
 
+    // Why the last DcMoveTo was refused and left the bot standing; nullptr otherwise.
+    char const* lastRefusal = nullptr;
+
     // Would the movement arbiter refuse a move at `prio` right now? The one
     // question every own-the-tick guard asks, spelled once for both sides of
     // mod-playerbots #2747 — IsWaitingForLastMove before it, !CanOverrideMovement

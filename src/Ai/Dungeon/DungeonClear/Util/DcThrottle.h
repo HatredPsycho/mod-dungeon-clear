@@ -103,6 +103,8 @@ enum class DcThrottle : uint8
     UbrsEventLog,        // the Upper Blackrock Spire hooks' waiting lines
     EngageHoldLog,       // Advance's "held at the boss for a minute" line
     BossHoldLeft,        // the walk to a boss out of sight is refused, back on the route
+    BossWalkRefusedLog,  // why the walk to a boss was refused
+    RouteEndLog,         // the route ends inside engage range, rebuilt every tick
 
     // --- action floors (time only) -----------------------------------------
     UpHarpoonFire,       // floor between two Harpoon Launcher clicks (its own

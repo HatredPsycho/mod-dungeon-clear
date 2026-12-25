@@ -382,11 +382,42 @@ namespace DungeonClearMath
 
     // The other half of that refusal (pure): the boss is OUT of sight, so he cannot be
     // tagged either. The engage waits for a walk, Advance's hold waits for the engage,
-    // and nobody moves (Lord Alexei Barov 28yd away down a
-    // stair, party ready, until the run gave up three minutes later). True once the
-    // refusal has lasted `graceMs` and is still fresh: Advance walks its own route.
+    // and nobody moves (Lord Alexei Barov 28yd away down a stair, party ready, until
+    // the run gave up three minutes later). True once the refusal has lasted `graceMs`
+    // and is still fresh: Advance may walk its own route (BossRouteTurn).
     bool ShouldLeaveBossHold(bool refusedForThisBoss, bool inLos, std::uint32_t refusedSinceMs,
                              std::uint32_t refusedLastMs, std::uint32_t now, std::uint32_t graceMs);
+
+    // Whose turn it is then. Each new walk to the boss cuts the route's glide, so the
+    // engage leaves the route TURN_MS before it asks again. SPAN_MS after the first
+    // turn the hold takes over for good: a route that fails too reads as a stall, and
+    // a stall stops the clock that ends the run (DcBossImpasse).
+    struct BossRouteTurn
+    {
+        static constexpr std::uint32_t TURN_MS = 5000;
+        static constexpr std::uint32_t SPAN_MS = 60000;
+        static constexpr std::uint32_t REARM_MS = 300000;
+
+        std::uint32_t firstMs = 0;
+        std::uint32_t turnMs = 0;
+
+        bool Runs(std::uint32_t now) const { return turnMs && now - turnMs < TURN_MS; }
+
+        // Advance asks at its hold. `refused` is ShouldLeaveBossHold's answer.
+        bool Take(bool refused, std::uint32_t now)
+        {
+            if (Runs(now))
+                return true;
+            if (!refused)
+                return false;
+            if (!firstMs || now - firstMs >= REARM_MS)
+                firstMs = now ? now : 1;
+            if (now - firstMs >= SPAN_MS)
+                return false;
+            turnMs = now ? now : 1;
+            return true;
+        }
+    };
 
     // Engage-trash sticky staleness (pure). The sticky pins a walk-in target so the
     // pick does not bounce between two equidistant corridor mobs, and it never

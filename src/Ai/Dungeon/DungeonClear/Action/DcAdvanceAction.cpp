@@ -684,17 +684,19 @@ DungeonClearAdvanceAction::Step DungeonClearAdvanceAction::TryEngageHold(Advance
     if (next->kind != DungeonAnchorKind::Boss)
         return Step::Continue;
 
-    DcApproachState const& appr = *st.appr;
-    if (atBoss && liveBoss &&
-        DungeonClearMath::ShouldLeaveBossHold(appr.bossWalkRefusedTarget == liveBoss->GetGUID(),
-                                              bot->IsWithinLOSInMap(liveBoss), appr.bossWalkRefusedMs,
-                                              appr.bossWalkRefusedLastMs, getMSTime(),
-                                              DC_BOSS_STANDOFF_TAG_GRACE_MS))
+    DcApproachState& appr = *st.appr;
+    uint32 const nowMs = getMSTime();
+    if (atBoss && liveBoss && appr.bossWalkRefusedTarget == liveBoss->GetGUID() &&
+        !bot->IsWithinLOSInMap(liveBoss) &&
+        appr.bossRoute.Take(DungeonClearMath::ShouldLeaveBossHold(true, false, appr.bossWalkRefusedMs,
+                                                                  appr.bossWalkRefusedLastMs, nowMs,
+                                                                  DC_BOSS_STANDOFF_TAG_GRACE_MS),
+                            nowMs))
     {
         if (!DcRun::Of(context).Throttled(DcThrottle::BossHoldLeft, 10000))
             LOG_INFO("playerbots.dungeonclear",
                      "[DC:{}] walk to {} refused for {} ms, out of sight at {:.0f}yd -> back on the route",
-                     bot->GetName(), next->name, getMSTimeDiff(appr.bossWalkRefusedMs, getMSTime()), engageDist);
+                     bot->GetName(), next->name, getMSTimeDiff(appr.bossWalkRefusedMs, nowMs), engageDist);
         return Step::Continue;
     }
 
@@ -2034,9 +2036,10 @@ DungeonClearAdvanceAction::Step DungeonClearAdvanceAction::DoHopDoneEscalation(
     {
         // Already within engage range — a benign "anchored hops were still
         // pending at the top" case; rebuild and let the engage hold take over.
-        LOG_INFO("playerbots.dungeonclear",
-                 "[DC:{}] reached end of path polyline (seg {}) -> forcing rebuild next tick",
-                 bot->GetName(), follower.segmentIdx);
+        if (!DcRun::Of(context).Throttled(DcThrottle::RouteEndLog, 10000))
+            LOG_INFO("playerbots.dungeonclear",
+                     "[DC:{}] reached end of path polyline (seg {}) -> forcing rebuild next tick",
+                     bot->GetName(), follower.segmentIdx);
         appr.longPathExpiresMs = 0;
         return Step::ReturnFalse;
     }

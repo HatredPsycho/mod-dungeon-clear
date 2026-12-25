@@ -637,6 +637,32 @@ TEST(DungeonClearBossStandoffTagTest, WalksOnWhenTheBossIsOutOfSight)
     EXPECT_FALSE(ShouldLeaveBossHold(true, false, 10000u, 12900u, 16000u, 3000u));   // an old refusal
 }
 
+// The route walks in turns, and for a minute at most: the hold then stays, so that the
+// boss impasse can count to its end as it did before.
+TEST(DungeonClearBossStandoffTagTest, RouteTurnsEndAfterAMinute)
+{
+    using Turn = DungeonClearMath::BossRouteTurn;
+    Turn turn;
+    EXPECT_FALSE(turn.Take(false, 1000u));
+    EXPECT_TRUE(turn.Take(true, 1000u));
+    // Between two walks the route is left alone, whatever the refusal reads.
+    EXPECT_TRUE(turn.Runs(1000u + Turn::TURN_MS - 1u));
+    EXPECT_TRUE(turn.Take(false, 1000u + Turn::TURN_MS - 1u));
+    EXPECT_FALSE(turn.Runs(1000u + Turn::TURN_MS));
+    EXPECT_FALSE(turn.Take(false, 1000u + Turn::TURN_MS));
+
+    // Refused all along, tick after tick.
+    std::uint32_t walked = 0;
+    for (std::uint32_t now = 1000u + Turn::TURN_MS; now < 1000u + 240000u; now += 500u)
+        if (turn.Take(true, now))
+            walked = now;
+    EXPECT_GE(walked, 1000u + Turn::SPAN_MS - 500u);
+    EXPECT_LT(walked, 1000u + Turn::SPAN_MS + Turn::TURN_MS);
+
+    // Much later, another visit has its own minute.
+    EXPECT_TRUE(turn.Take(true, 1000u + Turn::REARM_MS));
+}
+
 TEST(DungeonClearBossStandoffTagTest, SurvivesMsTimeWrap)
 {
     EXPECT_TRUE(ShouldTagBossFromStandoff(true, false, true, 30.5f, 40.0f, 0xFFFFFF00u, 0x00000C00u, 3000u));

@@ -870,6 +870,7 @@ bool DcMovementAction::DcMoveTo(uint32 mapId, float x, float y, float z, bool id
                                 bool normal_only, bool exact_waypoint, MovementPriority priority,
                                 bool lessDelay, bool backwards, bool ignoreEnemyTargets)
 {
+    lastRefusal = nullptr;
     if (!DcMovement::DcMovementAllowed(botAI))
         return false;
     DcMovement::ResolveEscortConflict(bot);
@@ -956,6 +957,7 @@ bool DcMovementAction::DcMoveTo(uint32 mapId, float x, float y, float z, bool id
         else
             why = "no route / other — stock found no path it would walk to this "
                   "destination, and DC no longer overrides that";
+        lastRefusal = why;
         // Report the z actually attempted (post-snap) plus the raw request, so a
         // destination the snap moved is still traceable back to its caller.
         DC_PULL_TRACE("[DC:{}] move REFUSED and not moving -> {} (dest {:.1f},{:.1f},{:.1f} "
