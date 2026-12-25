@@ -424,11 +424,7 @@ std::unique_ptr<DcTestRunJob> DcTestRunJob::Create(Player* gm, DcTestDungeonRegi
     else
         comp = DcTestComp::BuildComp(seed, size, roster);
     std::unique_ptr<DcTestRunJob> job =
-        CreateWithComp(gm, row, level, seed, heroic, gear, comp, reservedGuids, planId, err);
-    // Read at grouping (raid difficulty) and by the level/item-level gate, both
-    // long after this returns; the drawn comp is the same at every mode.
-    if (job)
-        job->_coaDifficulty = coaDifficulty;
+        CreateWithComp(gm, row, level, seed, heroic, gear, comp, reservedGuids, planId, err, coaDifficulty);
     return job;
 }
 
@@ -445,9 +441,12 @@ std::unique_ptr<DcTestRunJob> DcTestRunJob::CreateWithComp(Player* gm, DcTestDun
                                                            DcTestGearTiers::Spec const& gear,
                                                            std::vector<DcTestComp::Slot> const& comp,
                                                            std::unordered_set<ObjectGuid> const& reservedGuids,
-                                                           std::string const& planId, std::string* err)
+                                                           std::string const& planId, std::string* err,
+                                                           uint8 coaDifficulty)
 {
     std::unique_ptr<DcTestRunJob> job(new DcTestRunJob());
+    // The drawn comp is the same at every mode.
+    job->_coaDifficulty = coaDifficulty;
     job->InitIdentity(gm, row, level, heroic, seed, planId);
 
     // Resolve the gear ceiling against the conf once, here: a run that took 40
@@ -569,9 +568,9 @@ std::unique_ptr<DcTestRunJob> DcTestRunJob::CreateWithComp(Player* gm, DcTestDun
     }
 
     LOG_INFO("playerbots.dungeonclear",
-             "TESTRUN START {} dungeon={} map={} level={} heroic={} seed={} gm={}",
+             "TESTRUN START {} dungeon={} map={} level={} heroic={} difficulty={} seed={} gm={}",
              job->_record.runId, job->_record.dungeon, job->_mapId, job->_level,
-             heroic ? 1 : 0, seed, gm->GetName());
+             heroic || job->_coaDifficulty == 1 ? 1 : 0, job->_coaDifficulty, seed, gm->GetName());
 
     job->EnterStage(Stage::SpawningBots);
     return job;
@@ -718,9 +717,9 @@ std::unique_ptr<DcTestRunJob> DcTestRunJob::CreateFromRoster(Player* gm,
         names += slot.rosterName + "(" + slot.role + ")";
     }
     LOG_INFO("playerbots.dungeonclear",
-             "TESTRUN START {} dungeon={} map={} heroic={} roster={} gm={}",
-             job->_record.runId, job->_record.dungeon, job->_mapId, heroic ? 1 : 0,
-             names, gm->GetName());
+             "TESTRUN START {} dungeon={} map={} heroic={} difficulty={} roster={} gm={}",
+             job->_record.runId, job->_record.dungeon, job->_mapId,
+             heroic || job->_coaDifficulty == 1 ? 1 : 0, job->_coaDifficulty, names, gm->GetName());
 
     job->EnterStage(Stage::SpawningBots);
     return job;

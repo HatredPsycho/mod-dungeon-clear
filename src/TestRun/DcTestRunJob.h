@@ -284,7 +284,8 @@ private:
                                                         DcTestGearTiers::Spec const& gear,
                                                         std::vector<DcTestComp::Slot> const& comp,
                                                         std::unordered_set<ObjectGuid> const& reservedGuids,
-                                                        std::string const& planId, std::string* err);
+                                                        std::string const& planId, std::string* err,
+                                                        uint8 coaDifficulty = 0);
 
     // Lab stage: hand the party to the driver each tick.
     void TickLab(uint32 diff);
