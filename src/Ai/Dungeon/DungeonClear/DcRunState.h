@@ -278,6 +278,7 @@ struct DcRunState
     uint32 impasseSinceMs = 0;
     uint32 impasseReminders = 0;
     uint32 impasseAwaySinceMs = 0;  // no player online since (0 = one is)
+    bool impasseHeld = false;       // a player asked to stay paused there
     DcBossImpasse::Clock bossImpasse;
     DcBossImpasse::FightClock bossFight;
     uint32 bossImpasseMs = 0;  // last sample
@@ -952,6 +953,7 @@ struct DcRunState
         impasseSinceMs = 0;
         impasseReminders = 0;
         impasseAwaySinceMs = 0;
+        impasseHeld = false;
         bossFight = {};
         bossImpasse = {};
     }

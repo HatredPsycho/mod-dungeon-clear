@@ -1565,6 +1565,13 @@ bool DcPauseAction::Execute(Event event)
     }
     if ((word == DcAddonDetect::PauseWord::Pause && paused) || (word == DcAddonDetect::PauseWord::Resume && !paused))
     {
+        // The run stopped by itself at a boss it can't get past, and gives up when
+        // nobody answers. Asked to hold, it waits for the players.
+        if (DcRunState& run = DcRun::Of(context); paused && run.impasseAt && !run.impasseHeld)
+        {
+            run.impasseHeld = true;
+            DcStatusPublisher::SendAddonMessage(botAI, "CHAT\tDungeon clear paused.");
+        }
         DcActionShared::RefreshStatus(botAI);
         return true;
     }

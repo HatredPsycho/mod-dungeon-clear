@@ -369,6 +369,17 @@ TEST(DcBossImpasse, EndsAtOnceWithoutAPlayer)
     EXPECT_EQ(WhilePaused(3599000, 6, {.here = true}, 0, 120000), Then::Nothing);  // 0 = waits for ever
 }
 
+TEST(DcBossImpasse, WaitsForThePlayerWhoAskedToHold)
+{
+    EXPECT_EQ(WhilePaused(600000, 3, {.here = true}, 600000, 120000), Then::End);
+    EXPECT_EQ(WhilePaused(600000, 3, {.here = true, .asked = true}, 600000, 120000), Then::Nothing);
+    EXPECT_EQ(WhilePaused(7200000, 0, {.here = true, .asked = true}, 600000, 120000), Then::Nothing);  // no reminder either
+    // Asked or not, it ends once the players are gone.
+    EXPECT_EQ(WhilePaused(30000, 0, {.asked = true}, 600000, 120000), Then::End);
+    EXPECT_EQ(WhilePaused(700000, 0, {.mayReturn = true, .awayMs = 60000, .asked = true}, 600000, 120000), Then::Nothing);
+    EXPECT_EQ(WhilePaused(700000, 0, {.mayReturn = true, .awayMs = 120000, .asked = true}, 600000, 120000), Then::End);
+}
+
 TEST(DcBossImpasse, APlayerWhoLostTheConnectionHasTimeToComeBack)
 {
     EXPECT_EQ(WhilePaused(30000, 0, {.mayReturn = true, .awayMs = 0}, 600000, 120000), Then::Nothing);

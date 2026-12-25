@@ -230,6 +230,7 @@ namespace
         Player* const bot = ownerAI->GetBot();
         DcBossImpasse::Players players;
         players.here = !ownerAI->GetRealPlayersInGroup().empty();
+        players.asked = run.impasseHeld;
         if (players.here)
             run.impasseAwaySinceMs = 0;
         else

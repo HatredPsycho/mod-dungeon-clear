@@ -279,16 +279,19 @@ namespace DcBossImpasse
         bool here = false;
         bool mayReturn = false;    // one lost the connection and is still in the group
         std::uint32_t awayMs = 0;  // since the last one here
+        bool asked = false;        // one of them asked to hold: that is an answer
     };
 
     // Reminders come further and further apart: after 1, 3, 7, 15... minutes.
     inline Then WhilePaused(std::uint32_t pausedMs, std::uint32_t reminded, Players const& players,
                             std::uint32_t giveUpMs, std::uint32_t graceMs)
     {
-        if (giveUpMs && pausedMs >= giveUpMs)
+        if (giveUpMs && pausedMs >= giveUpMs && !players.asked)
             return Then::End;
         if (!players.here)
             return players.mayReturn && players.awayMs < graceMs ? Then::Nothing : Then::End;
+        if (players.asked)
+            return Then::Nothing;
         std::uint64_t const nextMs = ((std::uint64_t(2) << std::min<std::uint32_t>(reminded, 20)) - 1) * 60000;
         return pausedMs >= nextMs ? Then::Remind : Then::Nothing;
     }
