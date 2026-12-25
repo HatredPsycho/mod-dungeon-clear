@@ -312,10 +312,10 @@ namespace DcStrandedRecovery
 
         // A tank that keeps pulling keeps the clock fresh, yet its party can be
         // stuck all the same: members pinned at a camp they cannot path to, the
-        // tank yielding "Waiting on X (out of range)" between its pulls (user
-        // test, Gnomeregan, 24/10: three bots on a gantry for minutes). Waiting
+        // tank yielding "Waiting on X (out of range)" between its pulls (played
+        // in Gnomeregan: three bots on a gantry for minutes). Waiting
         // that long between pulls, out of a fight, counts as no progress. The wait
-        // has its own, shorter clock: on the NUC (26-27/10, 437 successful runs)
+        // has its own, shorter clock: in 437 successful test runs
         // nearly a third of all "Waiting on X (out of range)" time was waits that
         // ran the full 60s into this rescue.
         {

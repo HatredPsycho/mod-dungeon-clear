@@ -1584,9 +1584,9 @@ void RegisterBlackrockDepthsRoster(std::vector<BossRosterPatch>& t)
             // key 0) and Flamelash (1) came FIRST, before the Shadowforge Lock
             // and the whole bar, so the tank walked to Plugger's camp past a
             // Bar Door nobody had opened: every "a closed door is blocking the
-            // path" pause on the Bar Door in the NUC runs of 25/10 (all "below
+            // path" pause on the Bar Door in the test runs (all "below
             // the heroic queue's 350 PvE power", 13-entry roster starting with
-            // Plugger, e.g. tr-20261025-060601-462), Rocknot's ale run never
+            // Plugger), Rocknot's ale run never
             // reached.
             // Pin every Upper City boss to its normal slot so the travel order
             // is the same in every difficulty; the kill bits stay whatever the

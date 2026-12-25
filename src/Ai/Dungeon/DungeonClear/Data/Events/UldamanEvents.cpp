@@ -188,9 +188,9 @@ namespace
 
 void RegisterUldamanEvents(std::vector<DungeonEvent>& out)
 {
-    // Nothing in this event waits on a human. NUC 25/10 (exe bddaf86), normal,
-    // 3 runs of ~20 ended "I can't progress the event 'Unseal Ironaya'" with
-    // the Keystone never used (tr-20261025-211647-2, -211702-4, -211748-13):
+    // Nothing in this event waits on a human. On normal,
+    // 3 test runs of ~20 ended "I can't progress the event 'Unseal Ironaya'" with
+    // the Keystone never used:
     //   * the antechamber clear was the step that held them — a 120s required
     //     ClearRadius stalls the run for the human when it runs out, and a
     //     target the seek cannot walk to handed the tick back to Advance, which

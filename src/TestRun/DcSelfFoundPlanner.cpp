@@ -175,8 +175,8 @@ namespace
     // The classic 5-man dungeons with the levels a self-found member may have
     // there: the dungeon's range, opened `window` levels lower, except for the
     // dungeons that start below `strictBelow` (RFC, WC, Deadmines): a bot
-    // under their minimum, with the gear it found, only wipes there (Laptop-mini
-    // 29/10: two level 11 parties wiped on RFC's first packs).
+    // under their minimum, with the gear it found, only wipes there (two
+    // level 11 parties wiped on RFC's first packs).
     std::vector<Dungeon> ClassicDungeons(uint32 window, uint32 strictBelow)
     {
         std::vector<Dungeon> out;

@@ -1445,7 +1445,7 @@ namespace
     // without checking it: for a character that has no bind loaded at all
     // (a roster character that never finished logging in, a fresh alt) the
     // operator[] inserts a null wrapper and the next line dereferences it
-    // (NUC crash, 24/10 18:22, a run failing at spawning). Unbind only what
+    // (a crash, on a run failing at spawning). Unbind only what
     // is bound.
     void UnbindIfBound(ObjectGuid guid, uint32 mapId, Difficulty difficulty, bool deleteFromDB)
     {

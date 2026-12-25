@@ -15,7 +15,7 @@
 class PlayerbotAI;
 
 // Check intervals. Every trigger used to run on every AI tick (interval 1),
-// 44 of them per bot; at 50 runs that was ~22 % of the NUC's CPU. The ones
+// 44 of them per bot; at 50 runs that was ~22 % of a small server's CPU. The ones
 // that only start something (rest, loot, rez, doors, stalls, recovery, end
 // of run) now look every 500-1000 ms (playerbots reads >= 100 as ms). Those
 // that hold a bot in place or steer combat, the pull and the follow stay at
@@ -63,9 +63,8 @@ public:
 // any tick this one is not checked. At 500 ms the two took turns: the event's
 // MoveTo / UseGO walk is skipped while a move is in flight (HopTo), Advance's
 // rejoin pulled the tank back to Ironaya's seal, and the Keystone 50yd south was
-// never reached. Every Uldaman event on the NUC on 26/10 timed out its walk to
-// the Keystone, and 11 runs sat at the seal until the 600s watchdog
-// (tr-20261026-103136-499, -100106-471, -074711-360 ...).
+// never reached. Every Uldaman event of a night of test runs timed out its walk to
+// the Keystone, and 11 runs sat at the seal until the 600s watchdog.
 class DungeonClearEventDueTrigger : public Trigger
 {
 public:

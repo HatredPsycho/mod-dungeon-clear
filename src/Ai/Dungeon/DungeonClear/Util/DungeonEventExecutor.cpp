@@ -1341,7 +1341,7 @@ StepResult DungeonEventExecutor::RunStep(Player* bot, AiObjectContext* context,
             }
 
             // 3. Grant the item. A bot never ran Chromie's questline, and on this
-            //    fork her gossip's grant (spell 49591, a spell_dbc row) is the only
+            //    core her gossip's grant (spell 49591, a spell_dbc row) is the only
             //    other source — so the step must not depend on it having landed.
             Item* item = bot->GetItemByEntry(step.itemId);
             if (!item)

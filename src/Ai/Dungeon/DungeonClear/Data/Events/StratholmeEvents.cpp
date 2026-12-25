@@ -100,9 +100,9 @@
 // the moment that door reads open (CompleteWhenGOState), whichever step it is on.
 //
 // It used to complete on the Baron door (175796). Baron's SmartAI opens that
-// door on Reset, so on the NUC runs of 25/10 the event latched at step 0 on
-// arrival ("completed at step 0: GO 175796 reads state 0", e.g.
-// tr-20261025-092526-749) and the tank headed for the Baron with the
+// door on Reset, so in test runs the event latched at step 0 on
+// arrival ("completed at step 0: GO 175796 reads state 0")
+// and the tank headed for the Baron with the
 // abominations, Ramstein and both waves still pending, into the still-shut
 // Ziggurat Door 04: "a closed door is blocking the path", auto-pause, and a
 // stall whenever the hall chain did not finish on its own.

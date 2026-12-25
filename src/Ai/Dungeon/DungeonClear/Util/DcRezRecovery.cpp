@@ -96,11 +96,11 @@ namespace
                 return false;
             default:
                 // Any other class counts when it knows a resurrect of its own —
-                // custom classes on forks (Conquest of Azeroth's classes 12-32:
+                // custom classes (Conquest of Azeroth's classes 12-32:
                 // Revivify, Phoenix Rebirth, Reclaim Soul, ...). Without this a
                 // party made of them never has a rezzer, and every non-wipe
                 // death ends the run as NoRezzer. `default:` rather than a
-                // `>= MAX_CLASSES` test, since a fork that adds classes has
+                // `>= MAX_CLASSES` test, since a core that adds classes has
                 // usually raised MAX_CLASSES.
                 return DcRezRecovery::KnownResurrectSpell(p) != nullptr ||
                        HoldsResurrectOffer(p);

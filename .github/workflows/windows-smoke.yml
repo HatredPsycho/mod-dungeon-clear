@@ -28,7 +28,7 @@
 # Nothing is linked. Link-time breakage (a missing definition, a duplicate
 # symbol) is NOT covered here; upstream-smoke.yml links a real worldserver on
 # Linux and covers that. Whether mod-playerbots or the core still build under
-# MSVC is deliberately NOT this job's problem — the core fork's own
+# MSVC is deliberately NOT this job's problem — the core's own
 # .github/workflows/windows_build.yml already does that.
 #
 name: windows-smoke
@@ -111,7 +111,7 @@ jobs:
       #    download and an installer run, so cache them; the Test-Path guards in
       #    the next step short-circuit all the work when the cache is warm.
       #
-      #    This recipe is lifted from the core fork's own .github/workflows/
+      #    This recipe is lifted from the core's own .github/workflows/
       #    windows_build.yml so the two stay on identical dependency versions —
       #    if that workflow changes its Boost/MySQL pin, mirror it here.
       - name: Cache Boost & MySQL

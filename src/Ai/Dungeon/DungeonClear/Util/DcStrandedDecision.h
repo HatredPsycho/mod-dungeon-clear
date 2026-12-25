@@ -220,8 +220,8 @@ namespace DcStrandedDecision
         // The usual case is a member resurrected where it died: Taragaman's
         // Uppercut throws people into the Ragefire pit, the rez raises them in the
         // lava, they die again before walking out, and the run disables itself on
-        // "keeps dying again after each resurrection" (4 of 20 RFC on the NUC,
-        // 07/11). Lift them onto the tank instead. Never when the tank is in it too:
+        // "keeps dying again after each resurrection" (4 of 20
+        // Ragefire test runs). Lift them onto the tank instead. Never when the tank is in it too:
         // there is no safe ground to land on.
         if (!in.anchorInMagma)
         {

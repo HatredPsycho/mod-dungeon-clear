@@ -10,7 +10,7 @@
 
 // Keeps an all-bot party's members inside the dungeon while their run is on.
 //
-// "The tank left the instance" ended 21 NUC runs on 25/10, none of them a
+// "The tank left the instance" ended 21 test runs in a day, none of them a
 // defeat. 18 went to a battleground: the tank is the party's leader, its
 // playerbots master (the harness GM) is cleared now and then, and in that
 // window stock BGJoinAction::isUseful has nothing left to refuse on — the "do

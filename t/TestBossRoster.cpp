@@ -500,7 +500,7 @@ TEST(BossRosterRegistryTest, DeadminesAnchorsSneedOnTheShredder)
     EXPECT_LT(shredderIdx, gilnidIdx);
 }
 
-// A roster that already derives the Shredder (a fork whose encounter row credits
+// A roster that already derives the Shredder (a core whose encounter row credits
 // 642 for bit 1) must still list it exactly once.
 TEST(BossRosterRegistryTest, DeadminesShredderIsNeverListedTwice)
 {

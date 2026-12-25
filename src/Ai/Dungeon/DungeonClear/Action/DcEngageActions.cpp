@@ -3152,8 +3152,8 @@ bool DungeonClearDoorBlockedAction::Execute(Event /*event*/)
         // misses them when the pull dragged him off. Once he is dead, do what his
         // script meant to do.
         // Shadowfang Keep: the Courtyard Door is opened by the freed prisoner
-        // (Ashcrombe / Adamant, a conditional event). On the NUC it stayed shut on
-        // 8 runs of 20 overnight (24-25/10) with the event never firing. In an
+        // (Ashcrombe / Adamant, a conditional event). It stayed shut on
+        // 8 test runs of 20 with the event never firing. In an
         // all-bot party (test runs: nobody else will free him), once Rethilgore is
         // dead, open it as the prisoner would. With a player in the party the
         // pause stands: the player frees the prisoner.
@@ -3258,7 +3258,7 @@ bool DungeonClearDoorBlockedAction::Execute(Event /*event*/)
 
         // Uldaman: the Seal of Khaz'Mul opens 27s after the Keystone (124371) is
         // used; the same SmartAI unseals Ironaya. The "Unseal Ironaya" event does
-        // that click. On the NUC (25/10, 18 of 29 runs, e.g. tr-20261025-142357-86)
+        // that click. In 18 of 29 test runs
         // the run reached the seal with the Keystone never used. Use it as a
         // player would and wait for the seal.
         if (door && door->GetEntry() == 124372 && DcEngageGeometry::IsDoorClosed(door) &&
@@ -3293,7 +3293,7 @@ bool DungeonClearDoorBlockedAction::Execute(Event /*event*/)
         // Lair, which opens on his death. Fenrus' death sets his counter and his
         // SmartAI then attacks the closest player within 60yd; with nobody that
         // close he stays put, the route to him ends at the shut door and the run
-        // paused (NUC 25/10, e.g. tr-20261025-145829-108). Start what his script
+        // paused. Start what his script
         // would have.
         if (door && door->GetEntry() == 18971 && DcEngageGeometry::IsDoorClosed(door) &&
             !DcTargeting::FindLiveCreatureOnMap(bot, 4274))

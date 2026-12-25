@@ -42,7 +42,7 @@ endif()
 # Core-shape probes. See src/Ai/Dungeon/DungeonClear/Util/DcCoreCompat.h for
 # what each one gates and why it cannot be a plain #if on a core macro. Each
 # greps the exact token in the core header rather than a proxy (a file's
-# existence), so a fork that half-syncs upstream still reads correctly.
+# existence), so a core that half-syncs upstream still reads correctly.
 set(DC_CORE_COMPAT_DEFS "")
 file(READ "${CMAKE_SOURCE_DIR}/src/server/game/Scripting/ScriptDefines/ServerScript.h" _dc_server_script_h)
 string(FIND "${_dc_server_script_h}" "SERVERHOOK_ON_PACKET_SENT" _dc_pos)
