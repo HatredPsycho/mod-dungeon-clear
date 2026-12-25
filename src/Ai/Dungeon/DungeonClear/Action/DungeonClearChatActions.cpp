@@ -432,6 +432,13 @@ bool DcOnAction::Execute(Event event)
     // so exactly one bot takes the path below even with several tanks present.
     if (!DcLeaderSignal::IsDungeonClearLeader(bot))
     {
+        if (Player* const tank = DcPlayerLed::FlaggedHuman(bot) ? nullptr : DcLeaderSignal::DeadTankToName(bot))
+            DcRefuse(botAI, bot,
+                     DcLeaderSignal::AreAllBotsDead(bot)
+                         ? std::string(DcLeaderSignal::ALL_BOTS_DEAD)
+                         : "Your tank " + tank->GetName() + " is dead: raise them first.");
+        if (!bot->IsAlive())
+            return false;
         if (!botAI->HasStrategy("dungeon clear", BOT_STATE_NON_COMBAT))
             botAI->ChangeStrategy("+dungeon clear", BOT_STATE_NON_COMBAT);
         if (!botAI->HasStrategy("dungeon clear combat", BOT_STATE_COMBAT))

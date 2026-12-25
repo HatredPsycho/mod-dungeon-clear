@@ -9,6 +9,7 @@
 #include "DungeonClearMath.h"
 #include "DungeonClearTuning.h"
 #include "DcLeaderElection.h"
+#include "DcDeadTankAnswer.h"
 #include "DcZoneLine.h"
 #include "DcPlayerLed.h"
 #include "DcPlayerLedDecision.h"
@@ -613,11 +614,58 @@ Player* DcLeaderSignal::FindCommandTank(Player* reference)
     return owner ? owner : FindLeaderTank(reference);
 }
 
+namespace
+{
+    // The bots of `bot`'s group on its map (`bot` may be a player). `players` keeps the
+    // same order.
+    std::vector<DcDeadTankAnswer::Member> GroupBotsHere(Player* bot, std::vector<Player*>& players)
+    {
+        std::vector<DcDeadTankAnswer::Member> bots;
+        PlayerbotAI* const botAI = bot ? GET_PLAYERBOT_AI(bot) : nullptr;
+        Group* const group = bot ? bot->GetGroup() : nullptr;
+        if (!group || !bot->GetMap() || !bot->GetMap()->IsDungeon())
+            return bots;
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        {
+            Player* const m = ref->GetSource();
+            if (!m || !m->IsInWorld() || m->GetMap() != bot->GetMap())
+                continue;
+            PlayerbotAI* const ai = GET_PLAYERBOT_AI(m);
+            if (!ai)
+                continue;
+            players.push_back(m);
+            bots.push_back({m->GetGUID().GetRawValue(), PlayerbotAI::IsTank(m), m->IsAlive(),
+                            botAI && ai->GetMaster() == botAI->GetMaster()});
+        }
+        return bots;
+    }
+}
+
+Player* DcLeaderSignal::DeadTankToName(Player* bot)
+{
+    std::vector<Player*> players;
+    std::vector<DcDeadTankAnswer::Member> const bots = GroupBotsHere(bot, players);
+    PlayerbotAI* const botAI = bots.empty() ? nullptr : GET_PLAYERBOT_AI(bot);
+    Player* const master = botAI ? botAI->GetMaster() : nullptr;
+    if (!master || GET_PLAYERBOT_AI(master))
+        return nullptr;  // nobody to read it
+    std::size_t const at = DcDeadTankAnswer::TankToName(bots, bot->GetGUID().GetRawValue());
+    return at == DcDeadTankAnswer::NOBODY ? nullptr : players[at];
+}
+
+bool DcLeaderSignal::AreAllBotsDead(Player* bot)
+{
+    std::vector<Player*> players;
+    return DcDeadTankAnswer::AllDead(GroupBotsHere(bot, players));
+}
+
 std::string DcLeaderSignal::WhyNoCommandTank(Player* reference)
 {
     Map* const map = reference ? reference->GetMap() : nullptr;
     if (map && map->IsScriptedPrivateInstance())
         return "Not available in this instance.";
+    if (AreAllBotsDead(reference))
+        return ALL_BOTS_DEAD;
     if (Group* const group = reference ? reference->GetGroup() : nullptr)
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {

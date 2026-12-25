@@ -545,6 +545,10 @@ void DungeonClearDeadStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     AddRunCommands(triggers);
 
+    // Nothing starts over a dead tank, but the player who asks is told why.
+    triggers.push_back(new TriggerNode("dc on",            { NextAction("dc on", DcRel::Chat) }));
+    triggers.push_back(new TriggerNode("dungeon clear on", { NextAction("dc on", DcRel::Chat) }));
+
     // Every bot is dead and a player still stands: no living bot is left to end
     // the run or to call the rezzer back, and the run stayed on for good over the
     // bodies, its last status frozen. See DungeonClearPartyDiedTrigger.

@@ -66,6 +66,15 @@ public:
     // `dc off` or `dc status`, and a second tank left standing owns no run to stop.
     static Player* FindCommandTank(Player* reference);
 
+    // The dead tank `bot` has to name to its player, or null; and whether every bot of
+    // the group on that map is dead. See DcDeadTankAnswer.h.
+    static Player* DeadTankToName(Player* bot);
+    static bool AreAllBotsDead(Player* bot);
+    // What the player is told then.
+    static constexpr char const* ALL_BOTS_DEAD =
+        "Your bots are all dead. Raise them, or say 'release': they come back to life at the entrance. "
+        "Then say 'dc on' again.";
+
     // Why FindCommandTank found nobody, in words for the player who asked.
     static std::string WhyNoCommandTank(Player* reference);
 

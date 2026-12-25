@@ -2990,15 +2990,15 @@ bool DungeonClearDisableOnDeathAction::Execute(Event /*event*/)
     switch (plan.verdict.reason)
     {
         case DcRezDecision::Reason::Wipe:
-            reason = "The party wiped \xe2\x80\x94 dungeon clear disabled. Type 'dc on' when ready to resume.";
+            reason = "The party wiped \xe2\x80\x94 dungeon clear disabled. Raise the dead, then type 'dc on' to resume.";
             break;
         case DcRezDecision::Reason::NoRezzer:
             reason = deadName + " died and no one left alive can resurrect \xe2\x80\x94 dungeon clear "
-                     "disabled. Type 'dc on' when ready to resume.";
+                     "disabled. Raise the dead, then type 'dc on' to resume.";
             break;
         case DcRezDecision::Reason::TimedOut:
             reason = "Couldn't get " + deadName + " resurrected in time \xe2\x80\x94 dungeon clear "
-                     "disabled. Type 'dc on' when ready to resume.";
+                     "disabled. Raise the dead, then type 'dc on' to resume.";
             break;
         case DcRezDecision::Reason::DeathLoop:
             reason = "The party keeps dying again after each resurrection (" + deadName +
@@ -3011,12 +3011,19 @@ bool DungeonClearDisableOnDeathAction::Execute(Event /*event*/)
         default:
             // Feature off (Reason::Disabled) or a race resolved the deaths
             // between trigger and action — the classic message.
-            reason = deadName + " died \xe2\x80\x94 dungeon clear disabled. Type 'dc on' when ready to resume.";
+            reason = deadName + " died \xe2\x80\x94 dungeon clear disabled. Raise the dead, then type 'dc on' to resume.";
             break;
     }
 
-    // Real-run log: this end is the party's death, and a full wipe counts.
     PlayerbotAI* const ownerAI = RunOwnerAI(bot, botAI);
+    // A player who cannot resurrect has a way back too, over an entirely dead party.
+    if ((plan.verdict.reason == DcRezDecision::Reason::Wipe ||
+         plan.verdict.reason == DcRezDecision::Reason::NoRezzer) &&
+        !ownerAI->GetRealPlayersInGroup().empty() && DcLeaderSignal::AreAllBotsDead(bot))
+        reason = "Every bot is dead \xe2\x80\x94 dungeon clear disabled. Raise them, or say 'release': they come back "
+                 "to life at the entrance. Then type 'dc on' to resume.";
+
+    // Real-run log: this end is the party's death, and a full wipe counts.
     if (plan.verdict.reason == DcRezDecision::Reason::Wipe)
         DcRealRunTracker::NoteWipe(ownerAI->GetBot());
     DcRealRunTracker::NoteDeathEnd(ownerAI->GetBot());

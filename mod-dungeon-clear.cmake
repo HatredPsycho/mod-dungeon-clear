@@ -113,6 +113,7 @@ if (BUILD_TESTING)
             "${MOD_PATH}/t/TestDcBlockNotice.cpp"
             "${MOD_PATH}/t/TestDcBossImpasse.cpp"
             "${MOD_PATH}/t/TestDcChatText.cpp"
+            "${MOD_PATH}/t/TestDcDeadTankAnswer.cpp"
             "${MOD_PATH}/t/TestPatrolForecast.cpp"
             "${MOD_PATH}/t/TestDcAddonDetect.cpp"
             "${MOD_PATH}/t/TestDcZoneLine.cpp"
