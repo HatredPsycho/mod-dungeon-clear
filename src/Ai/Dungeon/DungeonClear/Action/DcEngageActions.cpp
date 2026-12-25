@@ -3030,8 +3030,7 @@ bool DungeonClearDisableOnDeathAction::Execute(Event /*event*/)
 
     PlayerbotAI* const ownerAI = RunOwnerAI(bot, botAI);
     // A player who cannot resurrect has a way back too, over an entirely dead party.
-    if ((plan.verdict.reason == DcRezDecision::Reason::Wipe ||
-         plan.verdict.reason == DcRezDecision::Reason::NoRezzer) &&
+    if (plan.verdict.reason != DcRezDecision::Reason::DeathLoop &&
         !ownerAI->GetRealPlayersInGroup().empty() && DcLeaderSignal::AreAllBotsDead(bot))
         reason = "Every bot is dead \xe2\x80\x94 dungeon clear disabled. Raise them, or say 'release': they come back "
                  "to life at the entrance. Then type 'dc on' to resume.";
