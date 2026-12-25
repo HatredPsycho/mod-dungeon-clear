@@ -271,6 +271,11 @@ namespace DcActionShared
     // drag handoff window is identical for an ordinary advanced pull and for a
     // pull-back, and so is the damage a boss-bound glide does inside it.
     bool PullOwnsTheTank(Player* bot, AiObjectContext* ctx, char const* rung);
+
+    // The tank has said it will open the shut door in front of it, or has just used
+    // what opens it: nothing drives it on until the door is open (DcDoorOffer).
+    // The door itself is only looked at twice a second, the other rungs every tick.
+    bool DoorOfferHoldsTheTank(Player* bot, AiObjectContext* ctx);
 }  // namespace DcActionShared
 
 #endif

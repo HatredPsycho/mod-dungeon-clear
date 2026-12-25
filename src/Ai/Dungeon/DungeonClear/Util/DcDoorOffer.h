@@ -29,6 +29,7 @@ struct DcDoorOffer
     std::uint32_t seenMs = 0;
     bool refused = false;
     bool waiting = false;  // the last answer was Wait: there is something to refuse
+    std::uint32_t openingSinceMs = 0;  // set by Opening, 0 = not on its way
 
     // Called on each look at a shut door. No wait set: the players' to open.
     Answer Ask(std::uint64_t shutDoor, std::uint32_t nowMs, std::uint32_t waitMs)
@@ -45,13 +46,35 @@ struct DcDoorOffer
         return waiting ? Answer::Wait : Answer::Open;
     }
 
-    // Said, not answered, and the party still at the door.
-    bool Waiting(std::uint32_t nowMs) const { return waiting && nowMs - seenMs <= FORGET_MS; }
+    // On its way after what opens it was used, and not open yet: the Seal of
+    // Khaz'Mul takes 27 seconds.
+    static constexpr std::uint32_t OPENING_MS = 40000;
+
+    // Called on each look at the shut door from then on.
+    void Opening(std::uint64_t shutDoor, std::uint32_t nowMs)
+    {
+        if (door != shutDoor)
+            *this = DcDoorOffer{shutDoor, nowMs, nowMs};
+        waiting = false;
+        if (!openingSinceMs)
+            openingSinceMs = nowMs ? nowMs : 1;
+        seenMs = nowMs;
+    }
+
+    // Whether the tank stays where it is. No path knows a shut door, so a tank that
+    // walks on to the boss, or after the nearest hostile, goes through it, where no
+    // player can follow.
+    bool HoldsTheTank(bool doorShut, std::uint32_t nowMs) const
+    {
+        if (!doorShut || nowMs - seenMs > FORGET_MS)
+            return false;
+        return waiting || (openingSinceMs && nowMs - openingSinceMs < OPENING_MS);
+    }
 
     // The player paused: true when that was the answer to an offer still running.
     bool Refuse(std::uint32_t nowMs)
     {
-        if (!Waiting(nowMs))
+        if (!waiting || nowMs - seenMs > FORGET_MS)
             return false;
         waiting = false;
         refused = true;

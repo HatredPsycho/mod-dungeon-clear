@@ -1422,6 +1422,10 @@ bool DungeonClearRoomPreClearHoldAction::Execute(Event /*event*/)
 
 bool DungeonClearClearStalledAction::Execute(Event /*event*/)
 {
+    // Queued before the door was looked at: a trigger cannot un-queue an action.
+    if (DoorOfferHoldsTheTank(bot, context))
+        return false;
+
     // The stall's own pull is over (DungeonClearMath::StallPullIsDone): clear the
     // stall and hand the tick back to Advance, which re-stalls within
     // DC_STUCK_LIMIT refused moves if the way really is shut. Waiting for Advance
@@ -3258,6 +3262,7 @@ bool DungeonClearDoorBlockedAction::Execute(Event /*event*/)
                 }
                 if (keystone->GetGoState() != GO_STATE_READY)
                 {
+                    DcRun::Of(context).doorOffer.Opening(door->GetGUID().GetRawValue(), getMSTime());
                     StallDungeonClearForDoor(botAI, waitReason);
                     return true;
                 }

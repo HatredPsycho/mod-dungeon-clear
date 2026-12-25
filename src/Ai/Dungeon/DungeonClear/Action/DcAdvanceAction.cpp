@@ -2555,6 +2555,14 @@ bool DungeonClearAdvanceAction::Execute(Event /*event*/)
     if (PullOwnsTheTank(bot, context, "advance"))
         return false;
 
+    // The tick is taken, so that nothing below walks the tank either, and the stall
+    // reason stays: it is the offer itself.
+    if (DoorOfferHoldsTheTank(bot, context))
+    {
+        DcMovement::StopBot(bot, DcMovement::Stop::Soft);
+        return true;
+    }
+
     // ENCOUNTER-HOLD guard. Blackwing Lair, phase 1: the moment Grethok's anchor
     // clears, the next boss is Razorgore — and Razorgore is being walked egg to
     // egg by our own runner. Everything below treats a live boss as a thing to

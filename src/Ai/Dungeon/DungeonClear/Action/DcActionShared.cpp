@@ -806,6 +806,15 @@ namespace DcActionShared
 
     // See the header for why a rung whose destination is the ROUTE has to re-ask
     // this after its own trigger already answered it.
+    bool DoorOfferHoldsTheTank(Player* bot, AiObjectContext* ctx)
+    {
+        DcDoorOffer const& offer = DcRun::Of(ctx).doorOffer;
+        if (!offer.door || !bot->FindMap())
+            return false;
+        GameObject* const door = bot->GetMap()->GetGameObject(ObjectGuid(offer.door));
+        return offer.HoldsTheTank(DcEngageGeometry::IsDoorClosed(door), getMSTime());
+    }
+
     bool PullOwnsTheTank(Player* bot, AiObjectContext* ctx, char const* rung)
     {
         if (!bot || !ctx)

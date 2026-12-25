@@ -103,21 +103,56 @@ TEST(DcDoorOffer, ResumedWithNoWaitSetTheDoorStaysThePlayers)
     EXPECT_EQ(offer.Ask(7, 900000, 0), Answer::Leave);
 }
 
-// While the offer runs the tank stays at the door instead of pulling what is behind it.
-TEST(DcDoorOffer, WaitingLastsAsLongAsTheOffer)
+// The tank acts every tick, the door is looked at twice a second: it stays at each
+// tick in between, and leaves as soon as the door is open.
+TEST(DcDoorOffer, TheTankStaysAtEveryTickUntilTheDoorIsOpen)
+{
+    constexpr std::uint32_t wait = 30000;
+    DcDoorOffer offer;
+    EXPECT_FALSE(offer.HoldsTheTank(true, 1000));
+    for (std::uint32_t now = 1000; now < 1000 + wait; now += 100)
+    {
+        if (now % 500 == 0)
+            EXPECT_EQ(offer.Ask(7, now, wait), Answer::Wait);
+        EXPECT_TRUE(offer.HoldsTheTank(true, now)) << now;
+        EXPECT_FALSE(offer.HoldsTheTank(false, now)) << now;  // somebody opened it
+    }
+    EXPECT_EQ(offer.Ask(7, 1000 + wait, wait), Answer::Open);
+    EXPECT_FALSE(offer.HoldsTheTank(true, 1000 + wait));
+}
+
+TEST(DcDoorOffer, ARefusalOrLeavingTheDoorLetsTheTankGo)
 {
     DcDoorOffer offer;
-    EXPECT_FALSE(offer.Waiting(1000));
     EXPECT_EQ(offer.Ask(7, 1000, 30000), Answer::Wait);
-    EXPECT_TRUE(offer.Waiting(2000));
-    EXPECT_FALSE(offer.Waiting(1000 + DcDoorOffer::FORGET_MS + 1));  // left the door
+    EXPECT_FALSE(offer.HoldsTheTank(true, 1000 + DcDoorOffer::FORGET_MS + 1));
+    EXPECT_EQ(offer.Ask(7, 12000, 30000), Answer::Wait);
+    EXPECT_TRUE(offer.Refuse(13000));
+    EXPECT_FALSE(offer.HoldsTheTank(true, 13000));
 
-    EXPECT_EQ(offer.Ask(7, 3000, 30000), Answer::Wait);
-    EXPECT_TRUE(offer.Refuse(4000));
-    EXPECT_FALSE(offer.Waiting(4000));
+    DcDoorOffer theirs;  // no wait set: the door is the players'
+    EXPECT_EQ(theirs.Ask(7, 1000, 0), Answer::Leave);
+    EXPECT_FALSE(theirs.HoldsTheTank(true, 1000));
+}
 
-    offer = {};
-    EXPECT_EQ(offer.Ask(7, 5000, 1000), Answer::Wait);
-    EXPECT_EQ(offer.Ask(7, 6000, 1000), Answer::Open);
-    EXPECT_FALSE(offer.Waiting(6000));
+// Uldaman: the keystone is used, the seal opens 27 seconds later. A seal that never
+// opens holds nobody for good.
+TEST(DcDoorOffer, TheTankStaysWhileTheDoorIsOnItsWay)
+{
+    DcDoorOffer offer;
+    EXPECT_EQ(offer.Ask(9, 1000, 1000), Answer::Wait);
+    EXPECT_EQ(offer.Ask(9, 2000, 1000), Answer::Open);
+    for (std::uint32_t now = 2000; now < 29000; now += 500)
+    {
+        offer.Opening(9, now);
+        EXPECT_TRUE(offer.HoldsTheTank(true, now + 400)) << now;
+        EXPECT_FALSE(offer.Refuse(now));  // nothing left to refuse
+    }
+    EXPECT_FALSE(offer.HoldsTheTank(false, 29000));
+
+    offer.Opening(9, 2000 + DcDoorOffer::OPENING_MS);
+    EXPECT_FALSE(offer.HoldsTheTank(true, 2000 + DcDoorOffer::OPENING_MS));
+
+    offer.Opening(8, 50000);  // another door starts its own time
+    EXPECT_TRUE(offer.HoldsTheTank(true, 50000));
 }
