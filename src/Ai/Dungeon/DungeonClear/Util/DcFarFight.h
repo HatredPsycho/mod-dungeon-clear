@@ -156,6 +156,7 @@ namespace DcFarFight
     class Refusal
     {
     public:
+        // Asked again within `forgetMs`, the clock of the same refusal runs on.
         NearStep Next(bool wayOpen, bool enemyOnBot, std::uint32_t now, std::uint32_t maxMs,
                       std::uint32_t forgetMs)
         {
@@ -175,6 +176,21 @@ namespace DcFarFight
         bool _active = false;
         std::uint32_t _since = 0;
         std::uint32_t _last = 0;
+    };
+
+    // The next pull waits while an enemy is on a bot and the tank has none of its own.
+    // Bounded: an enemy nobody can reach must not hold the clear for ever. A gap in the
+    // fight shorter than `forgetMs` does not start the clock again.
+    class PullWait
+    {
+    public:
+        bool Holds(bool enemyOnBot, std::uint32_t now, std::uint32_t maxMs, std::uint32_t forgetMs)
+        {
+            return enemyOnBot && _wait.Next(/*wayOpen*/ false, true, now, maxMs, forgetMs) == NearStep::Stand;
+        }
+
+    private:
+        Refusal _wait;
     };
 
     // Walks `route` leg by leg. `doorOnLeg(a, b)` says whether a closed door stands on

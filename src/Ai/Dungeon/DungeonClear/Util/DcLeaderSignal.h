@@ -263,6 +263,10 @@ public:
     // Is that enemy still on a bot of this group, at any distance from the tank?
     static bool IsOnAGroupBot(Player* leader, Unit* enemy);
 
+    // Is an enemy on any bot of this five-man group while the tank has no fight of its
+    // own? Real players are not counted.
+    static bool IsAGroupBotAttacked(Player* leader);
+
     // True when `bot`'s elected leader is running DYNAMIC pull (pull setting == 2)
     // and is still scouting/deciding the next pack — i.e. out of combat with the
     // pull phase Idle, before it has committed to a Leeroy or an Advanced camp.

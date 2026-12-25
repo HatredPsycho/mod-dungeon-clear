@@ -21,6 +21,7 @@
 #include "Ai/Dungeon/DungeonClear/Util/DcBossImpasse.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcChessConductor.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcDoorOffer.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcFarFight.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunProgress.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunWing.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcThrottle.h"
@@ -230,6 +231,9 @@ struct DcRunState
     uint32 musterArmedMs = 0;         // getMSTime() the muster armed for this boss
     uint32 musterRebuffIssuedMs = 0;  // getMSTime() the rebuff round was issued
     bool   musterRestOverride = false;
+
+    // No new pull while an enemy is on a bot (leader-owned). See DcFarFight::PullWait.
+    DcFarFight::PullWait partyFightWait;
 
     // === between-pulls rest wait (leader-owned) ===================================
     // getMSTime() the party, gathered and out of combat, started waiting on an

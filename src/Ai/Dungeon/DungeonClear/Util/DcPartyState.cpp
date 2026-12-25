@@ -462,6 +462,12 @@ bool DcPartyState::IsBetweenPullsReady(Player* bot, AiObjectContext* context, bo
     // elected rezzer works. See DcRezRecovery.
     if (DcRezRecovery::IsPending(bot))
         return false;
+    // A bot next to the tank can be in good health and still fighting: the gates below
+    // would let the tank open the next pack, or the boss, on top of it. The leader
+    // assist, one rung lower, takes that fight instead.
+    if (DcRun::Of(context).partyFightWait.Holds(DcLeaderSignal::IsAGroupBotAttacked(bot), getMSTime(),
+                                                DC_LEADER_ASSIST_STAND_MS, DC_LEADER_ASSIST_STAND_FORGET_MS))
+        return false;
     if (DcSmartRest::Enabled(bot))
     {
         // Update the latch BEFORE the loot early-out, so it stays live (and

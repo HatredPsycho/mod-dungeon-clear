@@ -1376,6 +1376,27 @@ bool DcLeaderSignal::IsOnAGroupBot(Player* leader, Unit* enemy)
                             DC_FIGHT_HOLDER_RADIUS);
 }
 
+bool DcLeaderSignal::IsAGroupBotAttacked(Player* leader)
+{
+    Group* group = leader ? leader->GetGroup() : nullptr;
+    Map* const map = leader ? leader->FindMap() : nullptr;
+    if (!group || !map ||
+        !DcFarFight::TankMayAnswer(map->IsRaid() || group->isRaidGroup(),
+                                   leader->GetVictim() || !leader->getAttackers().empty(),
+                                   /*fightNearTank*/ false))
+        return false;
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (!member || member == leader || !member->IsAlive() || member->FindMap() != map)
+            continue;
+        for (Unit* const enemy : member->getAttackers())
+            if (IsOnAGroupBot(leader, enemy))
+                return true;
+    }
+    return false;
+}
+
 Unit* DcLeaderSignal::FarFightTarget(Player* leader)
 {
     Group* group = leader ? leader->GetGroup() : nullptr;
