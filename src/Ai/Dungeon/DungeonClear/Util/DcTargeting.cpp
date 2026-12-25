@@ -526,8 +526,8 @@ namespace
     // A shut door the leg a->b goes THROUGH. CollectClosedDoors + SegmentHitsClosedDoor
     // ask for one within DC_DOOR_BAND, which a door beside the way also answers: next to
     // the cells of Shadowfang Keep the tank refused a four yard walk to the boss that was
-    // beating its healer. So the door's own model has to be hit. A door without a model
-    // cannot be asked, and still counts by its distance.
+    // beating a bot. So the door's own model has to be hit. A door without a model, or
+    // with one that is switched off, cannot be asked and still counts by its distance.
     bool GoesThroughClosedDoor(Player* bot, std::vector<GameObject*> const& doors, G3D::Vector3 const& a,
                                G3D::Vector3 const& b)
     {
@@ -537,7 +537,7 @@ namespace
             DoorPt const at{door->GetPositionX(), door->GetPositionY(), door->GetPositionZ()};
             if (!SegmentHitsClosedDoor(Seg2D{a.x, a.y, a.z, b.x, b.y, b.z}, {at}))
                 continue;
-            if (!door->m_model)
+            if (!door->m_model || !door->m_model->isEnabled())
                 return true;
             if (length < 0.01f)
                 continue;
@@ -562,6 +562,7 @@ DcFarFight::Way DcTargeting::FightWay(Player* bot, Unit* to, bool nearFight)
     gen.CalculatePath(to->GetPositionX(), to->GetPositionY(), to->GetPositionZ());
     uint32 const type = gen.GetPathType();
     Movement::PointsArray const route = gen.GetPath();
+    bool stopsShort = false;
     if (type != PATHFIND_NORMAL)
     {
         if (!nearFight)
@@ -582,6 +583,7 @@ DcFarFight::Way DcTargeting::FightWay(Player* bot, Unit* to, bool nearFight)
                           to->GetName(), type, found.gap);
             return kind;
         }
+        stopsShort = found.stopsShort;
     }
     bool const bossesOnly = DcFarFight::OnlyBossesCount(nearFight, DcFarFight::RouteLength(route),
                                                         DC_LEADER_ASSIST_NEAR_SHORT_WALK);
@@ -623,13 +625,18 @@ DcFarFight::Way DcTargeting::FightWay(Player* bot, Unit* to, bool nearFight)
     }
 
     size_t who = 0;
-    DcFarFight::Way const way = DcFarFight::Check(
+    DcFarFight::Way way = DcFarFight::Check(
         route, sleepers, DC_LEADER_ASSIST_FAR_WALK, DC_Z_LEVEL_TOLERANCE,
         [bot, &doors](G3D::Vector3 const& a, G3D::Vector3 const& b)
         { return GoesThroughClosedDoor(bot, doors, a, b); },
         // +2yd: the walker's eyes, as in SeesTheWalk.
         [&mobs](size_t i, G3D::Vector3 const& p) { return mobs[i]->IsWithinLOS(p.x, p.y, p.z + 2.0f); },
         &who);
+    // The door may stand in the last yards, which such a route leaves out.
+    if (way == DcFarFight::Way::Clear && stopsShort &&
+        GoesThroughClosedDoor(bot, doors, route.back(),
+                              G3D::Vector3(to->GetPositionX(), to->GetPositionY(), to->GetPositionZ())))
+        way = DcFarFight::Way::Door;
     if (way == DcFarFight::Way::Wakes)
         DC_PULL_TRACE("[DC:{}] {} fight: the way to {} would wake {} (entry {}) -> staying",
                       bot->GetName(), nearFight ? "near" : "far", to->GetName(), mobs[who]->GetName(),
