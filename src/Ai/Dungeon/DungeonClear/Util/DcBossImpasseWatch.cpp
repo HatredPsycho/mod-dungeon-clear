@@ -150,9 +150,12 @@ namespace
         facts.looting = DcPartyState::IsAnyPartyMemberLooting(bot);
         facts.partyNotReady = !DcTickMemoAccess::BetweenPullsReady(bot, context, false);
         // The same two questions the at-boss trigger asks before it lets the tank attack.
+        float const bossX = boss->GetPositionX();
+        float const bossY = boss->GetPositionY();
+        float const bossZ = boss->GetPositionZ();
         facts.doorShut = DcBossImpasse::DoorHoldsTheTank(
-            DcEngageGeometry::ClosedDoorBetween(bot, next.x, next.y, next.z),
-            DcEngageGeometry::OnlyEventGatesBetween(bot, next.x, next.y, next.z));
+            DcEngageGeometry::ClosedDoorBetween(bot, bossX, bossY, bossZ),
+            DcEngageGeometry::OnlyEventGatesBetween(bot, bossX, bossY, bossZ));
         in.busy = DcBossImpasse::Busy(facts);
         return in;
     }
