@@ -426,9 +426,9 @@ inline constexpr DcSettingDef kDcSettings[] =
     // straggler or respawn churn — not the time to clear. It is also PAUSED while
     // the party fights, rests, loots or regroups between pulls, so only ready
     // time counts (DungeonClearMath::RoomClearGiveUpDue). 0 = never give up.
-    // Max 600s. (Old 30s default tripped before the tank even reached the room.)
+    // Max 600s.
     { "ClearRoomBeforeBoss",   DcType::Bool,   1,   0,    1,  true  },
-    { "RoomClearTimeout",      DcType::UInt, 180,   0,  600,  true  },
+    { "RoomClearTimeout",      DcType::UInt,  30,   0,  600,  true  },
     // Extra yards added to a room-aggro boss's avoid-sphere when the tank routes
     // AROUND it to reach a trash pack (DcEngageGeometry::AggroSafeApproachPoint).
     // The room-trash EXCLUSION sphere is sized to the boss's exact aggro range +

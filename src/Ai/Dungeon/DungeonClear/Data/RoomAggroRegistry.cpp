@@ -197,8 +197,8 @@ namespace
         //     proximity; nothing but a stray AoE brings them into the fight, and at
         //     level 1 with HealthModifier 1 that same AoE kills them outright. They
         //     were never part of the room-joins-the-fight problem, and clearing them
-        //     meant 86 individual engage cycles strung across a 70yd room against a
-        //     180s RoomClearTimeout. Leaving them alone is free.
+        //     meant 86 individual engage cycles strung across a 70yd room against
+        //     RoomClearTimeout. Leaving them alone is free.
         // (2) 29834 Drakkari Frenzy, x8 within 73yd but at z 104-110 — down in the
         //     MOAT, ~20yd below the boss platform (the column under the Slad'ran
         //     altar has water at 110.14 and ground at 103.22, no 129 surface). These
