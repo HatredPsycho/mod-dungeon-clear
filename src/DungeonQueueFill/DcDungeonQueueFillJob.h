@@ -331,6 +331,7 @@ private:
     std::uint32_t _stageMs = 0;
     std::uint32_t _totalMs = 0;
     std::uint32_t _setupMs = 0;  // spent setting the bots up, every redraw included
+    bool _queueRefused = false;  // a bot was swapped because the queue would not have it
     std::string _releaseReason;
     bool _notifyPlayer = false;
     std::string _playerReason;

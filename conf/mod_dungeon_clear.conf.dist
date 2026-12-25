@@ -2303,7 +2303,7 @@ DungeonClear.DungeonQueueFill.MaxConcurrent = 3
 #        Bound on everything up to the bots being in the queue: waiting for
 #        the player's own queue to settle, claiming pool characters, logging
 #        them in, provisioning and sanitising them. Each of these steps has
-#        that long; all together, with the bots drawn again, twice that.
+#        that long; all together, with the bots drawn again, six times that.
 #
 #        On timeout the fill is released and the player keeps their place in
 #        the real queue — a fill that cannot happen degrades to ordinary

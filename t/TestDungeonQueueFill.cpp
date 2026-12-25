@@ -773,8 +773,10 @@ TEST(DcDungeonQueueFillPlanner, ACoaSlotHasAFewTriesWhenTheClassIsNotAtFault)
 TEST(DcDungeonQueueFillPlanner, SetupIsBoundedRedrawsIncluded)
 {
     EXPECT_FALSE(SetupTookTooLong(0, 60000));
-    EXPECT_FALSE(SetupTookTooLong(119999, 60000));
-    EXPECT_TRUE(SetupTookTooLong(120000, 60000));
+    // The queue refuses the first bot and every one drawn after it: not cut short.
+    EXPECT_FALSE(SetupTookTooLong((1 + COA_REDRAWS_MAX) * 60000, 60000));
+    EXPECT_FALSE(SetupTookTooLong(359999, 60000));
+    EXPECT_TRUE(SetupTookTooLong(360000, 60000));
 }
 
 TEST(DcDungeonQueueFillPlanner, PickCoaCandidateReplaysFromItsSeed)

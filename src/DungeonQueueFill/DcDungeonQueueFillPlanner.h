@@ -158,8 +158,9 @@ namespace DcDungeonQueueFillPlanner
     bool TakeCoaRedraw(std::uint8_t& redraws, bool classRefused);
 
     // Setup as a whole, redraws included, against SetupTimeoutSec: each stage has
-    // that long, and a redraw starts them again.
-    inline constexpr std::uint32_t SETUP_TIMEOUTS_MAX = 2;
+    // that long, and a redraw starts them again. A bot the queue refuses costs one:
+    // the first and COA_REDRAWS_MAX others, and one more for all the logins.
+    inline constexpr std::uint32_t SETUP_TIMEOUTS_MAX = COA_REDRAWS_MAX + 2;
 
     inline bool SetupTookTooLong(std::uint32_t setupMs, std::uint32_t stageTimeoutMs)
     {

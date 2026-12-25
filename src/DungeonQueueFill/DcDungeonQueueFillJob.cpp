@@ -198,7 +198,8 @@ void DcDungeonQueueFillJob::Tick(std::uint32_t diff)
         if (DcDungeonQueueFillPlanner::SetupTookTooLong(_setupMs, SetupTimeoutMs()))
         {
             Release("setting up the bots took too long, redraws included", /*notifyPlayer*/ true,
-                    "setting up the bots took too long");
+                    _queueRefused ? "the bots are locked out of these dungeons"
+                                  : "setting up the bots took too long");
             return;
         }
     }
@@ -1409,6 +1410,7 @@ void DcDungeonQueueFillJob::TickQueueing()
         for (std::size_t i = 0; i < _slots.size(); ++i)
             if (!_slots[i].queued && RedrawSlot(i))
             {
+                _queueRefused = true;
                 EnterStage(Stage::LoggingIn);
                 return;
             }
