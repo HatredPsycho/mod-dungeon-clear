@@ -253,7 +253,7 @@ inline constexpr DcSettingDef kDcSettings[] =
 
     // Zul'Gurub: light the Brazier of Madness and kill Gri'lek. At 0
     // he is not in the boss list. See ZulGurubEvents.cpp.
-    { "SummonGrilek",           DcType::Bool,   1,   0,   1,  true  },
+    { "SummonGrilek",           DcType::Bool,   0,   0,   1,  true  },
 
     // Ragefire Chasm: touch the Blood Filled Orb and kill Zelemar the Wrathful.
     // At 0 he is not in the boss list. See RagefireChasmEvents.cpp.

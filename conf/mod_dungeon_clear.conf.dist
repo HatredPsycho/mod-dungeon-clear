@@ -518,14 +518,15 @@ DungeonClear.SkipRareBosses = 0
 #    DungeonClear.SummonGrilek
 #        Zul'Gurub: the tank lights the Brazier of Madness, which calls Gri'lek and
 #        needs no item, and the raid kills him between Thekal and Mandokir. He is
-#        optional.
-#            0 = he is not part of the run
-#            1 = kill him (default)
+#        optional, and hard in level 60 raid gear: turn it on if your raid is
+#        geared for it.
+#            0 = he is not part of the run (default)
+#            1 = kill him
 #
-#        Default: 1
+#        Default: 0
 #
 
-DungeonClear.SummonGrilek = 1
+DungeonClear.SummonGrilek = 0
 
 #
 #    DungeonClear.SummonZelemar
