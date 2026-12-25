@@ -113,6 +113,26 @@ namespace
         return static_cast<uint64>(std::time(nullptr)) * 1000;
     }
 
+    // What a run takes out of a bot's strategies once they are set. "follow" would
+    // walk it to the invisible driver outside the instance. The rest is what stock
+    // gives a random bot that leads its group, to live its own life in the world:
+    // in a player's group the player leads, so the tank never has it.
+    void StripForRun(PlayerbotAI* botAI, bool leads)
+    {
+        botAI->ChangeStrategy("-follow", BOT_STATE_NON_COMBAT);
+        botAI->ChangeStrategy("-follow", BOT_STATE_COMBAT);
+        if (leads)
+            botAI->ChangeStrategy("-grind,-new rpg,-rpg,-move random,-bg", BOT_STATE_NON_COMBAT);
+    }
+
+    std::string JoinedStrategies(PlayerbotAI* botAI, BotState state)
+    {
+        std::string out;
+        for (std::string const& name : botAI->GetStrategies(state))
+            out += (out.empty() ? "" : ", ") + name;
+        return out;
+    }
+
     std::string MakeRunId()
     {
         static uint32 counter = 0;
@@ -291,8 +311,7 @@ void DcTestRunJob::ReassertMaster()
         // stock follow-master back. Re-strip it on the repair path exactly as
         // Grouping does, so a reinstated GM master can never start a bot jogging
         // toward the invisible driver parked outside the instance.
-        botAI->ChangeStrategy("-follow", BOT_STATE_NON_COMBAT);
-        botAI->ChangeStrategy("-follow", BOT_STATE_COMBAT);
+        StripForRun(botAI, slot.guid == _tankGuid);
     }
 }
 
@@ -1401,16 +1420,15 @@ void DcTestRunJob::TickGrouping()
                 {
                     if (gm)
                         botAI->SetMaster(gm);
-                    botAI->ChangeStrategy("-follow", BOT_STATE_NON_COMBAT);
-                    botAI->ChangeStrategy("-follow", BOT_STATE_COMBAT);
-                    // Stock gives "avoid aoe" to a bot that has a group or a player for
-                    // master when its strategies are set. Ours are set in Provisioning,
-                    // before both, so such a bot stood in every ground effect.
-                    if (DC_PB_CONFIG(AutoAvoidAoe, autoAvoidAoe))
-                    {
-                        botAI->ChangeStrategy("+avoid aoe", BOT_STATE_COMBAT);
-                        botAI->ChangeStrategy("+avoid aoe", BOT_STATE_NON_COMBAT);
-                    }
+                    // Stock picks a bot's strategies from its group and its master.
+                    // Provisioning set them before it had either, so set them again:
+                    // without this a random bot kept those of a bot alone in the
+                    // world, and never stepped out of a ground effect.
+                    botAI->ResetStrategies();
+                    StripForRun(botAI, slot.guid == _tankGuid);
+                    LOG_INFO("playerbots.dungeonclear", "TESTRUN {} {} strategies: combat [{}] out of combat [{}] dead [{}]",
+                             _record.runId, bot->GetName(), JoinedStrategies(botAI, BOT_STATE_COMBAT),
+                             JoinedStrategies(botAI, BOT_STATE_NON_COMBAT), JoinedStrategies(botAI, BOT_STATE_DEAD));
                 }
 
         EnterStage(Stage::Teleporting);
