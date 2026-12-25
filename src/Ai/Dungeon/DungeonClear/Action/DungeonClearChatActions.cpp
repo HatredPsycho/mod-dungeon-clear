@@ -1546,6 +1546,23 @@ bool DcPauseAction::Execute(Event event)
     // vice versa. With an intent that already holds, do nothing but re-push
     // status so the addon's button label resyncs. Chat stays a plain toggle.
     DcAddonDetect::PauseWord const word = DcAddonDetect::ReadPauseWord(event.getParam());
+    if (word == DcAddonDetect::PauseWord::Unknown)
+    {
+        DcRefuse(botAI, bot, "Say 'dc pause on' to hold, 'dc pause off' to go on, or 'dc pause' for either.");
+        return false;
+    }
+    if (word == DcAddonDetect::PauseWord::Pause && paused && !DcRun::Of(context).pausedDoor.IsEmpty())
+    {
+        // The run stopped by itself at a door and would go on once it opens. Asked
+        // to hold, it does. Not where they paused to open that door themselves: they
+        // were told that it goes on by itself.
+        DcRunState& run = DcRun::Of(context);
+        if (!run.doorOffer.refused || run.doorOffer.door != run.pausedDoor.GetRawValue())
+        {
+            run.pausedDoor = ObjectGuid::Empty;
+            run.pauseReason = "paused at your request";
+        }
+    }
     if ((word == DcAddonDetect::PauseWord::Pause && paused) || (word == DcAddonDetect::PauseWord::Resume && !paused))
     {
         DcActionShared::RefreshStatus(botAI);

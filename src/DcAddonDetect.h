@@ -1,6 +1,7 @@
 #ifndef MOD_DUNGEON_CLEAR_DC_ADDON_DETECT_H
 #define MOD_DUNGEON_CLEAR_DC_ADDON_DETECT_H
 
+#include <string>
 #include <string_view>
 
 // How a player whose addon shows the run's sentences is known, so that they do
@@ -28,16 +29,20 @@ namespace DcAddonDetect
     {
         Toggle,
         Pause,
-        Resume
+        Resume,
+        Unknown  // a slip of the pen must not start the run again
     };
 
     inline PauseWord ReadPauseWord(std::string_view param)
     {
-        if (param == "on" || param == "pause")
+        std::string word;
+        for (char const c : param)
+            word += c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+        if (word == "on" || word == "pause")
             return PauseWord::Pause;
-        if (param == "off" || param == "resume")
+        if (word == "off" || word == "resume")
             return PauseWord::Resume;
-        return PauseWord::Toggle;
+        return word.empty() || IsAddonAnswer(word) ? PauseWord::Toggle : PauseWord::Unknown;
     }
 }
 
