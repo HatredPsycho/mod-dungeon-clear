@@ -309,6 +309,23 @@ namespace DcRezDecision
         return best;
     }
 
+    // Someone still stands and none of them can resurrect: the only case where a
+    // dead bot evaluates the run, when it has no living bot to do it. With nobody
+    // standing, or a player who can raise them, it stays silent and the run waits.
+    inline bool LeftWithoutRezzer(std::vector<Member> const& members)
+    {
+        bool standing = false;
+        for (Member const& m : members)
+        {
+            if (m.isDead)
+                continue;
+            if (m.canRezClass)
+                return false;
+            standing = true;
+        }
+        return standing;
+    }
+
     // The verdict. Empty roster / no deaths -> None. See the header comment
     // for the election and timeout rules.
     inline Result Decide(Inputs const& in, std::vector<Member> const& members)

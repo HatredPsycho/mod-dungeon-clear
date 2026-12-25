@@ -823,3 +823,29 @@ TEST(DcRezDecisionTest, EachRaisedMemberRestartsTheClock)
     EXPECT_FALSE(RestartsClock(1, 2, false));  // another death is no progress
     EXPECT_FALSE(RestartsClock(9, 8, true));   // raids keep their own clocks
 }
+
+// Every bot is dead: one of them speaks for the run only when a player still
+// stands who cannot raise them.
+TEST(DcRezDecisionTest, OnlyAPlayerIsLeftStanding)
+{
+    using DcRezDecision::LeftWithoutRezzer;
+    auto party = BaseParty();
+    for (std::size_t i = 0; i < 4; ++i)
+        party[i].isDead = true;
+    EXPECT_TRUE(LeftWithoutRezzer(party));
+
+    // The verdict it then reads: a short hold, then the run ends.
+    Inputs in = BaseInputs();
+    in.noRezzerQuietGraceMs = 12000;
+    EXPECT_EQ(Decide(in, party).reason, Reason::NoRezzerInFight);
+    in.noRezzerQuietSinceMs = in.nowMs - 12000;
+    EXPECT_EQ(Decide(in, party).outcome, Outcome::Disable);
+    EXPECT_EQ(Decide(in, party).reason, Reason::NoRezzer);
+
+    party[4].canRezClass = true;  // a player healer takes their time
+    EXPECT_FALSE(LeftWithoutRezzer(party));
+
+    party[4].isDead = true;       // nobody stands
+    EXPECT_FALSE(LeftWithoutRezzer(party));
+    EXPECT_FALSE(LeftWithoutRezzer({}));
+}

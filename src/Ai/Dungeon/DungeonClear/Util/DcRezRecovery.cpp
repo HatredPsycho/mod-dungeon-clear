@@ -766,6 +766,16 @@ namespace DcRezRecovery
         return EvaluateImpl(bot, /*mutate*/ true);
     }
 
+    bool LeftWithoutRezzer(Player* bot)
+    {
+        if (!bot || !bot->GetGroup())
+            return false;
+        std::vector<Member> members;
+        std::vector<Player*> players;
+        BuildSnapshot(bot, ResolveRunOwner(bot), members, players);
+        return DcRezDecision::LeftWithoutRezzer(members);
+    }
+
     bool IsPending(Player* leaderTank)
     {
         if (!leaderTank || !Enabled(leaderTank))

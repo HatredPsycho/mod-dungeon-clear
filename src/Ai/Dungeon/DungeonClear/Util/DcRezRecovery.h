@@ -80,6 +80,9 @@ namespace DcRezRecovery
     // Disable/Disabled so the party-died trigger keeps its classic behavior.
     Plan Evaluate(Player* bot);
 
+    // DcRezDecision::LeftWithoutRezzer over `bot`'s group in this instance.
+    bool LeftWithoutRezzer(Player* bot);
+
     // Cheap hold-gate read for the leader's readiness sites (between-pulls,
     // event rest): true while the run should hold for a recovery — feature on,
     // run enabled+unpaused, and any same-map group member dead. Deliberately
