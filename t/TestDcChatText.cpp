@@ -35,6 +35,15 @@ TEST(DcChatText, TranslatesWhatItCarries)
               "Dungeon Clear: an. Nächster Boss: keiner. Übersprungen: 0. Blockiert: Ich öffne die Tür zu Cookie.");
 }
 
+// The Dungeon Finder's notice, with the reason inside.
+TEST(DcChatText, SpeaksForTheDungeonFinder)
+{
+    EXPECT_EQ(In("|cffff8000[Dungeon Finder]|r Could not fill your group this time (no group proposal in 120 s) "
+                 "\xe2\x80\x94 you are still queued normally.", FRENCH),
+              "|cffff8000[Recherche de donjon]|r Impossible de compl\xc3\xa9ter ton groupe cette fois (aucune "
+              "proposition de groupe en 120 s). Tu restes dans la file normale.");
+}
+
 // Every line has as many gaps in each language, and is reached: no line before it takes its text.
 TEST(DcChatText, EveryLineIsReached)
 {

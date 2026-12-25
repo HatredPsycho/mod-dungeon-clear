@@ -45,6 +45,7 @@
 #include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPartyState.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunWing.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcStatusPublisher.h"
 #include "BgQueueFill/DcBgQueueFillManager.h"
 #include "DungeonQueueFill/DcDungeonQueueFillManager.h"
 #include "DungeonQueueFill/DcWorldBotApi.h"
@@ -1726,7 +1727,7 @@ void DcDungeonQueueFillJob::TickReleasing()
     if (_notifyPlayer)
         if (Player* const player = FindPlayer())
             ChatHandler(player->GetSession())
-                .SendSysMessage(DcDungeonQueueFillPlanner::FailureNotice(_playerReason));
+                .SendSysMessage(DcStatusPublisher::ForPlayer(player, DcDungeonQueueFillPlanner::FailureNotice(_playerReason)));
 
     // A release the player was told about is a failure they saw: WARN, so the
     // reason survives the default Logger.playerbots level.

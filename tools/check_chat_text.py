@@ -23,6 +23,13 @@ PIECES = {
     "Dungeon clear enabled \u2014 {}. Heading to {}.": ["Dungeon clear enabled", ". Heading to "],
     "Dungeon clear: {}. Next boss: {}. Skipped: {}. Stalled: {}": ["Dungeon clear: ", ". Next boss: ", " Stalled: "],
     "Still waiting: a closed door is blocking the path.": ["Still waiting: ", "a closed door is blocking the path"],
+    "|cffff8000[Dungeon Finder]|r Could not fill your group this time ({}) \u2014 you are still queued normally.":
+        ["|cffff8000[Dungeon Finder]|r Could not fill your group this time", " \u2014 you are still queued normally."],
+    "|cffff8000[Dungeon Finder]|r Could not fill your group this time \u2014 you are still queued normally.":
+        ["|cffff8000[Dungeon Finder]|r Could not fill your group this time", " \u2014 you are still queued normally."],
+    "no bot can play tank": ["no bot can play ", "tank"],
+    "no bot can play healer": ["no bot can play ", "healer"],
+    "no bot can play damage": ["no bot can play ", "damage"],
     "Fast pulls: straight into every pack.": ["Fast pulls: straight into every pack"],
     "Fast pulls: straight into every pack (applies when dungeon clear starts).":
         ["Fast pulls: straight into every pack", " (applies when dungeon clear starts)"],
