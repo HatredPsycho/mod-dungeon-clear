@@ -309,6 +309,32 @@ namespace DcRezDecision
         return best;
     }
 
+    // Someone still stands and none of them can resurrect: the only case where a
+    // dead bot evaluates the run, when it has no living bot to do it. With nobody
+    // standing, or a player who can raise them, it stays silent and the run waits.
+    inline bool LeftWithoutRezzer(std::vector<Member> const& members)
+    {
+        bool standing = false;
+        for (Member const& m : members)
+        {
+            if (m.isDead)
+                continue;
+            if (m.canRezClass)
+                return false;
+            standing = true;
+        }
+        return standing;
+    }
+
+    // When the ceiling on the no-rezzer hold starts counting. A dead bot speaks for
+    // the run while a player fights on alone, and that fight has no length limit: the
+    // clock restarts for as long as it lasts, so the ceiling only ends a combat flag
+    // left behind by a fight that is over. A living bot keeps the ceiling as it is.
+    inline std::uint32_t HoldSince(std::uint32_t sinceMs, std::uint32_t nowMs, bool driverDead, bool partyEngaged)
+    {
+        return sinceMs != 0 && driverDead && partyEngaged ? nowMs : sinceMs;
+    }
+
     // The verdict. Empty roster / no deaths -> None. See the header comment
     // for the election and timeout rules.
     inline Result Decide(Inputs const& in, std::vector<Member> const& members)

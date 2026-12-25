@@ -527,6 +527,9 @@ namespace
         }
         in.partyEngaged = partyEngaged;
         in.anySurvivorCombatFlagged = anySurvivorCombatFlagged;
+        if (mutate)
+            run.noRezzerSinceMs = DcRezDecision::HoldSince(run.noRezzerSinceMs, now ? now : 1, bot->isDead(),
+                                                           partyEngaged);
         in.noRezzerSinceMs = run.noRezzerSinceMs;
         in.noRezzerQuietSinceMs = run.noRezzerQuietSinceMs;
         in.noRezzerQuietGraceMs = DC_NO_REZZER_QUIET_GRACE_MS;
@@ -764,6 +767,16 @@ namespace DcRezRecovery
     Plan Evaluate(Player* bot)
     {
         return EvaluateImpl(bot, /*mutate*/ true);
+    }
+
+    bool LeftWithoutRezzer(Player* bot)
+    {
+        if (!bot || !bot->GetGroup())
+            return false;
+        std::vector<Member> members;
+        std::vector<Player*> players;
+        BuildSnapshot(bot, ResolveRunOwner(bot), members, players);
+        return DcRezDecision::LeftWithoutRezzer(members);
     }
 
     bool IsPending(Player* leaderTank)

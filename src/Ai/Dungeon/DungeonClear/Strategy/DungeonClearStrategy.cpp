@@ -544,6 +544,13 @@ void DungeonClearStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers
 void DungeonClearDeadStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     AddRunCommands(triggers);
+
+    // Every bot is dead and a player still stands: no living bot is left to end
+    // the run or to call the rezzer back, and the run stayed on for good over the
+    // bodies, its last status frozen. See DungeonClearPartyDiedTrigger.
+    triggers.push_back(new TriggerNode(
+        "dungeon clear party died",
+        { NextAction("dungeon clear disable on death", DcRel::PartyDied) }));
 }
 
 void DungeonClearCombatStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)

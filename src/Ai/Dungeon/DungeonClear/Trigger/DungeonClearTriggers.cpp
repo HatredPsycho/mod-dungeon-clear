@@ -866,6 +866,10 @@ bool DungeonClearPartyDiedTrigger::IsActive()
     if (!anyDead)
         return false;
 
+    // A dead bot is the driver only when no bot stands (the dead engine's copy).
+    if (bot->isDead() && !DcRezRecovery::LeftWithoutRezzer(bot))
+        return false;
+
     // Post-combat rez: a death only fires the disable bailout when recovery is
     // NOT viable — full wipe, no living rez class, recovery timed out, or the
     // feature switched off (Evaluate returns Disable/Disabled then, preserving
