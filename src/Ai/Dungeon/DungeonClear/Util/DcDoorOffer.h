@@ -11,6 +11,7 @@
 #define _DC_DOOR_OFFER_H
 
 #include <cstdint>
+#include <limits>
 
 struct DcDoorOffer
 {
@@ -31,6 +32,8 @@ struct DcDoorOffer
     bool waiting = false;  // the last answer was Wait: there is something to refuse
     std::uint32_t openingSinceMs = 0;  // set by Opening, 0 = not on its way
     std::uint32_t boss = 0;  // the one the tank was on its way to
+    std::uint32_t waitForMs = 0;  // how long, as last asked
+    float nearest = std::numeric_limits<float>::max();  // how close WalkingUp has come
 
     // Called on each look at a shut door. No wait set: the players' to open.
     Answer Ask(std::uint64_t shutDoor, std::uint32_t nowMs, std::uint32_t waitMs, std::uint32_t toBoss = 0)
@@ -42,18 +45,30 @@ struct DcDoorOffer
         if (refused || !waitMs)
             return Answer::Leave;
         if (nowMs - seenMs > FORGET_MS)
+        {
             sinceMs = nowMs;
+            nearest = std::numeric_limits<float>::max();
+        }
+        waitForMs = waitMs;
         seenMs = nowMs;
         waiting = nowMs - sinceMs < waitMs;
         return waiting ? Answer::Wait : Answer::Open;
     }
 
     // Said from further off (a walk-in blocked for a moment): the wait goes on while
-    // the tank walks up to the door.
-    void WalkingUp(std::uint64_t shutDoor, std::uint32_t nowMs)
+    // the tank comes closer to the door, `distance` by its route. Not when it is
+    // stuck on the way: the offer lapses, and it is free again.
+    static constexpr std::uint32_t WALK_MS = 30000;  // at most, past the wait itself
+    static constexpr float WALK_STEP = 0.5f;
+
+    void WalkingUp(std::uint64_t shutDoor, std::uint32_t nowMs, float distance)
     {
-        if (door == shutDoor && waiting && nowMs - seenMs <= FORGET_MS)
-            seenMs = nowMs;
+        if (door != shutDoor || !waiting || nowMs - seenMs > FORGET_MS)
+            return;
+        if (distance >= nearest || distance > nearest - WALK_STEP || nowMs - sinceMs >= waitForMs + WALK_MS)
+            return;
+        nearest = distance;
+        seenMs = nowMs;
     }
 
     // On its way after what opens it was used, and not open yet: the Seal of

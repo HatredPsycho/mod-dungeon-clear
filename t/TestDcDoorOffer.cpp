@@ -1,6 +1,8 @@
 #include "Ai/Dungeon/DungeonClear/Util/DcBlockNotice.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcDoorOffer.h"
 
+#include <limits>
+
 #include "gtest/gtest.h"
 
 using Answer = DcDoorOffer::Answer;
@@ -215,18 +217,44 @@ TEST(DcDoorOffer, WalkingUpToTheDoorDoesNotStartTheWaitOver)
     DcDoorOffer offer;
     EXPECT_EQ(offer.Ask(7, 1000, wait), Answer::Wait);
     for (std::uint32_t now = 1500; now <= 15000; now += 500)
-        offer.WalkingUp(7, now);
+        offer.WalkingUp(7, now, 31.0f - static_cast<float>(now) / 1000.0f);
     EXPECT_EQ(offer.Ask(7, 15500, wait), Answer::Wait);
     EXPECT_EQ(offer.sinceMs, 1000u);
     EXPECT_EQ(offer.Ask(7, 31000, wait), Answer::Open);
 
     // Another door, a refusal or an offer already forgotten: nothing to keep.
     EXPECT_EQ(offer.Ask(7, 60000, wait), Answer::Wait);
-    offer.WalkingUp(8, 65000);
+    offer.WalkingUp(8, 65000, 5.0f);
     EXPECT_EQ(offer.seenMs, 60000u);
-    offer.WalkingUp(7, 60001 + DcDoorOffer::FORGET_MS);
+    offer.WalkingUp(7, 60001 + DcDoorOffer::FORGET_MS, 5.0f);
     EXPECT_EQ(offer.seenMs, 60000u);
     EXPECT_TRUE(offer.Refuse(61000));
-    offer.WalkingUp(7, 62000);
+    offer.WalkingUp(7, 62000, 5.0f);
     EXPECT_FALSE(offer.HoldsTheTank(true, 62000));
+}
+
+// Told to walk and going nowhere, or a door the route does not place: the offer
+// lapses and frees the tank.
+TEST(DcDoorOffer, StuckOnTheWayToTheDoorTheOfferLapses)
+{
+    constexpr std::uint32_t wait = 30000;
+    for (float const distance : {28.0f, std::numeric_limits<float>::max()})
+    {
+        DcDoorOffer offer;
+        offer.Ask(7, 1000, wait, 3886);
+        for (std::uint32_t now = 1500; now <= 20000; now += 500)
+            offer.WalkingUp(7, now, distance);
+        EXPECT_FALSE(offer.HoldsTheTank(true, 20000)) << distance;
+        EXPECT_FALSE(offer.StillBlocks(true, 20000, 3886)) << distance;
+    }
+
+    // Closer at every look, but never there: not past the wait and WALK_MS.
+    DcDoorOffer offer;
+    offer.Ask(7, 1000, wait, 3886);
+    float distance = 1000.0f;
+    std::uint32_t const limit = 1000 + wait + DcDoorOffer::WALK_MS;
+    for (std::uint32_t now = 1500; now <= limit + 20000; now += 500)
+        offer.WalkingUp(7, now, distance -= 1.0f);
+    EXPECT_LT(offer.seenMs, limit);
+    EXPECT_FALSE(offer.HoldsTheTank(true, limit + DcDoorOffer::FORGET_MS));
 }

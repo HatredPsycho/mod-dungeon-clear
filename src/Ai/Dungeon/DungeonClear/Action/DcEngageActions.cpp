@@ -3573,7 +3573,7 @@ bool DungeonClearDoorBlockedAction::Execute(Event /*event*/)
                         "door walk-in");
     char const* outcomeName = "?";
     if (outcome == GlideOutcome::Moved || outcome == GlideOutcome::Riding)
-        DcRun::Of(context).doorOffer.WalkingUp(door->GetGUID().GetRawValue(), getMSTime());
+        DcRun::Of(context).doorOffer.WalkingUp(door->GetGUID().GetRawValue(), getMSTime(), distAlongToDoor);
     switch (outcome)
     {
         case GlideOutcome::Moved:
