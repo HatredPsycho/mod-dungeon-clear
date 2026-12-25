@@ -487,3 +487,37 @@ TEST(DcStrandedRecoveryTest, TheWalkToASecondBodyIsNotCutShort)
     EXPECT_FALSE(RezzerGotOn(true, 4.9f, false));
     EXPECT_TRUE(RezzerGotOn(true, 5.0f, false));
 }
+
+TEST(DcStrandedRecoveryTest, ABotOnTheFloorAboveTheBossFightIsLeftBehind)
+{
+    using namespace DcStrandedDecision;
+    OtherFloor above;  // Jandice Barov's room, 14 yards under the one the group stands in
+    above.bossFight = above.isBot = above.isAlive = above.onMap = true;
+    above.dz = 14.2f;
+    EXPECT_TRUE(OnOtherFloor(above));
+
+    auto const refused = [&](auto change)
+    {
+        OtherFloor m = above;
+        change(m);
+        return !OnOtherFloor(m);
+    };
+    EXPECT_FALSE(refused([](OtherFloor& m) { m.dz = -14.2f; }));
+    EXPECT_TRUE(refused([](OtherFloor& m) { m.dz = 7.9f; }));  // a stair, a ledge
+    EXPECT_TRUE(refused([](OtherFloor& m) { m.bossFight = false; }));
+    EXPECT_TRUE(refused([](OtherFloor& m) { m.isBot = false; }));
+    EXPECT_TRUE(refused([](OtherFloor& m) { m.isAlive = false; }));
+    EXPECT_TRUE(refused([](OtherFloor& m) { m.onMap = false; }));
+    EXPECT_TRUE(refused([](OtherFloor& m) { m.busy = true; }));
+    EXPECT_TRUE(refused([](OtherFloor& m) { m.raid = true; }));
+}
+
+TEST(DcStrandedRecoveryTest, TheNavmeshIsAskedAfterFifteenSecondsOutOfCombat)
+{
+    using namespace DcStrandedDecision;
+    EXPECT_FALSE(DueFromOtherFloor(0, 500000, false));
+    EXPECT_FALSE(DueFromOtherFloor(1000, 15999, false));
+    EXPECT_TRUE(DueFromOtherFloor(1000, 16000, false));
+    EXPECT_FALSE(DueFromOtherFloor(1000, 16000, true));
+    EXPECT_TRUE(DueFromOtherFloor(0xFFFFF000u, 0xFFFFF000u + 15000u, false));  // the clock wraps
+}

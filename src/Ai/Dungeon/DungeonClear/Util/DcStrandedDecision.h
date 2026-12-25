@@ -205,6 +205,38 @@ namespace DcStrandedDecision
         return trailToTank + kRescueFanOut <= gateSpread;
     }
 
+    // The tank fights a boss in a room no walk leads to, and a bot stayed on the floor
+    // above (Scholomance: the tank drops through the floor to Jandice Barov, and the
+    // others stand 14 yards over it for the rest of the run). The two tests above never
+    // see it: it is well inside maxSpread, and every new fight restarts the clock.
+    struct OtherFloor
+    {
+        bool raid = false;        // places its people on several floors on purpose
+        bool bossFight = false;   // the tank fights the boss it came for, a short break included
+        bool isBot = false;       // never a player's character
+        bool isAlive = false;
+        bool onMap = false;
+        bool busy = false;        // rides, falls, or is to raise a dead member
+        float dz = 0.0f;          // height between the member and the tank
+    };
+    constexpr float kOtherFloorDz = 8.0f;
+    constexpr std::uint32_t kOtherFloorMs = 15000;
+    // Such a boss may vanish or reset for a moment: the fight is still on.
+    constexpr std::uint32_t kFightBreakMs = 10000;
+
+    constexpr bool OnOtherFloor(OtherFloor const& m)
+    {
+        return !m.raid && m.bossFight && m.isBot && m.isAlive && m.onMap && !m.busy &&
+               (m.dz >= kOtherFloorDz || m.dz <= -kOtherFloorDz);
+    }
+
+    // `sinceMs` is when OnOtherFloor began to hold for this member, 0 = it does not.
+    // True: ask the navmesh now, and bring the member over if no way joins the two.
+    constexpr bool DueFromOtherFloor(std::uint32_t sinceMs, std::uint32_t nowMs, bool inCombat)
+    {
+        return sinceMs != 0 && !inCombat && nowMs - sinceMs >= kOtherFloorMs;
+    }
+
     // The verdict. Returns recover=false (no strays) whenever the feature is off,
     // the party is in combat, the clock is unarmed / disabled, or the no-progress
     // window has not elapsed. See the header comment for the two guards.

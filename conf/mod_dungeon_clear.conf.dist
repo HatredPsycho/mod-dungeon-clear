@@ -420,7 +420,9 @@ DungeonClear.PostCombatRezTimeoutSecs = 90
 #        for StrandedRecoveryNoProgressSecs while a BOT member is stuck beyond
 #        PartyMaxSpread of the tank teleports that member to the tank (bots only;
 #        a human is never relocated). Combat re-arms the clock (a fight is
-#        progress) so a long boss fight never trips it.
+#        progress) so a long boss fight never trips it. In a dungeon, a bot
+#        left on another floor with no way to the tank while the tank fights a
+#        boss is brought over after 15 seconds.
 #            0 = off (a stuck member stalls the run until you intervene)
 #            1 = on
 #
