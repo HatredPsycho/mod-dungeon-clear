@@ -20,6 +20,7 @@
 #include "ModelIgnoreFlags.h"
 #include "Player.h"
 #include "SharedDefines.h"
+#include "Ai/Dungeon/DungeonClear/Action/DcActionShared.h"
 #include "Ai/Dungeon/DungeonClear/Data/DcEventDoorRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Data/DungeonBossInfo.h"
 #include "Ai/Dungeon/DungeonClear/Util/ChunkedPathfinder.h"
@@ -284,6 +285,12 @@ ObjectGuid DungeonClearBlockingDoorValue::Calculate()
                             (pts[cursor].y - botY) * (pts[cursor].y - botY) +
                             (pts[cursor].z - botZ) * (pts[cursor].z - botZ)),
                   uint32(cursor), uint32(pts.size()));
+        // The tank stands at a door it offered to open. Its route is rebuilt while it
+        // waits and may start out of its sight: the door is still shut in front of it,
+        // and dropping it here would start the wait over.
+        if (!_lastFlagged.IsEmpty() && _lastFlagged.GetRawValue() == DcRun::Of(context).doorOffer.door &&
+            DcActionShared::DoorOfferHoldsTheTank(bot, context))
+            return _lastFlagged;
         // Same bookkeeping as a corridor that has genuinely cleared.
         return dropFlag();
     }
