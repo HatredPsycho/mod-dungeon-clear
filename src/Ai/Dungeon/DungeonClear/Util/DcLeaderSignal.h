@@ -15,6 +15,7 @@
 
 class Creature;
 class Player;
+class Unit;
 
 class DcLeaderSignal
 {
