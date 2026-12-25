@@ -2782,8 +2782,10 @@ bool DcRunEventAction::Execute(Event /*event*/)
             // The gate of the at-boss pull, loot included. Not ready: the tick goes to
             // Advance, which loots, rests and names who is waited for. After
             // DC_REST_WAIT_MAX_MS on health and mana alone the gate opens and logs it.
-            if (step.waitPartyReady &&
-                !DcTickMemoAccess::BetweenPullsReady(bot, context, /*requireNoLoot*/ true))
+            if (DungeonEventExecutor::HoldsForParty(step, prog, getMSTime(), [&]
+                {
+                    return DcTickMemoAccess::BetweenPullsReady(bot, context, /*requireNoLoot*/ true);
+                }))
             {
                 LOG_DEBUG("playerbots.dungeonclear", "[DC:{}] event '{}' step {}: waiting for the party",
                           bot->GetName(), ev->name, idx);

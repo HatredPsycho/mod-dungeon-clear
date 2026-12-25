@@ -152,6 +152,20 @@ public:
     static EventDriveOutcome Advance(DungeonEvent const& ev, DungeonEventProgress& prog,
                                      StepResult result, uint32 nowMs, uint32 defaultTimeoutMs);
 
+    // True while a step marked waitPartyReady holds for the party: do not Drive. The
+    // hold has its own bounds, so none of it counts against the step's timeout or the
+    // no-progress backstop; either one would skip the step. `isReady` is only asked
+    // for a marked step.
+    template <typename Ready>
+    static bool HoldsForParty(EventStep const& step, DungeonEventProgress& prog, uint32 nowMs, Ready&& isReady)
+    {
+        if (!step.waitPartyReady || isReady())
+            return false;
+        prog.stepStartMs = nowMs;
+        prog.progressMs = nowMs;
+        return true;
+    }
+
     // IMPURE driver: (re)initialise progress for `ev`, run the active step
     // against the live bot/world, and Advance(). Returns the driver outcome.
     static EventDriveOutcome Drive(Player* bot, AiObjectContext* context,

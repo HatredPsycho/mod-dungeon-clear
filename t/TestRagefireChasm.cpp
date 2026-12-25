@@ -7,6 +7,7 @@
 #include "Ai/Dungeon/DungeonClear/Overrides/ObjectiveHookRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcBossOrdering.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPlayerLedEventDecision.h"
+#include "Ai/Dungeon/DungeonClear/Util/DungeonEventExecutor.h"
 
 namespace
 {
@@ -103,6 +104,37 @@ TEST(DcRagefireChasm, OnlyTheOrbWaitsForTheParty)
                 EXPECT_EQ(step.goEntry, 182024u) << ev.name;
             }
     EXPECT_EQ(waiting, 1u);
+}
+
+// A party ready one moment and not the next: the click is never given up on for the time
+// spent waiting, which would skip Zelemar. Its own 30 s still end it.
+TEST(DcRagefireChasm, WaitingForThePartyDoesNotUseUpTheClick)
+{
+    DungeonEvent const* ev = DungeonEventRegistry::Find(389, 1);
+    ASSERT_NE(ev, nullptr);
+    ASSERT_EQ(ev->steps.size(), 4u);
+    uint32 now = 1000;
+    DungeonEventProgress prog;
+    prog.BeginEvent(ev->id, now);
+    prog.stepIndex = 1;
+    prog.maxStepIndex = 1;
+    for (int i = 0; i < 20; ++i)
+    {
+        now += 15000;
+        EXPECT_TRUE(DungeonEventExecutor::HoldsForParty(ev->steps[1], prog, now, [] { return false; }));
+        now += 1000;
+        EXPECT_FALSE(DungeonEventExecutor::HoldsForParty(ev->steps[1], prog, now, [] { return true; }));
+        EXPECT_EQ(DungeonEventExecutor::Advance(*ev, prog, StepResult::Running, now, 30000),
+                  EventDriveOutcome::Running);
+        ASSERT_EQ(prog.stepIndex, 1u) << i;
+    }
+    DungeonEventExecutor::Advance(*ev, prog, StepResult::Running, now + 30000, 30000);
+    EXPECT_EQ(prog.stepIndex, 2u);
+
+    // A step that is not marked never asks.
+    bool asked = false;
+    EXPECT_FALSE(DungeonEventExecutor::HoldsForParty(ev->steps[0], prog, now, [&] { return asked = true; }));
+    EXPECT_FALSE(asked);
 }
 
 // With a player as Main Tank DC runs no custom step: none may stand before the click, which waits for the go.
