@@ -199,7 +199,7 @@ void DcDungeonQueueFillJob::Tick(std::uint32_t diff)
         if (DcDungeonQueueFillPlanner::SetupTookTooLong(_setupMs, SetupTimeoutMs()))
         {
             Release("setting up the bots took too long, redraws included", /*notifyPlayer*/ true,
-                    _queueRefused ? "the bots are locked out of these dungeons"
+                    _queueRefused ? "setting up the bots took too long, and one was locked out of these dungeons"
                                   : "setting up the bots took too long");
             return;
         }
