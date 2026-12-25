@@ -2209,3 +2209,23 @@ TEST(DcLyceumCloseUpTest, TheRoomIsTheLyceumBoxAndBothAnchorsAreInIt)
     // The fight rule is tighter than the walking one.
     EXPECT_LT(DcLyceumCloseUp::LEASH, B::LYCEUM_PACK_LEASH);
 }
+
+// Scholomance (289): the whole party goes down to Jandice Barov at once, through the
+// floor above her, from the spot the navmesh leads to.
+TEST(DungeonEventRegistryTest, JandiceDropTakesTheWholeParty)
+{
+    DungeonEvent const* e = DungeonEventRegistry::Find(289, 3);
+    ASSERT_NE(e, nullptr);
+    EXPECT_EQ(e->activation, EventActivation::Conditional);
+    EXPECT_NE(e->condition, nullptr);
+    EXPECT_TRUE(e->repeatable);  // a wipe sends the party back up
+
+    ASSERT_EQ(e->steps.size(), 1u);
+    EventStep const& tp = e->steps[0];
+    EXPECT_EQ(tp.kind, EventStepKind::TeleportParty);
+    EXPECT_FLOAT_EQ(tp.x, tp.landX);
+    EXPECT_FLOAT_EQ(tp.y, tp.landY);
+    // Straight down, and the reach stays short of the drop: a tank on the floor above
+    // must never read as already landed.
+    EXPECT_GT(tp.z - tp.landZ, tp.radius);
+}

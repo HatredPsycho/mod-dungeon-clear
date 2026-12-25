@@ -31,6 +31,7 @@
 #include "Ai/Dungeon/DungeonClear/Util/DcPlayerbotCompat.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcStatusPublisher.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcStrandedDecision.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTargeting.h"
 #include "Log.h"
 #include "MotionMaster.h"
@@ -232,8 +233,9 @@ namespace
             // DcStrandedRecovery.
             if (member->GetVehicle())
                 continue;
-            if (member->GetExactDist(lx, ly, lz) <= DC_JUMP_STRANDED_DIST)
-                continue;                   // already across
+            if (DcStrandedDecision::IsAcross(member->GetExactDist(lx, ly, lz), member->GetPositionZ() - lz,
+                                             DC_JUMP_STRANDED_DIST))
+                continue;
 
             // Land them ON the landing, fanned out a little so they don't stack on
             // one point. Fan around the explicit (lx,ly,lz) rather than the leader's

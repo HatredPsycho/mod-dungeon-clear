@@ -521,3 +521,14 @@ TEST(DcStrandedRecoveryTest, TheNavmeshIsAskedAfterFifteenSecondsOutOfCombat)
     EXPECT_FALSE(DueFromOtherFloor(1000, 16000, true));
     EXPECT_TRUE(DueFromOtherFloor(0xFFFFF000u, 0xFFFFF000u + 15000u, false));  // the clock wraps
 }
+
+// Jandice Barov's room is right under the floor the party drops from: 14 yards down,
+// inside the 15 that count as having made the drop.
+TEST(DcStrandedRecoveryTest, TheLipOfAShortDropIsNotTheLanding)
+{
+    using DcStrandedDecision::IsAcross;
+    EXPECT_FALSE(IsAcross(14.4f, 14.1f, 15.0f));
+    EXPECT_TRUE(IsAcross(6.0f, 0.0f, 15.0f));
+    EXPECT_TRUE(IsAcross(9.0f, -7.0f, 15.0f));
+    EXPECT_FALSE(IsAcross(15.1f, 0.0f, 15.0f));
+}

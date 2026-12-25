@@ -5,12 +5,17 @@
 
 #include "Ai/Dungeon/DungeonClear/Data/Events/DungeonEventTables.h"
 #include "Ai/Dungeon/DungeonClear/Data/Events/DungeonRosterBuilders.h"
+#include "Ai/Dungeon/DungeonClear/Data/DungeonBossInfo.h"
+#include "Ai/Dungeon/DungeonClear/DcValueKeys.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTargeting.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcTickMemo.h"
+#include "AiObjectContext.h"
 #include "Creature.h"
 #include "GameObject.h"
 #include "Player.h"
 
 #include <cmath>
+#include <optional>
 
 // --- Scholomance (map 289) — Marduk & Vectus ROOM-AGGRO PRE-CLEAR ----------
 // Marduk Blackpool (10433) and Vectus (10432) are a linked pair (pulling either
@@ -75,6 +80,29 @@ namespace
         return std::fabs(bot->GetPositionZ() - brazier->GetPositionZ()) <= kBrazierFloorBand &&
                bot->IsWithinDist(brazier, kBrazierUseRange);
     }
+
+    // JANDICE BAROV'S ROOM has no other way in than through the floor above it. The
+    // navmesh walks across that floor and has no link down, so the tank reached the
+    // middle, was sent straight at her and fell in alone, while the others waited
+    // for a route: they came down late, or never. The whole party goes down at once
+    // instead, on the spot the tank used to land on.
+    constexpr uint32 kJandice = 10503;
+    constexpr uint32 kEventDropToJandice = 3;
+    constexpr float kFloorX = 267.9f, kFloorY = 73.7f, kFloorZ = 110.0f;
+    constexpr float kRoomZ = 95.9f;
+    constexpr float kFloorReach = 6.0f;
+
+    bool JandiceDropDue(Player* bot, AiObjectContext* context)
+    {
+        if (bot->GetExactDist(kFloorX, kFloorY, kFloorZ) > kFloorReach)
+            return false;
+        std::optional<DungeonBossInfo> const next =
+            context->GetValue<std::optional<DungeonBossInfo>>(DcKey::NextDungeonBoss)->Get();
+        if (!next || next->entry != kJandice)
+            return false;
+        // Gathered, rested and done looting: nobody comes back up.
+        return DcTickMemoAccess::BetweenPullsReady(bot, context, /*requireNoLoot*/ true);
+    }
 }
 
 void RegisterScholomanceEvents(std::vector<DungeonEvent>& out)
@@ -90,6 +118,14 @@ void RegisterScholomanceEvents(std::vector<DungeonEvent>& out)
                       .PanelBeforeBoss(kKirtonos)
                       .SummonHoldRadius(kBrazierHoldRadius)
                       .UseGO(kBrazierOfTheHerald, kBrazierSearch).StartsEncounter()
+                      .Build());
+
+    // REPEATABLE: after a wipe the party walks back to the floor above.
+    out.push_back(EventBuilder(kScholoMap, kEventDropToJandice, "Drop into Jandice Barov's room")
+                      .Conditional(&JandiceDropDue)
+                      .Repeatable()
+                      .PanelBeforeBoss(kJandice)
+                      .TeleportParty(kFloorX, kFloorY, kFloorZ, kFloorX, kFloorY, kRoomZ, kFloorReach)
                       .Build());
 
     out.push_back(EventBuilder(289, 1, "Clear the room (Marduk & Vectus)")

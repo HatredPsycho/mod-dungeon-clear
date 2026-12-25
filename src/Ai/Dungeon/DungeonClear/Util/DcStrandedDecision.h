@@ -230,6 +230,13 @@ namespace DcStrandedDecision
                (m.dz >= kOtherFloorDz || m.dz <= -kOtherFloorDz);
     }
 
+    // Did a member make the drop to a landing? Near it is not enough: the lip of a
+    // short drop is just as near, a floor higher.
+    constexpr bool IsAcross(float distToLanding, float dz, float reach)
+    {
+        return distToLanding <= reach && dz < kOtherFloorDz;
+    }
+
     // `sinceMs` is when OnOtherFloor began to hold for this member, 0 = it does not.
     // True: ask the navmesh now, and bring the member over if no way joins the two.
     constexpr bool DueFromOtherFloor(std::uint32_t sinceMs, std::uint32_t nowMs, bool inCombat)
