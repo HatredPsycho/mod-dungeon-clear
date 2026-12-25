@@ -160,6 +160,16 @@ TEST(DcProgressWatchdog, ResetClearsEverything)
     EXPECT_TRUE(w.TickClosing(99.0f, MIN_CLOSE, 600u));
 }
 
+// ---- Loot wait (DcApproachState::lootYieldStartMs) --------------------------
+
+TEST(DcLootWait, AFightStartsItAgain)
+{
+    DcApproachState s;
+    s.lootYieldStartMs = 1000;
+    s.NoteFightStarts();
+    EXPECT_EQ(s.lootYieldStartMs, 0u);
+}
+
 // ---- Blocked-state door watchdog (DcApproachState::ObserveDoorStall) ------
 //
 // The door-blocked action's give-up clock. Only its ARRIVAL park observes it;

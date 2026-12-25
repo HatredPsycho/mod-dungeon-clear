@@ -141,6 +141,9 @@ struct DcApproachState
     uint32 lastObjectiveDiagMs = 0;  // at-objective "near but not arrived" diag throttle (getMSTime)
     uint32 lastTargetEntry     = 0;  // committed boss entry the approach is for
     uint32 lootYieldStartMs    = 0;  // loot-yield commit anchor (getMSTime)
+    // The loot of a fight gets its own time. A wait begun before the fight ran on
+    // through it, and was over before the first of the new corpses was looted.
+    void NoteFightStarts() { lootYieldStartMs = 0; }
     uint32 engageHoldSinceMs   = 0;  // first tick of the current at-boss hold (getMSTime)
 
     // --- room-aggro skirt orbit latch -------------------------------------

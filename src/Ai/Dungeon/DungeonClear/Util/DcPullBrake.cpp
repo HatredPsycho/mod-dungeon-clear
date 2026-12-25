@@ -7,6 +7,7 @@
 
 #include "DcMovement.h"
 #include "DungeonClearUtil.h"   // DC_PULL_* log macros
+#include "Ai/Dungeon/DungeonClear/DcApproachState.h"
 #include "Ai/Dungeon/DungeonClear/DcPullContext.h"
 #include "Ai/Dungeon/DungeonClear/DcValueKeys.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcLeaderSignal.h"
@@ -43,6 +44,9 @@ void DcPullBrake::OnEnterCombat(Player* bot)
     AiObjectContext* ctx = botAI->GetAiObjectContext();
     if (!ctx)
         return;
+
+    // Tank and followers alike: each has its own clock.
+    ctx->GetValue<DcApproachState&>(DcKey::ApproachState)->Get().NoteFightStarts();
 
     DcPullContext& pull = ctx->GetValue<DcPullContext&>(DcKey::PullContext)->Get();
 
