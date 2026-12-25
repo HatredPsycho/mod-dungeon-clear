@@ -108,6 +108,12 @@ public:
                                                    float& clearanceOut, float& dragOut,
                                                    bool outsideRoom = false);
 
+    // ComputeHealApproach for a target the camp has no view of: as far back from it,
+    // on the camp's side, as the target can be seen from; close behind it when it can
+    // be seen from none of the tries.
+    static Position ComputeHealApproachInSight(Player* bot, Unit* healTarget,
+                                               Position const& camp, float healRange);
+
     // Room-clear straight pull (RoomAggroRegistry): where the tank should stand to
     // tag `target`, and the camp straight back along the same line, chosen so the
     // tag spot and the drag stay as far from `boss` (at `bossRadius`) and from

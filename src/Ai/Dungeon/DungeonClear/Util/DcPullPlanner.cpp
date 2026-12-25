@@ -265,6 +265,19 @@ Position DcPullPlanner::ComputeHealApproach(Player* bot, Unit* healTarget,
     G3D::Vector3 const end = gen.GetActualEndPosition();
     return Position(end.x, end.y, end.z, camp.GetOrientation());
 }
+Position DcPullPlanner::ComputeHealApproachInSight(Player* bot, Unit* healTarget,
+                                                   Position const& camp, float healRange)
+{
+    Position spot = camp;
+    for (float const share : {1.0f, 0.6f, 0.3f})
+    {
+        spot = ComputeHealApproach(bot, healTarget, camp, healRange * share);
+        if (!healTarget || healTarget->IsWithinLOS(spot.GetPositionX(), spot.GetPositionY(),
+                                                   spot.GetPositionZ() + 2.0f))
+            break;
+    }
+    return spot;
+}
 bool DcPullPlanner::ClassifyPullAdvanced(PlayerbotAI* botAI, Unit* target,
                                         DcPullClassification* out)
 {

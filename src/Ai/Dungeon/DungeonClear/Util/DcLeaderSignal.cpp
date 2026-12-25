@@ -1035,6 +1035,12 @@ bool DcLeaderSignal::IsLeaderScriptedPullActive(Player* bot)
     return LeaderScriptedPull(bot) != nullptr;
 }
 
+Player* DcLeaderSignal::CampRoomDragTank(Player* bot)
+{
+    DcPullContext const* const pull = LeaderScriptedPull(bot);
+    return pull && pull->RoomDrag() ? FindLeaderTank(bot) : nullptr;
+}
+
 bool DcLeaderSignal::IsLeaderScriptedCampFight(Player* bot)
 {
     DcPullContext const* const pull = LeaderScriptedPull(bot);

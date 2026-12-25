@@ -1072,10 +1072,21 @@ bool DungeonClearCampHoldActionBase::Execute(Event /*event*/)
     // point that sits behind the tank (and behind = toward the pack when the tank
     // faces camp on the drag-back). DC supplies the approach itself, clamped to
     // the camp side of the heal target, so "approach yes, never past the tank".
-    if (passive && isHealer)
+    //
+    // Out of a camp room it does so for the whole drag, released or not, and goes for
+    // the tank itself: the camp is out of the pack's sight, so the tank may be out of
+    // the healer's, which the stock target leaves out, and a slowed tank is long to come.
+    Player* const dragTank = isHealer ? DcLeaderSignal::CampRoomDragTank(bot) : nullptr;
+    if (isHealer && (passive || dragTank))
     {
-        Unit* const healTarget = AI_VALUE(Unit*, DcKey::Stock::PartyToHeal);
-        uint8 const lowestPct = AI_VALUE2(uint8, DcKey::Stock::Health, DcKey::Stock::PartyToHeal);
+        Unit* healTarget = AI_VALUE(Unit*, DcKey::Stock::PartyToHeal);
+        uint8 lowestPct = AI_VALUE2(uint8, DcKey::Stock::Health, DcKey::Stock::PartyToHeal);
+        if (dragTank && dragTank->IsAlive() && dragTank->FindMap() == bot->FindMap() &&
+            (!healTarget || dragTank->GetHealthPct() <= float(lowestPct)))
+        {
+            healTarget = dragTank;
+            lowestPct = uint8(dragTank->GetHealthPct());
+        }
         if (healTarget && lowestPct < DC_PB_CONFIG(AlmostFullHealth, almostFullHealth))
         {
             float const healRange = botAI->GetRange("heal");
@@ -1093,8 +1104,9 @@ bool DungeonClearCampHoldActionBase::Execute(Event /*event*/)
             // heal range on the CAMP side of the target. Own the tick (don't let
             // the camp slot yank it straight back) and use MOVEMENT_COMBAT so it
             // wins over any stale combat mover.
-            Position const approach =
-                DcPullPlanner::ComputeHealApproach(bot, healTarget, camp, healRange);
+            Position const approach = dragTank
+                ? DcPullPlanner::ComputeHealApproachInSight(bot, healTarget, camp, healRange)
+                : DcPullPlanner::ComputeHealApproach(bot, healTarget, camp, healRange);
             if (bot->GetExactDist(&approach) > DC_PULL_SLOT_RADIUS)
             {
                 DcMoveTo(bot->GetMapId(), approach.GetPositionX(), approach.GetPositionY(),

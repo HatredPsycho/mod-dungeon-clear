@@ -195,6 +195,11 @@ public:
     // The room-clear subset of IsLeaderScriptedCampFight (roomCampFight, Engage).
     static bool IsLeaderRoomCampFight(Player* bot);
 
+    // `bot`'s leader while it drags a pack out of a camp room (CampRoomRegistry), else
+    // nullptr. The camp there is out of the pack's sight, so out of the tank's too:
+    // the healer has to come and meet it.
+    static Player* CampRoomDragTank(Player* bot);
+
     // True while `bot`'s leader has ANY scripted-pull stage in flight — the tag leg
     // and the drag as well as the camp fight. Wider than IsLeaderScriptedCampFight
     // on purpose: the party must be kept out of the room for the WHOLE maneuver,

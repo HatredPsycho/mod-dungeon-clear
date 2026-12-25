@@ -50,6 +50,25 @@ TEST(CampRoomTest, ASlowedTankHasMoreTimeToComeBack)
     EXPECT_EQ(DcPullDecision::RoomLegBudgetMs(55.0f, 0.0f), 40000u);
 }
 
+// The healer comes to meet the tank for the whole way out of such a room, released or
+// not, and only then.
+TEST(CampRoomTest, TheHealerMeetsTheTankOnItsWayOut)
+{
+    DcPullContext pull;
+    pull.campRoom = true;
+    pull.phase = DcPullPhase::Forming;
+    EXPECT_FALSE(pull.RoomDrag());
+    pull.phase = DcPullPhase::Returning;
+    EXPECT_TRUE(pull.RoomDrag());
+    pull.partyReleased = true;
+    EXPECT_TRUE(pull.RoomDrag());
+    pull.phase = DcPullPhase::Engage;
+    EXPECT_FALSE(pull.RoomDrag());
+    pull.phase = DcPullPhase::Returning;
+    pull.campRoom = false;
+    EXPECT_FALSE(pull.RoomDrag());
+}
+
 // Released while the tank is still on its way, the party fights at the camp, in this
 // kind of room only.
 TEST(CampRoomTest, AReleasedPartyFightsAtTheCamp)

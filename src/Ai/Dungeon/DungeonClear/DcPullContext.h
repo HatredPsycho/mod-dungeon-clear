@@ -627,13 +627,15 @@ struct DcPullContext
     // hold that survives Engage and the assist stand-downs all key on this.
     bool AnchoredCampFight() const { return scriptedStage >= 0 || roomCampFight; }
 
+    // The tank is on its way out of a camp room with the pack.
+    bool RoomDrag() const { return campRoom && phase == DcPullPhase::Returning; }
+
     // The camp fight is on: at the camp, or, for a camp room, from the moment a tank
     // that is slowed on its way back released the party. The party then fights what
     // comes, and does not run into the room to meet the tank.
     bool CampFightOn() const
     {
-        return phase == DcPullPhase::Engage ||
-               (campRoom && partyReleased && phase == DcPullPhase::Returning);
+        return phase == DcPullPhase::Engage || (RoomDrag() && partyReleased);
     }
 
     // The fight will not happen at the camp after all (the tank is held, or the
