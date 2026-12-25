@@ -318,7 +318,7 @@ struct DcRunState
     DcRunProgress::Mark progress;
     DcRunProgress::Mark purgeProgress;
 
-    // When the tank was last seen in the fight with its boss, and since when each member
+    // When the tank was last seen in a fight with a boss of the run, and since when each member
     // has been on another floor during it (DcStrandedRecovery::TickBossFight).
     uint32 bossFightSeenMs = 0;
     std::unordered_map<ObjectGuid, uint32> otherFloorSinceMs;

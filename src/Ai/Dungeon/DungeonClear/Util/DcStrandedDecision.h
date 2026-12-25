@@ -212,7 +212,7 @@ namespace DcStrandedDecision
     struct OtherFloor
     {
         bool raid = false;        // places its people on several floors on purpose
-        bool bossFight = false;   // the tank fights the boss it came for, a short break included
+        bool bossFight = false;   // the tank fights a boss of the run, a short break included
         bool isBot = false;       // never a player's character
         bool isAlive = false;
         bool onMap = false;

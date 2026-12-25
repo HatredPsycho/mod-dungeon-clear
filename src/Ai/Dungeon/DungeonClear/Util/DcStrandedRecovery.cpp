@@ -385,6 +385,20 @@ namespace DcStrandedRecovery
         return DcStrandedDecision::Decide(in, members).recover;
     }
 
+    // The tank fights a boss of this run, the next one or another: what pulls it down to
+    // a boss before that boss's turn leaves the others upstairs just the same.
+    static bool FightsARunBoss(Player* tank, AiObjectContext* context)
+    {
+        for (auto const& [guid, ref] : tank->GetCombatManager().GetPvECombatRefs())
+        {
+            Unit const* const other = ref->GetOther(tank);
+            Creature const* const boss = other ? other->ToCreature() : nullptr;
+            if (boss && boss->IsAlive() && DcTargeting::IsDungeonBossEntry(context, boss->GetEntry()))
+                return true;
+        }
+        return false;
+    }
+
     void TickBossFight(PlayerbotAI* ownerAI)
     {
         Player* const tank = ownerAI ? ownerAI->GetBot() : nullptr;
@@ -397,12 +411,8 @@ namespace DcStrandedRecovery
         bool fights = false;
         if (group && run.enabled && !run.paused && tank->IsAlive() && Enabled(tank))
         {
-            std::optional<DungeonBossInfo> const next =
-                context->GetValue<std::optional<DungeonBossInfo>>(DcKey::NextDungeonBoss)->Get();
-            if (next && next->mapId == tank->GetMapId() && next->kind == DungeonAnchorKind::Boss)
-                if (Creature* const boss = DcTargeting::GetLiveBoss(tank, context, next->entry);
-                    boss && boss->IsInCombatWith(tank))
-                    run.bossFightSeenMs = now;
+            if (FightsARunBoss(tank, context))
+                run.bossFightSeenMs = now;
             // The party of a pull waits at its camp, wherever that is.
             DcPullContext const& pull = context->GetValue<DcPullContext&>(DcKey::PullContext)->Get();
             fights = run.bossFightSeenMs &&

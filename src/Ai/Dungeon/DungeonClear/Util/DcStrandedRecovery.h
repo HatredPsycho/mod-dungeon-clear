@@ -57,7 +57,7 @@ namespace DcStrandedRecovery
     bool Evaluate(Player* bot);
 
     // For the run's leader, on the world tick, in a fight as well: brings over the bots
-    // left on another floor, with no way to the tank, while it fights its boss.
+    // left on another floor, with no way to the tank, while it fights a boss of the run.
     void TickBossFight(PlayerbotAI* ownerAI);
 
     // Teleport every stranded bot member to the anchor (fanned out so they don't
