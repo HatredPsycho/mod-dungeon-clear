@@ -603,6 +603,16 @@ TEST(DungeonClearEngageWalkYieldTest, SurvivesMsTimeWrap)
     EXPECT_FALSE(ShouldYieldToEngageWalk(true, true, true, 0xFFFFFF00u, 0x00000500u, 1000u));
 }
 
+// A party resumed 4yd from Rethilgore, behind a corner: the tank must step in, not
+// hand over to a combat engine that can neither hit nor move.
+TEST(DungeonClearMathTest, ABossInReachButOutOfSightIsWalkedOnto)
+{
+    EXPECT_TRUE(DungeonClearMath::ShouldStepIntoSight(true, false, 3.9f, 5.0f));
+    EXPECT_FALSE(DungeonClearMath::ShouldStepIntoSight(true, true, 3.9f, 5.0f));    // in sight: fight
+    EXPECT_FALSE(DungeonClearMath::ShouldStepIntoSight(true, false, 12.0f, 5.0f));  // the walk-in's job
+    EXPECT_FALSE(DungeonClearMath::ShouldStepIntoSight(false, false, 3.9f, 5.0f));
+}
+
 // ---------------------------------------------------------------------------
 // ShouldTagBossFromStandoff — the boss engage's walk-in is refused outright.
 // ---------------------------------------------------------------------------

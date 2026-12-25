@@ -380,6 +380,12 @@ namespace DungeonClearMath
                                    float maxRange, std::uint32_t refusedSinceMs,
                                    std::uint32_t now, std::uint32_t graceMs);
 
+    // Within melee reach of the boss, yet a bar or a corner hides him (pure). Handing
+    // over to the combat engine here strands the tank: every attack and spell needs
+    // the sight line, and nothing moves a tank that is already in reach. A party
+    // resumed 4yd from Rethilgore stood there for three minutes. True: walk onto him.
+    bool ShouldStepIntoSight(bool melee, bool inLos, float dist, float attackRange);
+
     // The other half of that refusal (pure): the boss is OUT of sight, so he cannot be
     // tagged either. The engage waits for a walk, Advance's hold waits for the engage,
     // and nobody moves (Lord Alexei Barov 28yd away down a stair, party ready, until

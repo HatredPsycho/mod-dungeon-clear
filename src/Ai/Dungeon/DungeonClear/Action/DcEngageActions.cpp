@@ -1280,6 +1280,26 @@ bool DungeonClearEngageBossAction::Execute(Event /*event*/)
         appr.bossWalkRefusedLastMs = getMSTime();  // still refused, only not asked again yet
         return false;
     }
+    // A walk that is refused, or that ends on him still unseen, falls through to the
+    // ordinary engage below.
+    float const meleeReach = bot->GetCombatReach() + boss->GetCombatReach() + 1.0f;
+    if (DungeonClearMath::ShouldStepIntoSight(botAI->IsMelee(bot), bot->IsWithinLOSInMap(boss),
+                                              bot->GetExactDist(boss), meleeReach))
+    {
+        bool const moved = DcMoveTo(boss->GetMapId(), boss->GetPositionX(), boss->GetPositionY(),
+                                    boss->GetPositionZ(), /*idle*/ false, /*react*/ false,
+                                    /*normal_only*/ false, /*exact_waypoint*/ false,
+                                    MovementPriority::MOVEMENT_NORMAL);
+        if (moved || bot->isMoving())
+        {
+            if (!DcRun::Of(context).Throttled(DcThrottle::BossWalkRefusedLog, 10000))
+                LOG_INFO("playerbots.dungeonclear",
+                         "[DC:{}] engage boss: {} is {:.1f}yd away but out of sight -> stepping in",
+                         bot->GetName(), next->name, bot->GetExactDist(boss));
+            return true;
+        }
+    }
+
     if (!EngageDirect(static_cast<Unit*>(boss)))
     {
         // The walk-in was refused (stock finds no route to the boss's own spot) and

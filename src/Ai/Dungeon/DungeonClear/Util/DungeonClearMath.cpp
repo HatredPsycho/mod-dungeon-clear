@@ -257,6 +257,11 @@ bool DungeonClearMath::ShouldYieldToEngageWalk(bool walkStamped, bool targetAliv
     return now - stampMs <= holdMs;
 }
 
+bool DungeonClearMath::ShouldStepIntoSight(bool melee, bool inLos, float dist, float attackRange)
+{
+    return melee && !inLos && dist <= attackRange;
+}
+
 bool DungeonClearMath::ShouldTagBossFromStandoff(bool walkRefused, bool botMoving, bool inLos,
                                                  float dist, float maxRange,
                                                  std::uint32_t refusedSinceMs, std::uint32_t now,
