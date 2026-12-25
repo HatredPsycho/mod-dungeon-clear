@@ -186,11 +186,19 @@ namespace DcFarFight
     public:
         bool Holds(bool enemyOnBot, std::uint32_t now, std::uint32_t maxMs, std::uint32_t forgetMs)
         {
-            return enemyOnBot && _wait.Next(/*wayOpen*/ false, true, now, maxMs, forgetMs) == NearStep::Stand;
+            bool const holds = enemyOnBot && _wait.Next(/*wayOpen*/ false, true, now, maxMs, forgetMs) == NearStep::Stand;
+            _gaveUp = _held && enemyOnBot && !holds;
+            _held = holds;
+            return holds;
         }
+
+        // The last call ran out of patience with the enemy still on the bot: once per wait.
+        bool GaveUp() const { return _gaveUp; }
 
     private:
         Refusal _wait;
+        bool _held = false;
+        bool _gaveUp = false;
     };
 
     // Walks `route` leg by leg. `doorOnLeg(a, b)` says whether a closed door stands on

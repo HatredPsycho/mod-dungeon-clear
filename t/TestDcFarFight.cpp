@@ -165,7 +165,12 @@ TEST(DcFarFight, TheNextPullWaitsForABotUnderAttackButNotForEver)
     EXPECT_FALSE(w.Holds(false, 1000, 30000, 5000));
     for (uint32_t t = 2000; t < 32000; t += 1000)
         EXPECT_TRUE(w.Holds(true, t, 30000, 5000));
+    EXPECT_FALSE(w.GaveUp());
     EXPECT_FALSE(w.Holds(true, 32000, 30000, 5000));
+    EXPECT_TRUE(w.GaveUp());
+    // Said once.
+    EXPECT_FALSE(w.Holds(true, 32500, 30000, 5000));
+    EXPECT_FALSE(w.GaveUp());
     // The enemy looks away for a moment: the same fight, no second wait.
     EXPECT_FALSE(w.Holds(false, 33000, 30000, 5000));
     EXPECT_FALSE(w.Holds(true, 34000, 30000, 5000));
