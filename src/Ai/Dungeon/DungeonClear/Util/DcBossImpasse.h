@@ -282,6 +282,13 @@ namespace DcBossImpasse
         bool asked = false;        // one of them asked to hold: that is an answer
     };
 
+    // The run is looked after while it moves, and during the two pauses that end once
+    // the players are gone: the one at a boss, and the one a player asked for.
+    inline bool LooksAfter(bool paused, bool stoppedAtBoss, bool heldByPlayer)
+    {
+        return !paused || stoppedAtBoss || heldByPlayer;
+    }
+
     // Reminders come further and further apart: after 1, 3, 7, 15... minutes.
     inline Then WhilePaused(std::uint32_t pausedMs, std::uint32_t reminded, Players const& players,
                             std::uint32_t giveUpMs, std::uint32_t graceMs)

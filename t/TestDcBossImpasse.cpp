@@ -380,6 +380,14 @@ TEST(DcBossImpasse, WaitsForThePlayerWhoAskedToHold)
     EXPECT_EQ(WhilePaused(700000, 0, {.mayReturn = true, .awayMs = 120000, .asked = true}, 600000, 120000), Then::End);
 }
 
+TEST(DcBossImpasse, APauseAPlayerAskedForIsLookedAfter)
+{
+    EXPECT_TRUE(LooksAfter(false, false, false));
+    EXPECT_TRUE(LooksAfter(true, true, false));
+    EXPECT_TRUE(LooksAfter(true, false, true));
+    EXPECT_FALSE(LooksAfter(true, false, false));  // at a door, or by a game master: as it was
+}
+
 TEST(DcBossImpasse, APlayerWhoLostTheConnectionHasTimeToComeBack)
 {
     EXPECT_EQ(WhilePaused(30000, 0, {.mayReturn = true, .awayMs = 0}, 600000, 120000), Then::Nothing);

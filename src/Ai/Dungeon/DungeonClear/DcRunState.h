@@ -278,10 +278,13 @@ struct DcRunState
     uint32 impasseSinceMs = 0;
     uint32 impasseReminders = 0;
     uint32 impasseAwaySinceMs = 0;  // no player online since (0 = one is)
-    bool impasseHeld = false;       // a player asked to stay paused there
     DcBossImpasse::Clock bossImpasse;
     DcBossImpasse::FightClock bossFight;
     uint32 bossImpasseMs = 0;  // last sample
+    // A player of the group asked for this pause, or to stay in one the run took by
+    // itself: it lasts as long as a player is there. Not set by a game master who
+    // pauses a party of bots.
+    bool heldByPlayer = false;
     std::unordered_set<uint32> givenUp;  // the skipped bosses nobody asked to skip, for the run log;
                                          // kept with the skipped ones. Survives Reset()
 
@@ -953,7 +956,7 @@ struct DcRunState
         impasseSinceMs = 0;
         impasseReminders = 0;
         impasseAwaySinceMs = 0;
-        impasseHeld = false;
+        heldByPlayer = false;
         bossFight = {};
         bossImpasse = {};
     }

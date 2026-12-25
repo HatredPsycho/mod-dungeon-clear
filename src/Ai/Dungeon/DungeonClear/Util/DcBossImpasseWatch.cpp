@@ -230,7 +230,7 @@ namespace
         Player* const bot = ownerAI->GetBot();
         DcBossImpasse::Players players;
         players.here = !ownerAI->GetRealPlayersInGroup().empty();
-        players.asked = run.impasseHeld;
+        players.asked = run.heldByPlayer;
         if (players.here)
             run.impasseAwaySinceMs = 0;
         else
@@ -250,6 +250,12 @@ namespace
                 DcStatusPublisher::SendAddonMessage(ownerAI, "CHAT\t" + run.impasseSaid);
                 break;
             case DcBossImpasse::Then::End:
+                if (!run.impasseAt)
+                {
+                    LOG_INFO("playerbots.dungeonclear", "[DC:{}] paused by a player, none is left", bot->GetName());
+                    End(ownerAI, "Dungeon clear disabled.");
+                    break;
+                }
                 End(ownerAI, "Still stuck at " + run.impasseName + " and nobody answered \xE2\x80\x94 dungeon clear disabled. Type 'dc on' when ready to resume.");
                 break;
             default:
@@ -277,7 +283,7 @@ void DcBossImpasseWatch::Tick(PlayerbotAI* ownerAI)
         return;
     AiObjectContext* const context = ownerAI->GetAiObjectContext();
     DcRunState& run = DcRun::Of(context);
-    if (!run.enabled || (run.paused && !run.impasseAt))
+    if (!run.enabled || !DcBossImpasse::LooksAfter(run.paused, run.impasseAt != 0, run.heldByPlayer))
         return;
     uint32 const now = getMSTime();
     if (run.bossImpasseMs && getMSTimeDiff(run.bossImpasseMs, now) < SAMPLE_MS)

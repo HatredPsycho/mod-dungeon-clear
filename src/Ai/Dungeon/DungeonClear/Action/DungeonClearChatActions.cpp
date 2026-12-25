@@ -665,6 +665,7 @@ void DcActionShared::HandOverRun(PlayerbotAI* from, PlayerbotAI* to)
     bool const paused = DcRun::Of(was).paused;
     std::string const pauseReason = DcRun::Of(was).pauseReason;
     ObjectGuid const pausedDoor = DcRun::Of(was).pausedDoor;
+    bool const heldByPlayer = DcRun::Of(was).heldByPlayer;
     EndQuietly(oldTank, was);
 
     DcRun::Of(now).enabled = true;
@@ -673,6 +674,7 @@ void DcActionShared::HandOverRun(PlayerbotAI* from, PlayerbotAI* to)
     DcRun::Of(now).paused = paused;
     DcRun::Of(now).pauseReason = pauseReason;
     DcRun::Of(now).pausedDoor = pausedDoor;
+    DcRun::Of(now).heldByPlayer = heldByPlayer;
     now->GetValue<std::vector<DungeonBossInfo>>(DcKey::DungeonBosses)->Reset();
     now->GetValue<std::optional<DungeonBossInfo>>(DcKey::NextDungeonBoss)->Reset();
     if (!to->HasStrategy("dungeon clear", BOT_STATE_NON_COMBAT))
@@ -1565,12 +1567,14 @@ bool DcPauseAction::Execute(Event event)
     }
     if ((word == DcAddonDetect::PauseWord::Pause && paused) || (word == DcAddonDetect::PauseWord::Resume && !paused))
     {
-        // The run stopped by itself at a boss it can't get past, and gives up when
-        // nobody answers. Asked to hold, it waits for the players.
-        if (DcRunState& run = DcRun::Of(context); paused && run.impasseAt && !run.impasseHeld)
+        // The run stopped by itself, at a boss it can't get past for example, where it
+        // gives up when nobody answers. Asked to hold, it waits for the players.
+        if (DcRunState& run = DcRun::Of(context);
+            paused && !run.heldByPlayer && !botAI->GetRealPlayersInGroup().empty())
         {
-            run.impasseHeld = true;
-            DcStatusPublisher::SendAddonMessage(botAI, "CHAT\tDungeon clear paused.");
+            run.heldByPlayer = true;
+            if (run.impasseAt)
+                DcStatusPublisher::SendAddonMessage(botAI, "CHAT\tDungeon clear paused.");
         }
         DcActionShared::RefreshStatus(botAI);
         return true;
@@ -1583,6 +1587,7 @@ bool DcPauseAction::Execute(Event event)
         // stops navigating and followers peel off — exactly like dc off — but
         // all boss progress is preserved for resume.
         DcRun::Of(context).paused = true;
+        DcRun::Of(context).heldByPlayer = !botAI->GetRealPlayersInGroup().empty();
         // Record why so the status panel can distinguish a manual pause from the
         // tank auto-pausing on a door it can't open. Read by BuildStatusPayload.
         DcRun::Of(context).pauseReason =
