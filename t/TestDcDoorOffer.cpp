@@ -218,7 +218,8 @@ TEST(DcDoorOffer, WalkingUpToTheDoorDoesNotStartTheWaitOver)
     EXPECT_EQ(offer.Ask(7, 1000, wait), Answer::Wait);
     for (std::uint32_t now = 1500; now <= 15000; now += 500)
         offer.WalkingUp(7, now, 31.0f - static_cast<float>(now) / 1000.0f);
-    EXPECT_EQ(offer.Ask(7, 15500, wait), Answer::Wait);
+    for (std::uint32_t now = 15500; now < 31000; now += 500)
+        EXPECT_EQ(offer.Ask(7, now, wait), Answer::Wait) << now;
     EXPECT_EQ(offer.sinceMs, 1000u);
     EXPECT_EQ(offer.Ask(7, 31000, wait), Answer::Open);
 
