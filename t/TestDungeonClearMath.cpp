@@ -3968,3 +3968,74 @@ TEST(DungeonClearLeaderAssistTest, GroupmateFallbackHasHysteresis)
     // A real round-the-corner distance walks again.
     EXPECT_FALSE(DungeonClearMath::LeaderAssistFallbackYields(15.1f, true, in, out));
 }
+
+namespace
+{
+    // The ladder as it runs for a tank standing at a boss: the assist rung first,
+    // then Advance, whose hold stops the tank whenever the assist gives the tick up.
+    // The mover refuses a second order while the first walk is still under way.
+    struct AssistWalk
+    {
+        bool moving = false;
+        std::uint32_t walkMs = 0;
+        std::uint32_t now = 1000;
+        int stops = 0;
+
+        void Tick(bool assistWanted, bool canWalk = true)
+        {
+            now += 400;
+            bool claimed = false;
+            if (assistWanted)
+            {
+                bool const issued = canWalk && !moving;
+                moving = moving || issued;
+                std::uint32_t const since = walkMs ? now - walkMs : 2000u;
+                claimed = DungeonClearMath::LeaderAssistOwnsTheWalk(issued, moving, since, 2000u);
+                walkMs = claimed ? now : 0u;
+            }
+            if (!claimed)
+            {
+                stops += moving ? 1 : 0;
+                moving = false;
+            }
+        }
+    };
+}
+
+TEST(DungeonClearLeaderAssistTest, TheHoldAtTheBossDoesNotStopTheWalkToAFight)
+{
+    AssistWalk tank;
+    for (int i = 0; i < 20; ++i)
+    {
+        tank.Tick(true);
+        EXPECT_TRUE(tank.moving) << "tick " << i;
+    }
+    EXPECT_EQ(tank.stops, 0);
+}
+
+TEST(DungeonClearLeaderAssistTest, TheHoldTakesOverAsSoonAsTheFightIsDone)
+{
+    AssistWalk tank;
+    tank.Tick(true);
+    tank.Tick(true);
+    tank.Tick(false);
+    EXPECT_FALSE(tank.moving);
+    EXPECT_EQ(tank.stops, 1);
+}
+
+TEST(DungeonClearLeaderAssistTest, OnlyItsOwnWalkIsKept)
+{
+    // Walking to the boss when the call comes: not the assist's walk, so the hold may
+    // stop it, and the next tick is free to turn the tank round.
+    AssistWalk tank;
+    tank.moving = true;
+    tank.Tick(true);
+    EXPECT_FALSE(tank.moving);
+    tank.Tick(true);
+    EXPECT_TRUE(tank.moving);
+
+    // Rooted, or no route: the rung never sits on the tick.
+    EXPECT_FALSE(DungeonClearMath::LeaderAssistOwnsTheWalk(false, false, 0u, 2000u));
+    // An old walk no longer speaks for where the tank is going now.
+    EXPECT_FALSE(DungeonClearMath::LeaderAssistOwnsTheWalk(false, true, 2000u, 2000u));
+}

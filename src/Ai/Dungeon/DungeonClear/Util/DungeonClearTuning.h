@@ -385,6 +385,11 @@ constexpr float DC_LEADER_ASSIST_COLOCATED_RANGE = 5.0f;
 // ladder stalled the run. Wide enough to swallow a follower's trailing lag; a real corner is tens of yards.
 constexpr float DC_LEADER_ASSIST_COLOCATED_RELEASE = 15.0f;
 
+// How long (ms) after its last claimed tick the leader-assist rung still calls the
+// tank's movement its own (DungeonClearMath::LeaderAssistOwnsTheWalk). Renewed every
+// tick it walks, so it only has to outlast the gap between two AI ticks.
+constexpr uint32 DC_LEADER_ASSIST_WALK_MS = 2000;
+
 // Half-width of the capsule around a NO_STOP route leg within which the pull
 // system stands down (DcNoStopZone). Wide enough to cover a raid's natural
 // spread across the corridor and the wobble of a party that has just fought,

@@ -715,6 +715,18 @@ namespace DungeonClearMath
         return memberDist <= colocated || (latchedOnMember && memberDist <= release);
     }
 
+    // Does the leader-assist rung keep the tick after asking for its walk? The mover
+    // refuses to re-issue a walk already under way, so a refusal does not mean the
+    // tank has stopped: handing the tick down then lets Advance's hold at the boss
+    // halt it every other tick. Only the rung's OWN recent walk counts, and only
+    // while the tank is really moving, so a tank going somewhere else, or one that
+    // cannot move at all, is still left to the ladder.
+    inline bool LeaderAssistOwnsTheWalk(bool moveIssued, bool moving,
+                                        std::uint32_t sinceOwnWalkMs, std::uint32_t windowMs)
+    {
+        return moveIssued || (moving && sinceOwnWalkMs < windowMs);
+    }
+
     // "Can this follower attack from where it stands?" for the camp-assist handoff,
     // expressed in the SAME metric the stock reach action enforces.
     //

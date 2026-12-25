@@ -2474,6 +2474,7 @@ bool DungeonClearLeaderAssistAction::Execute(Event /*event*/)
                           "to the driving ladder",
                           bot->GetName(), bestFighterDist,
                           latched ? " (still inside the release band)" : "");
+            _walkMs = 0;
             return false;
         }
         _colocatedFighter.Clear();
@@ -2490,6 +2491,7 @@ bool DungeonClearLeaderAssistAction::Execute(Event /*event*/)
     // combat / the tank rotation close the final gap and hold the pack.
     if (target && bot->IsWithinLOSInMap(target))
     {
+        _walkMs = 0;
         bot->SetSelection(target->GetGUID());
         context->GetValue<Unit*>(DcKey::Stock::CurrentTarget)->Set(target);
         if (!bot->IsInCombat())
@@ -2528,11 +2530,21 @@ bool DungeonClearLeaderAssistAction::Execute(Event /*event*/)
 
     // Report the move's own verdict rather than discarding it. A refused move is a
     // tick this rung did not use, and claiming it anyway is what let the co-located
-    // case above spin forever; the same claim on any other refusal (no path, a
-    // duplicate order) would sit on the ladder just as hard.
-    return DcMoveTo(moveTo->GetMapId(), moveTo->GetPositionX(), moveTo->GetPositionY(),
-                    moveTo->GetPositionZ(), /*idle*/ false, /*react*/ false,
-                    /*normal_only*/ false, /*exact_waypoint*/ false, prio);
+    // case above spin forever; the same claim on a move with no path would sit on
+    // the ladder just as hard.
+    //
+    // The one refusal that is not a wasted tick is "already walking there": give
+    // that tick away and Advance, one rung down, holds at the boss and stops the
+    // tank. It then covered 3.5yd in two seconds beside a boss it had not pulled.
+    bool const moved = DcMoveTo(moveTo->GetMapId(), moveTo->GetPositionX(), moveTo->GetPositionY(),
+                                moveTo->GetPositionZ(), /*idle*/ false, /*react*/ false,
+                                /*normal_only*/ false, /*exact_waypoint*/ false, prio);
+    uint32 const now = getMSTime();
+    uint32 const sinceWalk = _walkMs ? getMSTimeDiff(_walkMs, now) : DC_LEADER_ASSIST_WALK_MS;
+    bool const owns = DungeonClearMath::LeaderAssistOwnsTheWalk(moved, bot->isMoving(), sinceWalk,
+                                                                DC_LEADER_ASSIST_WALK_MS);
+    _walkMs = owns ? (now ? now : 1u) : 0;
+    return owns;
 }
 
 namespace

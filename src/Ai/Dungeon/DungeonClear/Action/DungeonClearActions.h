@@ -1137,6 +1137,10 @@ private:
     // The flagged groupmate the groupmate fallback last yielded beside — the latch
     // half of DC_LEADER_ASSIST_COLOCATED_RELEASE's hysteresis.
     ObjectGuid _colocatedFighter;
+
+    // getMSTime() of the last tick this rung walked the tank, 0 = not walking it.
+    // See DungeonClearMath::LeaderAssistOwnsTheWalk.
+    uint32 _walkMs = 0;
 };
 
 #endif
