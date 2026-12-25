@@ -618,9 +618,10 @@ DungeonClear.BossImpasseGiveUpMinutes = 10
 
 #
 #    DungeonClear.BossImpasseGraceSeconds
-#        How long (seconds) such a paused run, or one a player has paused, is
-#        kept when its last player loses the connection. A player who leaves
-#        the group ends it at once.
+#        How long (seconds) such a paused run is kept when its last player
+#        loses the connection. When a player asked for the pause, it is kept
+#        for ten minutes at least, even with 0 here. A player who leaves the
+#        group ends it at once.
 #
 #        Default: 120
 #

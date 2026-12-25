@@ -289,6 +289,14 @@ namespace DcBossImpasse
         return !paused || stoppedAtBoss || heldByPlayer;
     }
 
+    // How long a paused run waits for its last player to reconnect. The pause that a
+    // player asked for outlasts a crash and the way back into the game.
+    inline std::uint32_t ReconnectMs(std::uint32_t graceMs, bool heldByPlayer)
+    {
+        constexpr std::uint32_t HELD_MS = 600000;
+        return heldByPlayer ? std::max(graceMs, HELD_MS) : graceMs;
+    }
+
     // Reminders come further and further apart: after 1, 3, 7, 15... minutes.
     inline Then WhilePaused(std::uint32_t pausedMs, std::uint32_t reminded, Players const& players,
                             std::uint32_t giveUpMs, std::uint32_t graceMs)

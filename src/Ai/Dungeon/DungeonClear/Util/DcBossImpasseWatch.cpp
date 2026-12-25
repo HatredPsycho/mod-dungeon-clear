@@ -240,7 +240,8 @@ namespace
             players.mayReturn = PlayerMayReturn(bot);
             players.awayMs = getMSTimeDiff(run.impasseAwaySinceMs, now);
         }
-        uint32 const graceMs = DcSettings::GetUInt(bot, "BossImpasseGraceSeconds") * IN_MILLISECONDS;
+        uint32 const graceMs = DcBossImpasse::ReconnectMs(
+            DcSettings::GetUInt(bot, "BossImpasseGraceSeconds") * IN_MILLISECONDS, run.heldByPlayer);
         uint32 const giveUpMs = DcSettings::GetUInt(bot, "BossImpasseGiveUpMinutes") * MINUTE * IN_MILLISECONDS;
         switch (DcBossImpasse::WhilePaused(getMSTimeDiff(run.impasseSinceMs, now), run.impasseReminders, players,
                                            giveUpMs, graceMs))

@@ -388,6 +388,20 @@ TEST(DcBossImpasse, APauseAPlayerAskedForIsLookedAfter)
     EXPECT_FALSE(LooksAfter(true, false, false));  // at a door, or by a game master: as it was
 }
 
+TEST(DcBossImpasse, APauseAPlayerAskedForOutlastsACrash)
+{
+    EXPECT_EQ(ReconnectMs(120000, false), 120000u);
+    EXPECT_EQ(ReconnectMs(0, false), 0u);
+    EXPECT_EQ(ReconnectMs(120000, true), 600000u);
+    EXPECT_EQ(ReconnectMs(0, true), 600000u);
+    EXPECT_EQ(ReconnectMs(900000, true), 900000u);
+
+    std::uint32_t const grace = ReconnectMs(120000, true);
+    EXPECT_EQ(WhilePaused(700000, 0, {.mayReturn = true, .awayMs = 240000, .asked = true}, 600000, grace), Then::Nothing);
+    EXPECT_EQ(WhilePaused(700000, 0, {.mayReturn = true, .awayMs = 600000, .asked = true}, 600000, grace), Then::End);
+    EXPECT_EQ(WhilePaused(700000, 0, {.asked = true}, 600000, grace), Then::End);  // left the group
+}
+
 TEST(DcBossImpasse, APlayerWhoLostTheConnectionHasTimeToComeBack)
 {
     EXPECT_EQ(WhilePaused(30000, 0, {.mayReturn = true, .awayMs = 0}, 600000, 120000), Then::Nothing);
