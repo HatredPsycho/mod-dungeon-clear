@@ -1419,7 +1419,8 @@ DungeonClear.PullCrowdHoldRatio = 0
 #        back to a camp outside the hall and fought there, even one that attacks
 #        the tank before a pull was planned. The tank no longer walks from caster
 #        to caster into the hall, which woke all of it. Other rooms and other
-#        dungeons are not changed. Dynamic pull only.
+#        dungeons are not changed. Bringing back a pack that attacked first
+#        needs the dynamic pull, the default.
 #            0 = no
 #            1 = yes
 #

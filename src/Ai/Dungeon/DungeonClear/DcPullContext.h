@@ -60,6 +60,10 @@ struct DcPullContext
     // --- maneuver geometry ------------------------------------------------
     Position    camp;                            // party hold / drag-back point;
                                                  // (0,0,0) = unset
+    float       roomLegSlowest = 0.0f;           // camp room only: the slowest run
+                                                 // speed (yd/s) read on the drag-back
+                                                 // under way, which sizes its budget.
+                                                 // 0 = none read yet.
     std::vector<Position> breadcrumbs;           // recently-walked trail used to
                                                  // place the camp behind the tank
     float       returnLegStartDist = 0.0f;       // bot->camp distance stamped when
@@ -622,6 +626,15 @@ struct DcPullContext
     // a boxed room (roomCampFight). The tank's camp leash in Engage, the follower
     // hold that survives Engage and the assist stand-downs all key on this.
     bool AnchoredCampFight() const { return scriptedStage >= 0 || roomCampFight; }
+
+    // The camp fight is on: at the camp, or, for a camp room, from the moment a tank
+    // that is slowed on its way back released the party. The party then fights what
+    // comes, and does not run into the room to meet the tank.
+    bool CampFightOn() const
+    {
+        return phase == DcPullPhase::Engage ||
+               (campRoom && partyReleased && phase == DcPullPhase::Returning);
+    }
 
     // The fight will not happen at the camp after all (the tank is held, or the
     // pack cannot follow): a crowded room's hold lets go. A camp box keeps its own.

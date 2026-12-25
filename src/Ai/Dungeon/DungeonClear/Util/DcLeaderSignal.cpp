@@ -1038,12 +1038,12 @@ bool DcLeaderSignal::IsLeaderScriptedPullActive(Player* bot)
 bool DcLeaderSignal::IsLeaderScriptedCampFight(Player* bot)
 {
     DcPullContext const* const pull = LeaderScriptedPull(bot);
-    return pull && pull->phase == DcPullPhase::Engage;
+    return pull && pull->CampFightOn();
 }
 bool DcLeaderSignal::IsLeaderRoomCampFight(Player* bot)
 {
     DcPullContext const* const pull = LeaderScriptedPull(bot);
-    return pull && pull->roomCampFight && pull->phase == DcPullPhase::Engage;
+    return pull && pull->roomCampFight && pull->CampFightOn();
 }
 bool DcLeaderSignal::IsLeaderFightAssistWanted(Player* bot)
 {

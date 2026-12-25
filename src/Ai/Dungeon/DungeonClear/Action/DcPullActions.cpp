@@ -34,6 +34,7 @@
 #include "SharedDefines.h"
 #include "Ai/Dungeon/DungeonClear/DcApproachState.h"
 #include "Ai/Dungeon/DungeonClear/Data/BossPullbackRegistry.h"
+#include "Ai/Dungeon/DungeonClear/Data/CampRoomRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Data/DcEventDoorRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Data/ScriptedPullRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Data/DungeonBossInfo.h"
@@ -593,6 +594,12 @@ namespace
         pull.Transition(p, getMSTime());
     }
 
+    bool DcCampInRoom(Player* bot, Position const& camp)
+    {
+        return CampRoomRegistry::Holds(bot->GetMapId(), camp.GetPositionX(), camp.GetPositionY(),
+                                       camp.GetPositionZ());
+    }
+
     // Latch DcPullContext::roomCampFight for the pull in flight. Runs at the top of
     // both leader drivers and once more right before the drag hands to Engage, so the
     // flag is up before the camp fight whose gates read it — the maneuver trigger
@@ -632,9 +639,11 @@ namespace
             if (campRoom)
             {
                 DC_PULL_INFO("[DC:{}] camp room: this hall is fought from outside -> the fight "
-                             "stays at the camp ({:.1f},{:.1f},{:.1f})", bot->GetName(),
-                             pull.camp.GetPositionX(), pull.camp.GetPositionY(),
-                             pull.camp.GetPositionZ());
+                             "stays at the camp ({:.1f},{:.1f},{:.1f}), {} the hall, {:.1f}yd away",
+                             bot->GetName(), pull.camp.GetPositionX(), pull.camp.GetPositionY(),
+                             pull.camp.GetPositionZ(),
+                             DcCampInRoom(bot, pull.camp) ? "INSIDE" : "outside",
+                             bot->GetExactDist(&pull.camp));
                 return;
             }
             DC_PULL_INFO("[DC:{}] crowded room: {} thirds expected against a ceiling of {} -> the "
@@ -2681,6 +2690,9 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
                     bot->GetExactDist2d(a) < bot->GetExactDist2d(aggressor))
                     aggressor = a;
             }
+            // Nobody may be on the tank yet: a camp room's pack then answers for itself.
+            if (!aggressor)
+                aggressor = DcTargeting::CampRoomFoe(bot);
             if (aggressor)
             {
                 // Same fizzle bookkeeping as a planned pull: if this aggressor
@@ -2757,6 +2769,7 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
         // gate (below) requires at least half of THIS leg covered, and the debounce
         // must start fresh for the new drag.
         pull.returnLegStartDist = bot->GetExactDist(&camp);
+        pull.roomLegSlowest = 0.0f;
         pull.plantTicks = 0;
         // Fresh leg, fresh streak: the pack-cannot-follow debounce must measure THIS
         // drag, never a stale reading carried in from a previous one.
@@ -3126,7 +3139,16 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
                 ? nullptr : ObjectAccessor::GetUnit(*bot, pull.pullTarget))
             legBudgetDist += pulled->GetExactDist(&camp);
     }
-    if (legElapsed > DcPullLegTimeoutMs(pull, legBudgetDist))
+    uint32 legBudgetMs = DcPullLegTimeoutMs(pull, legBudgetDist);
+    if (pull.campRoom)
+    {
+        // The hall's casters slow the tank: give it the time its slowest speed needs.
+        float const speed = bot->GetSpeed(MOVE_RUN);
+        if (pull.roomLegSlowest <= 0.0f || speed < pull.roomLegSlowest)
+            pull.roomLegSlowest = speed;
+        legBudgetMs = std::max(legBudgetMs, DcPullDecision::RoomLegBudgetMs(legBudgetDist, pull.roomLegSlowest));
+    }
+    if (legElapsed > legBudgetMs)
     {
         // Return leg wedged — fight where we are rather than freeze. In a camp room
         // the hold stays, around this spot: going on into the room wakes the rest.
@@ -3136,8 +3158,10 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
             pull.DropCrowdHold();
         DcSetPullPhase(context, DcPullPhase::Engage);
         DC_PULL_INFO("[DC:{}] advanced-pull: return leg wedged at {:.1f}yd from camp "
-                     "after {} ms -> fighting in place",
-                     bot->GetName(), dist, legElapsed);
+                     "after {} ms -> fighting in place{}",
+                     bot->GetName(), dist, legElapsed,
+                     !pull.campRoom ? "" : DcCampInRoom(bot, camp) ? ", INSIDE the hall"
+                                                                   : ", outside the hall");
         return false;
     }
 

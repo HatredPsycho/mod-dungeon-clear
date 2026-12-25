@@ -35,11 +35,12 @@ public:
 private:
     static constexpr CampRoom kRooms[] = {
         // Scholomance, the Blood Steward of Kirtonos' hall at the foot of the first
-        // stairs: some forty spawns, x 161 to 243, y -19 to 54, all at z 115 to 116.
-        // The landing above is at z 128, the floors below at z 105 and under.
+        // stairs: some forty spawns, x 161 to 243, y -19 to 60, all at z 115 to 116.
+        // The landing above is at z 128, the next room (y 75 on) at z 110, the
+        // floors below at z 105 and under.
         // Heroic: the tank walked in with no pull planned, went 40 yards from caster
         // to caster, and 25 to 34 enemies came.
-        { 289, 150.0f, 255.0f, -30.0f, 60.0f, 112.0f, 119.0f },
+        { 289, 150.0f, 255.0f, -30.0f, 66.0f, 112.0f, 119.0f },
     };
 };
 

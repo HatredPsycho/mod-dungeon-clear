@@ -63,6 +63,7 @@
 #include "Timer.h"
 #include "World.h"
 #include "Ai/Dungeon/DungeonClear/Data/DungeonBossInfo.h"
+#include "Ai/Dungeon/DungeonClear/Data/CampRoomRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Data/RoomAggroRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Data/RouteSweepRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Util/ChunkedPathfinder.h"
@@ -1127,7 +1128,8 @@ void DcPullPlanner::UpdateDynamicPullMode(PlayerbotAI* botAI, AiObjectContext* c
 std::optional<Position> DcPullPlanner::ComputeSafeCamp(PlayerbotAI* botAI, Unit* target,
                                                           float setback, float safeRadius,
                                                           float maxDrag,
-                                                          float& clearanceOut, float& dragOut)
+                                                          float& clearanceOut, float& dragOut,
+                                                          bool outsideRoom)
 {
     clearanceOut = std::numeric_limits<float>::max();
     dragOut = 0.0f;
@@ -1137,6 +1139,19 @@ std::optional<Position> DcPullPlanner::ComputeSafeCamp(PlayerbotAI* botAI, Unit*
     if (!bot)
         return std::nullopt;
     AiObjectContext* ctx = botAI->GetAiObjectContext();
+
+    auto const inCampRoom = [bot](Position const& p)
+    {
+        return CampRoomRegistry::Holds(bot->GetMapId(), p.GetPositionX(), p.GetPositionY(),
+                                       p.GetPositionZ());
+    };
+    if (!outsideRoom && DcTargeting::IsOfCampRoom(bot, target))
+        if (std::optional<Position> const camp = ComputeSafeCamp(
+                botAI, target, setback, safeRadius,
+                std::max(maxDrag, DcSettings::GetFloat(bot, "PullRangedMaxDrag")),
+                clearanceOut, dragOut, true);
+            camp && !inCampRoom(*camp))
+            return camp;
 
     // Grouping radius: hostiles this close to the pulled target are its own
     // packmates — they come along to camp anyway, so they don't count against
@@ -1208,8 +1223,10 @@ std::optional<Position> DcPullPlanner::ComputeSafeCamp(PlayerbotAI* botAI, Unit*
                                            DcTargeting::ActiveRoomSkirt(bot, ctx)) +
                                   DcSettings::GetFloat(bot, "RoomAggroPartyMargin");
                 }
-    auto campOffLimits = [campBox, sleeper, sleeperKeep](Position const& p) -> bool
+    auto campOffLimits = [&](Position const& p) -> bool
     {
+        if (outsideRoom && inCampRoom(p))
+            return true;
         if (campBox && !RoomAggroRegistry::InCampBox(*campBox, p.GetPositionX(), p.GetPositionY()))
             return true;
         return sleeper && sleeper->GetExactDist2d(&p) < sleeperKeep;
