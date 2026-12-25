@@ -111,11 +111,12 @@ public:
 
     // Can the tank walk to a fight without waking anything? Way::Clear only with a
     // complete route no longer than DC_LEADER_ASSIST_FAR_WALK, no closed door on it, and
-    // no idle hostile that would see the tank come within its aggro reach. `bossesOnly`
-    // counts sleeping bosses alone. A tank already in reach of one may walk away from
-    // it, not closer. One path, one grid search and a ray per mob beside the route: ask
-    // it on a clock.
-    static DcFarFight::Way FightWay(Player* bot, Unit* to, bool bossesOnly);
+    // no idle hostile that would see the tank come within its aggro reach. For a
+    // `nearFight` a short walk counts sleeping bosses alone, and an enemy a little off
+    // the mesh still has a route; Way::Partial when the route is cut short. A tank
+    // already in reach of a sleeper may walk away from it, not closer. One path, one
+    // grid search and a ray per mob beside the route: ask it on a clock.
+    static DcFarFight::Way FightWay(Player* bot, Unit* to, bool nearFight);
 
     // The trash pack the advanced-pull maneuver should grab, or nullptr. Mirrors
     // the blocking-trash trigger's primary detection (corridor scan along the

@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 #include "G3D/Vector3.h"
@@ -90,6 +91,7 @@ namespace DcFarFight
     {
         Clear,
         NoRoute,
+        Partial,
         TooLong,
         Door,
         Wakes
@@ -97,11 +99,83 @@ namespace DcFarFight
 
     // A fight near the tank but out of its sight: may the tank walk there? Near in a
     // straight line can be a wing of stairs away on foot, right past a sleeping boss.
-    // Without a route the mover decides, as it always did.
+    // Without a mesh the mover decides, as it always did. A route cut short is not
+    // that: it is the longest way of all, and nobody knows where the rest goes.
     inline bool NearFightMayBeWalkedTo(Way way)
     {
         return way == Way::Clear || way == Way::NoRoute;
     }
+
+    // What the path engine made of the way to a near fight.
+    struct Found
+    {
+        bool whole = false;     // reaches the enemy
+        bool cut = false;       // stops at the engine's length limit: no route to look at
+        bool stopsShort = false;  // follows the mesh, but only part of the way
+        float gap = 0.0f;       // from its last point to the enemy
+    };
+
+    // Clear = there is a route to check. An enemy standing a little off the mesh
+    // leaves the route short of it, and that route is as good as whole.
+    inline Way RouteToCheck(Found const& f, float gapAllowed)
+    {
+        if (f.whole)
+            return Way::Clear;
+        if (f.cut)
+            return Way::Partial;
+        if (f.stopsShort)
+            return f.gap <= gapAllowed ? Way::Clear : Way::Partial;
+        return Way::NoRoute;
+    }
+
+    inline float RouteLength(std::vector<G3D::Vector3> const& route)
+    {
+        float walk = 0.0f;
+        for (std::size_t i = 0; i + 1 < route.size(); ++i)
+            walk += (route[i + 1] - route[i]).length();
+        return walk;
+    }
+
+    // Round the corner a pack asleep does not hold the tank back: walking past it to
+    // help is the everyday case. Over a longer walk any sleeper does, as for a far fight.
+    inline bool OnlyBossesCount(bool nearFight, float walk, float shortWalk)
+    {
+        return nearFight && walk < shortWalk;
+    }
+
+    enum class NearStep
+    {
+        Walk,
+        Stand,
+        Yield
+    };
+
+    // The tank may not go to a near fight. Handing the tick back would let the clear
+    // walk on to the next pack and leave the bot to its fight, so the tank stands while
+    // an enemy really is on it, but not for ever: the enemy may never come.
+    class Refusal
+    {
+    public:
+        NearStep Next(bool wayOpen, bool enemyOnBot, std::uint32_t now, std::uint32_t maxMs,
+                      std::uint32_t forgetMs)
+        {
+            if (wayOpen)
+            {
+                _active = false;
+                return NearStep::Walk;
+            }
+            if (!_active || now - _last >= forgetMs)
+                _since = now;
+            _active = true;
+            _last = now;
+            return enemyOnBot && now - _since < maxMs ? NearStep::Stand : NearStep::Yield;
+        }
+
+    private:
+        bool _active = false;
+        std::uint32_t _since = 0;
+        std::uint32_t _last = 0;
+    };
 
     // Walks `route` leg by leg. `doorOnLeg(a, b)` says whether a closed door stands on
     // a leg, `sees(i, point)` whether sleeper i has a line of sight to a point; it is

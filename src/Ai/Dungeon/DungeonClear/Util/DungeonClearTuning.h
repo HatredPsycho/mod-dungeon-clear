@@ -402,6 +402,15 @@ constexpr float DC_LEADER_ASSIST_FAR_WALK = 90.0f;
 // How often "is the way there free?" may be asked, whatever the enemy. It costs a
 // path, a grid search and a few rays, and idle packs move little in half a second.
 constexpr uint32 DC_LEADER_ASSIST_FAR_CHECK_MS = 500;
+// A fight near the tank but out of its sight: up to this walk only a sleeping boss
+// holds the tank back, beyond it any sleeper does.
+constexpr float DC_LEADER_ASSIST_NEAR_SHORT_WALK = 40.0f;
+// A route that ends this close to the enemy leads to it: it stands off the mesh.
+constexpr float DC_LEADER_ASSIST_ROUTE_GAP = 10.0f;
+// How long the tank stands by a fight it may not walk to before the clear goes on,
+// and how long without a refusal before that clock starts again.
+constexpr uint32 DC_LEADER_ASSIST_STAND_MS = 30000;
+constexpr uint32 DC_LEADER_ASSIST_STAND_FORGET_MS = 5000;
 
 // Half-width of the capsule around a NO_STOP route leg within which the pull
 // system stands down (DcNoStopZone). Wide enough to cover a raid's natural

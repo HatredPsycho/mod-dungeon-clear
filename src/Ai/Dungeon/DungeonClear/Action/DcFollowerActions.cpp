@@ -2394,7 +2394,7 @@ bool DungeonClearLeaderAssistAction::Execute(Event /*event*/)
         if (!_farCheckMs || getMSTimeDiff(_farCheckMs, now) >= DC_LEADER_ASSIST_FAR_CHECK_MS)
         {
             _farCheckMs = now ? now : 1u;
-            _farClear = DcTargeting::FightWay(bot, farEnemy, /*bossesOnly*/ false) == DcFarFight::Way::Clear
+            _farClear = DcTargeting::FightWay(bot, farEnemy, /*nearFight*/ false) == DcFarFight::Way::Clear
                             ? farEnemy->GetGUID()
                             : ObjectGuid::Empty;
         }
@@ -2571,23 +2571,25 @@ bool DungeonClearLeaderAssistAction::Execute(Event /*event*/)
     }
 
     // An ordinary assist out of sight: 19yd through a wall was 185yd on foot, and the
-    // first steps woke the boss the tank was waiting at. The pack asleep round the
-    // corner does not count here: walking past it to help is this rung's everyday case.
-    // On a clock whatever the enemy, so that a changing pick does not cost a path a tick.
+    // first steps woke the boss the tank was waiting at. On a clock whatever the enemy,
+    // so that a changing pick does not cost a path a tick.
     if (moveTo != farEnemy && !bot->IsWithinLOSInMap(moveTo))
     {
         uint32 const now = getMSTime();
         if (!_nearCheckMs || getMSTimeDiff(_nearCheckMs, now) >= DC_LEADER_ASSIST_FAR_CHECK_MS)
         {
             _nearCheckMs = now ? now : 1u;
-            _nearWayOpen = DcFarFight::NearFightMayBeWalkedTo(DcTargeting::FightWay(bot, moveTo, /*bossesOnly*/ true));
+            _nearWayOpen = DcFarFight::NearFightMayBeWalkedTo(DcTargeting::FightWay(bot, moveTo, /*nearFight*/ true));
         }
-        if (!_nearWayOpen)
+        DcFarFight::NearStep const step = _nearRefusal.Next(_nearWayOpen, target != nullptr, now, DC_LEADER_ASSIST_STAND_MS,
+                                                            DC_LEADER_ASSIST_STAND_FORGET_MS);
+        if (step != DcFarFight::NearStep::Walk)
         {
-            if (_walkMs)
+            bool const stand = step == DcFarFight::NearStep::Stand;
+            if (_walkMs || (stand && bot->isMoving()))
                 DcMovement::StopBot(bot, DcMovement::Stop::Hold);
             _walkMs = 0;
-            return false;
+            return stand;
         }
     }
 

@@ -477,15 +477,38 @@ namespace
     }
 }
 
-DcFarFight::Way DcTargeting::FightWay(Player* bot, Unit* to, bool bossesOnly)
+DcFarFight::Way DcTargeting::FightWay(Player* bot, Unit* to, bool nearFight)
 {
     if (!bot || !to)
         return DcFarFight::Way::NoRoute;
 
-    Movement::PointsArray route;
-    if (!DcEngageGeometry::ComputeCorridor(bot, to->GetPositionX(), to->GetPositionY(),
-                                           to->GetPositionZ(), route))
-        return DcFarFight::Way::NoRoute;
+    PathGenerator gen(bot);
+    gen.CalculatePath(to->GetPositionX(), to->GetPositionY(), to->GetPositionZ());
+    uint32 const type = gen.GetPathType();
+    Movement::PointsArray const route = gen.GetPath();
+    if (type != PATHFIND_NORMAL)
+    {
+        if (!nearFight)
+            return DcFarFight::Way::NoRoute;
+        // A straight line stands in for the route when the engine gives up, so only a
+        // path that says it follows the mesh may be measured.
+        DcFarFight::Found found;
+        found.cut = (type & PATHFIND_SHORT) != 0;
+        bool const onMesh = !(type & (PATHFIND_NOPATH | PATHFIND_NOT_USING_PATH | PATHFIND_SHORTCUT));
+        found.stopsShort = onMesh && !route.empty() && (type & (PATHFIND_INCOMPLETE | PATHFIND_FARFROMPOLY)) != 0;
+        if (found.stopsShort)
+            found.gap = to->GetExactDist(route.back().x, route.back().y, route.back().z);
+        DcFarFight::Way const kind = DcFarFight::RouteToCheck(found, DC_LEADER_ASSIST_ROUTE_GAP);
+        if (kind != DcFarFight::Way::Clear)
+        {
+            DC_PULL_TRACE("[DC:{}] near fight: {} to {} (path type {}, {:.1f}yd short)", bot->GetName(),
+                          kind == DcFarFight::Way::Partial ? "only part of a way" : "no mesh way",
+                          to->GetName(), type, found.gap);
+            return kind;
+        }
+    }
+    bool const bossesOnly = DcFarFight::OnlyBossesCount(nearFight, DcFarFight::RouteLength(route),
+                                                        DC_LEADER_ASSIST_NEAR_SHORT_WALK);
 
     auto const doors = CollectClosedDoors(bot->GetMap(), bot->GetPositionX(), bot->GetPositionY(),
                                           DC_LEADER_ASSIST_FAR_WALK + DC_DOOR_BAND);
@@ -527,12 +550,14 @@ DcFarFight::Way DcTargeting::FightWay(Player* bot, Unit* to, bool bossesOnly)
         &who);
     if (way == DcFarFight::Way::Wakes)
         DC_PULL_TRACE("[DC:{}] {} fight: the way to {} would wake {} (entry {}) -> staying",
-                      bot->GetName(), bossesOnly ? "near" : "far", to->GetName(), mobs[who]->GetName(),
+                      bot->GetName(), nearFight ? "near" : "far", to->GetName(), mobs[who]->GetName(),
                       mobs[who]->GetEntry());
     else if (way != DcFarFight::Way::Clear)
         DC_PULL_TRACE("[DC:{}] {} fight: no free way to {} ({})", bot->GetName(),
-                      bossesOnly ? "near" : "far", to->GetName(),
-                      way == DcFarFight::Way::Door ? "closed door" : "too long or no route");
+                      nearFight ? "near" : "far", to->GetName(),
+                      way == DcFarFight::Way::Door      ? "closed door"
+                      : way == DcFarFight::Way::TooLong ? "too long"
+                                                        : "no route");
     return way;
 }
 

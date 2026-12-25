@@ -107,7 +107,7 @@ TEST(DcFarFight, NoRouteALongRouteOrADoorKeepsTheTank)
 // Through the wall 19yd, on foot 185yd past the boss: the tank stays where it is.
 TEST(DcFarFight, ANearFightBehindAWallIsWalkedToOnlyByAShortFreeWay)
 {
-    for (Way const way : {Way::TooLong, Way::Door, Way::Wakes})
+    for (Way const way : {Way::Partial, Way::TooLong, Way::Door, Way::Wakes})
         EXPECT_FALSE(NearFightMayBeWalkedTo(way));
     EXPECT_TRUE(NearFightMayBeWalkedTo(Way::Clear));
     // No route: left to the mover, as before.
@@ -117,6 +117,46 @@ TEST(DcFarFight, ANearFightBehindAWallIsWalkedToOnlyByAShortFreeWay)
                                           {60.0f, -20.0f, 0.0f}, {19.0f, 0.0f, 0.0f}};
     EXPECT_FALSE(NearFightMayBeWalkedTo(Check(round, {}, WALK, FLOOR, NoDoor, Sees)));
     EXPECT_TRUE(NearFightMayBeWalkedTo(Check(HALL, {}, WALK, FLOOR, NoDoor, Sees)));
+}
+
+// A route cut at the engine's limit comes back as a straight line to the enemy: a gap
+// of nothing at all, and still the longest way there is.
+TEST(DcFarFight, ARouteCutShortIsNotAMissingRoute)
+{
+    EXPECT_EQ(RouteToCheck({true, false, false, 0.0f}, 10.0f), Way::Clear);
+    EXPECT_EQ(RouteToCheck({false, true, false, 0.0f}, 10.0f), Way::Partial);
+    EXPECT_EQ(RouteToCheck({false, true, true, 0.0f}, 10.0f), Way::Partial);
+    EXPECT_EQ(RouteToCheck({false, false, true, 30.0f}, 10.0f), Way::Partial);
+    EXPECT_EQ(RouteToCheck({false, false, true, 8.0f}, 10.0f), Way::Clear);  // off the mesh by a ledge
+    EXPECT_EQ(RouteToCheck({}, 10.0f), Way::NoRoute);                        // no mesh at all
+}
+
+TEST(DcFarFight, OnlyAShortWalkRoundTheCornerPassesASleepingPack)
+{
+    float const walk = RouteLength({{0.0f, 0.0f, 0.0f}, {3.0f, 4.0f, 0.0f}, {3.0f, 4.0f, 10.0f}});
+    EXPECT_FLOAT_EQ(walk, 15.0f);
+    EXPECT_TRUE(OnlyBossesCount(true, walk, 40.0f));
+    EXPECT_FALSE(OnlyBossesCount(true, 40.0f, 40.0f));
+    EXPECT_FALSE(OnlyBossesCount(false, walk, 40.0f));  // a far fight: every sleeper, always
+}
+
+TEST(DcFarFight, ATankThatMayNotGoStandsByTheFightForAWhile)
+{
+    Refusal r;
+    EXPECT_EQ(r.Next(true, true, 1000, 30000, 5000), NearStep::Walk);
+    EXPECT_EQ(r.Next(false, true, 2000, 30000, 5000), NearStep::Stand);
+    for (uint32_t t = 3000; t < 32000; t += 1000)
+        EXPECT_EQ(r.Next(false, true, t, 30000, 5000), NearStep::Stand);
+    // Long enough: the clear goes on, and stays free to go on.
+    for (uint32_t t = 32000; t < 40000; t += 1000)
+        EXPECT_EQ(r.Next(false, true, t, 30000, 5000), NearStep::Yield);
+    // A combat flag with no enemy behind it holds nobody.
+    EXPECT_EQ(r.Next(false, false, 50000, 30000, 5000), NearStep::Yield);
+    // Another fight, later: a new wait.
+    EXPECT_EQ(r.Next(false, true, 60000, 30000, 5000), NearStep::Stand);
+    // The way opens, and closes again.
+    EXPECT_EQ(r.Next(true, true, 61000, 30000, 5000), NearStep::Walk);
+    EXPECT_EQ(r.Next(false, true, 95000, 30000, 5000), NearStep::Stand);
 }
 
 TEST(DcFarFight, AWayThatClosesStopsTheTankAtOnceAndOnce)
