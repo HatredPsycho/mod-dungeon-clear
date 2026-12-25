@@ -1290,9 +1290,10 @@ bool DungeonClearEngageBossAction::Execute(Event /*event*/)
                                     boss->GetPositionZ(), /*idle*/ false, /*react*/ false,
                                     /*normal_only*/ false, /*exact_waypoint*/ false,
                                     MovementPriority::MOVEMENT_NORMAL);
-        if (moved || bot->isMoving())
+        if (moved || bot->isMoving() || DcMoveDeferred(MovementPriority::MOVEMENT_NORMAL))
         {
-            if (!DcRun::Of(context).Throttled(DcThrottle::BossWalkRefusedLog, 10000))
+            ClearStall(context);
+            if (!DcRun::Of(context).Throttled(DcThrottle::BossStepIntoSightLog, 10000))
                 LOG_INFO("playerbots.dungeonclear",
                          "[DC:{}] engage boss: {} is {:.1f}yd away but out of sight -> stepping in",
                          bot->GetName(), next->name, bot->GetExactDist(boss));
