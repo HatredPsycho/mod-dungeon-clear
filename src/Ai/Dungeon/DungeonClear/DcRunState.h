@@ -24,6 +24,7 @@
 #include "Ai/Dungeon/DungeonClear/Util/DcFarFight.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunProgress.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunWing.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcShutDoor.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcThrottle.h"
 
 // The authoritative, leader-owned state of one dungeon-clear RUN — the run's
@@ -234,6 +235,9 @@ struct DcRunState
 
     // No new pull while an enemy is on a bot (leader-owned). See DcFarFight::PullWait.
     DcFarFight::PullWait partyFightWait;
+
+    // Mobs a stuck tank leaves alone behind a shut door, already in the log.
+    DcShutDoor::Said shutDoorSaid;
 
     // === between-pulls rest wait (leader-owned) ===================================
     // getMSTime() the party, gathered and out of combat, started waiting on an

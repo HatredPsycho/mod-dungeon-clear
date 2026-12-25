@@ -10,6 +10,8 @@
 
 #include "DcDoorIndex.h"
 #include "DcFarFight.h"
+#include "DcShutDoor.h"
+#include "Ai/Dungeon/DungeonClear/Data/DcEventDoorRegistry.h"
 #include "DungeonClearMath.h"
 #include "DungeonClearTuning.h"
 #include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
@@ -159,6 +161,45 @@ namespace
         }
         return false;
     }
+
+    // The shut doors that stop a walk within `radius` of the bot: not the gates the
+    // run deals with from its own side (DcEventDoorRegistry::IsNavigationIgnored).
+    std::vector<DcShutDoor::Door> DoorsInTheWay(Player* bot, float radius)
+    {
+        std::vector<DcShutDoor::Door> doors;
+        for (ObjectGuid const guid : DcDoorIndex::Get(bot->GetMap()))
+        {
+            GameObject* const go = bot->GetMap()->GetGameObject(guid);
+            if (DcEngageGeometry::IsDoorClosed(go) && !DcEventDoorRegistry::IsNavigationIgnored(go->GetEntry()) &&
+                bot->GetExactDist2d(go->GetPositionX(), go->GetPositionY()) <= radius)
+                doors.push_back({go->GetPositionX(), go->GetPositionY(), go->GetPositionZ(), go->GetEntry()});
+        }
+        return doors;
+    }
+
+    DcShutDoor::Door const* DoorOnTheWalk(Player* bot, Unit* to, std::vector<DcShutDoor::Door> const& doors)
+    {
+        if (doors.empty())
+            return nullptr;
+        PathGenerator gen(bot);
+        gen.CalculatePath(to->GetPositionX(), to->GetPositionY(), to->GetPositionZ());
+        bool const followsTheMesh =
+            !(gen.GetPathType() & (PATHFIND_NOPATH | PATHFIND_NOT_USING_PATH | PATHFIND_SHORTCUT));
+        // +2yd: the ray crosses the panel, as in DcEngageGeometry::ClosedDoorBetween.
+        return DcShutDoor::Crossed(gen.GetPath(), followsTheMesh, doors, DC_DOOR_BAND, DC_DOOR_Z_BAND,
+                                   [bot](G3D::Vector3 const& a, G3D::Vector3 const& b)
+                                   {
+                                       return !bot->GetMap()->isInLineOfSight(
+                                           a.x, a.y, a.z + 2.0f, b.x, b.y, b.z + 2.0f, bot->GetPhaseMask(),
+                                           LINEOFSIGHT_CHECK_GOBJECT_ALL, VMAP::ModelIgnoreFlags::Nothing);
+                                   });
+    }
+
+    // How many mobs behind a shut door the stalled fallback looks past before it gives
+    // up: each one costs two paths. Two of them stand together when they see each other
+    // as close as a pack stands.
+    constexpr std::size_t kStalledDoorBudget = 8;
+    constexpr float kSamePackRange = 10.0f;
 
     // Shared candidate evaluation for the corridor-style trash scans. Returns
     // the closest hostile, alive, level-reachable, in-LOS unit whose 2D
@@ -1040,6 +1081,11 @@ Unit* DcTargeting::FindNearestReachableHostile(Player* bot)
     if (!map)
         return nullptr;
 
+    PlayerbotAI* const botAI = GET_PLAYERBOT_AI(bot);
+    DcShutDoor::Said* const said = botAI ? &DcRun::Of(botAI).shutDoorSaid : nullptr;
+    if (said && said->TooSoon(getMSTime()))
+        return nullptr;
+
     // Match the cap PullRequestAction enforces — anything past this gets
     // silently rejected by the pull pipeline, so don't even consider it.
     float const maxPullDistance = DC_PB_CONFIG(ReactDistance, reactDistance) * 3.0f;
@@ -1077,12 +1123,42 @@ Unit* DcTargeting::FindNearestReachableHostile(Player* bot)
     std::sort(candidates.begin(), candidates.end(),
               [](auto const& a, auto const& b) { return a.first < b.first; });
 
-    for (auto const& pair : candidates)
+    // A player cannot follow the tank through a shut door.
+    std::vector<DcShutDoor::Door> const doors = DoorsInTheWay(bot, maxPullDistance + DC_DOOR_BAND);
+    DcShutDoor::Pick const pick = DcShutDoor::Nearest(
+        candidates.size(), kStalledDoorBudget,
+        [&](std::size_t i)
+        {
+            Creature* const c = candidates[i].second;
+            if (!DcEngageGeometry::IsReachable(bot, c->GetPositionX(), c->GetPositionY(), c->GetPositionZ()))
+                return DcShutDoor::Look::NoWay;
+            DcShutDoor::Door const* const door = DoorOnTheWalk(bot, c, doors);
+            if (!door)
+                return DcShutDoor::Look::Free;
+            if (said && said->Mob(c->GetGUID().GetRawValue()))
+            {
+                GameObjectTemplate const* const info = sObjectMgr->GetGameObjectTemplate(door->entry);
+                LOG_INFO("playerbots.dungeonclear",
+                         "[DC:{}] stalled: {} is behind a shut door ({}, entry {}) -> not pulled", bot->GetName(),
+                         c->GetName(), info ? info->name : "?", door->entry);
+            }
+            return DcShutDoor::Look::Shut;
+        },
+        [&](std::size_t i, std::size_t j)
+        {
+            Creature* const a = candidates[i].second;
+            Creature* const b = candidates[j].second;
+            return a->GetDistance(b) <= kSamePackRange && a->IsWithinLOSInMap(b);
+        });
+    if (pick.index < candidates.size())
     {
-        Creature* c = pair.second;
-        if (DcEngageGeometry::IsReachable(bot, c->GetPositionX(), c->GetPositionY(), c->GetPositionZ()))
-            return c;
+        if (said)
+            said->Somebody();
+        return candidates[pick.index].second;
     }
+    if (pick.behind && said && said->Nobody(getMSTime()))
+        LOG_INFO("playerbots.dungeonclear", "[DC:{}] stalled: {} ({} behind shut doors) -> waiting", bot->GetName(),
+                 pick.gaveUp ? "stopped looking for somebody to pull" : "nobody to pull on this side", pick.behind);
     return nullptr;
 }
 
