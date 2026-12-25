@@ -430,6 +430,8 @@ std::string DcLootPolicy::DescribePendingBossLoot(Player* driver, std::vector<Du
         return "";
 
     ItemQualities const threshold = group->GetLootThreshold();
+    LootMethod const method = group->GetLootMethod();
+    bool const rolls = method == GROUP_LOOT || method == NEED_BEFORE_GREED;
     for (auto const& kv : map->GetCreatureBySpawnIdStore())
     {
         Creature* c = kv.second;
@@ -442,6 +444,11 @@ std::string DcLootPolicy::DescribePendingBossLoot(Player* driver, std::vector<Du
         for (LootItem const& item : c->loot.items)
         {
             if (item.is_looted || item.freeforall || item.is_underthreshold)
+                continue;
+            // Opening the corpse starts the rolls, and none is open here: an item
+            // that is free again with no winner was passed by everyone. Nobody is
+            // coming for it, and it can still be picked up after the run.
+            if (rolls && c->loot.loot_type != LOOT_NONE && !item.is_blocked && !item.rollWinnerGUID)
                 continue;
             ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item.itemid);
             if (!proto || proto->Quality < uint32(threshold))
