@@ -403,6 +403,37 @@ TEST(DcBossImpasse, AFlagThatDropsAndComesBackDoesNotStartTheClockAgain)
 }
 
 // A repeatable event is never noted as done. With the boss up, it must not keep the watch away from him.
+// Seen live: the tank's blows land, he never fights back and is healed up between them.
+TEST(DcBossImpasse, ABossHitWithoutFightingBackIsGivenUp)
+{
+    // Seconds until he is given up. Each round he is down to `low`, then back to full.
+    auto const givenUpAfter = [](std::vector<float> const& low, bool fights)
+    {
+        Watched run;
+        run.in.partyFights = run.in.targetFights = fights;
+        for (int i = 0; i < 1200; ++i)
+        {
+            run.in.healthPct = i % 4 == 1 ? low[i / 4 % low.size()] : 100.0f;
+            if (run.For(1) != Why::Nothing)
+                return i;
+        }
+        return -1;
+    };
+    int const seconds = givenUpAfter({98.8f, 98.9f, 97.7f, 98.6f, 99.0f, 97.5f}, false);
+    EXPECT_GE(seconds, 180);
+    EXPECT_LE(seconds, 240);
+    // The same blows in a fight are one: it has its own limits.
+    EXPECT_EQ(givenUpAfter({98.8f, 97.7f}, true), -1);
+
+    // He does go down, a little at a time: nobody gives up on him.
+    Watched run;
+    for (int i = 0; i < 1200; ++i)
+    {
+        run.in.healthPct = 100.0f - i * 0.02f;  // one percent in fifty seconds
+        ASSERT_EQ(run.For(1), Why::Nothing);
+    }
+}
+
 TEST(DcBossImpasse, AnEventThatOpensTheBossDoesNotHideHim)
 {
     EXPECT_FALSE(EventHasTheRun(false, 0, 10808));

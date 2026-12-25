@@ -25,6 +25,10 @@ namespace DcBossImpasse
     // Longer without a sample than this, only this much is counted.
     inline constexpr std::uint32_t MAX_STEP_MS = 2000;
 
+    // A boss who is hit without fighting back heals between two blows, so the same blow
+    // would be progress for ever. Out of a fight only this much below his lowest is.
+    inline constexpr float IDLE_LOSS_PCT = 3.0f;
+
     struct Limits
     {
         std::uint32_t tries = 0;   // fights with him that never hurt him; 0 = no limit
@@ -161,6 +165,7 @@ namespace DcBossImpasse
         std::uint32_t deaths = 0;
         std::uint32_t repeats = 0;
         float healthPct = 100.0f;
+        float idleLowPct = 100.0f;  // his lowest that counted, while he fights nobody
         bool wasAt = false;     // where the tank was before the fight
         bool fighting = false;  // a fight that started from there
         bool seen = false;      // he fought at the last sample
@@ -180,7 +185,8 @@ namespace DcBossImpasse
     inline Why Observe(Clock& clock, Sample const& in, Limits const& limits)
     {
         bool const same = in.target && clock.target == in.target;
-        bool const hurt = in.healthPct < (same ? clock.healthPct : 100.0f);
+        bool const lower = in.healthPct < (same ? clock.healthPct : 100.0f);
+        bool const hurt = lower && (!same || in.targetFights || in.healthPct <= clock.idleLowPct - IDLE_LOSS_PCT);
         if (!same || clock.progress != in.progress || hurt)
         {
             Clock const before = clock;
@@ -189,6 +195,7 @@ namespace DcBossImpasse
             clock.progress = in.progress;
             clock.lastMs = in.now;
             clock.healthPct = in.healthPct;
+            clock.idleLowPct = in.targetFights ? 100.0f : hurt ? in.healthPct : same ? before.idleLowPct : 100.0f;
             clock.deaths = in.deaths;
             clock.repeats = in.repeats;
             clock.wasAt = in.partyFights ? same && before.wasAt : in.atTarget;
@@ -200,6 +207,8 @@ namespace DcBossImpasse
         std::uint32_t const step = std::min(in.now - clock.lastMs, MAX_STEP_MS);
         clock.lastMs = in.now;
         clock.healthPct = in.healthPct;
+        if (in.targetFights)
+            clock.idleLowPct = 100.0f;
         if (clock.tries && in.now - clock.lastTryMs >= TRY_FORGET_MS)
             clock.tries = 0;
 
