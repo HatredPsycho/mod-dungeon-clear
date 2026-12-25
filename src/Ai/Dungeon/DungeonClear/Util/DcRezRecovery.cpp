@@ -527,6 +527,9 @@ namespace
         }
         in.partyEngaged = partyEngaged;
         in.anySurvivorCombatFlagged = anySurvivorCombatFlagged;
+        if (mutate)
+            run.noRezzerSinceMs = DcRezDecision::HoldSince(run.noRezzerSinceMs, now ? now : 1, bot->isDead(),
+                                                           partyEngaged);
         in.noRezzerSinceMs = run.noRezzerSinceMs;
         in.noRezzerQuietSinceMs = run.noRezzerQuietSinceMs;
         in.noRezzerQuietGraceMs = DC_NO_REZZER_QUIET_GRACE_MS;

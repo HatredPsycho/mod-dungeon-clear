@@ -849,3 +849,48 @@ TEST(DcRezDecisionTest, OnlyAPlayerIsLeftStanding)
     EXPECT_FALSE(LeftWithoutRezzer(party));
     EXPECT_FALSE(LeftWithoutRezzer({}));
 }
+
+// The player fights on alone for five minutes, with a gap between two swings now
+// and then: the run is not ended before the fight is over.
+TEST(DcRezDecisionTest, APlayerFightingAloneIsNotCutShort)
+{
+    using DcRezDecision::HoldSince;
+    auto party = BaseParty();
+    for (std::size_t i = 0; i < 4; ++i)
+        party[i].isDead = true;
+
+    Inputs in = BaseInputs();
+    in.noRezzerQuietGraceMs = 12000;
+    in.noRezzerHoldMaxMs = 60000;
+    std::uint32_t const start = in.nowMs, fightEnd = start + 300000;
+    std::uint32_t since = start - 59000;  // the healer died well before the last bot
+    std::uint32_t quiet = 0;
+    auto const tick = [&](std::uint32_t now, bool engaged, bool flagged)
+    {
+        in.nowMs = now;
+        in.partyEngaged = engaged;
+        in.anySurvivorCombatFlagged = flagged;
+        in.noRezzerSinceMs = since = HoldSince(since, now, true, engaged);
+        in.noRezzerQuietSinceMs = quiet;
+        Outcome const outcome = Decide(in, party).outcome;
+        quiet = engaged || flagged ? 0 : quiet ? quiet : now;
+        return outcome;
+    };
+    for (std::uint32_t now = start; now < fightEnd; now += 1000)
+        EXPECT_EQ(tick(now, (now / 1000) % 10 != 3, true), Outcome::Hold) << now;
+
+    // Over: the usual silence, then the run ends.
+    EXPECT_EQ(tick(fightEnd, false, false), Outcome::Hold);
+    EXPECT_EQ(tick(fightEnd + 11000, false, false), Outcome::Hold);
+    EXPECT_EQ(tick(fightEnd + 12000, false, false), Outcome::Disable);
+
+    // A flag that never clears after the fight still meets the ceiling.
+    quiet = 0;
+    since = fightEnd;
+    EXPECT_EQ(tick(fightEnd + 59000, false, true), Outcome::Hold);
+    EXPECT_EQ(tick(fightEnd + 60000, false, true), Outcome::Disable);
+
+    // A living bot keeps the ceiling it had.
+    EXPECT_EQ(HoldSince(1000, 90000, false, true), 1000u);
+    EXPECT_EQ(HoldSince(0, 90000, true, true), 0u);
+}
