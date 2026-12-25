@@ -37,6 +37,7 @@
 #include "TemporarySummon.h"
 #include "CreatureGroups.h"
 #include "GameObject.h"
+#include "GameObjectModel.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
 #include "Group.h"
@@ -520,6 +521,38 @@ namespace
     }
 }
 
+namespace
+{
+    // A shut door the leg a->b goes THROUGH. CollectClosedDoors + SegmentHitsClosedDoor
+    // ask for one within DC_DOOR_BAND, which a door beside the way also answers: next to
+    // the cells of Shadowfang Keep the tank refused a four yard walk to the boss that was
+    // beating its healer. So the door's own model has to be hit. A door without a model
+    // cannot be asked, and still counts by its distance.
+    bool GoesThroughClosedDoor(Player* bot, std::vector<GameObject*> const& doors, G3D::Vector3 const& a,
+                               G3D::Vector3 const& b)
+    {
+        float const length = (b - a).length();
+        for (GameObject* door : doors)
+        {
+            DoorPt const at{door->GetPositionX(), door->GetPositionY(), door->GetPositionZ()};
+            if (!SegmentHitsClosedDoor(Seg2D{a.x, a.y, a.z, b.x, b.y, b.z}, {at}))
+                continue;
+            if (!door->m_model)
+                return true;
+            if (length < 0.01f)
+                continue;
+            // +2yd, as in DcEngageGeometry::ClosedDoorBetween: the panel, not the threshold.
+            G3D::Ray const ray =
+                G3D::Ray::fromOriginAndDirection(a + G3D::Vector3(0.0f, 0.0f, 2.0f), (b - a) / length);
+            float reach = length;
+            if (door->m_model->intersectRay(ray, reach, true, bot->GetPhaseMask(), VMAP::ModelIgnoreFlags::Nothing) &&
+                reach <= length)
+                return true;
+        }
+        return false;
+    }
+}
+
 DcFarFight::Way DcTargeting::FightWay(Player* bot, Unit* to, bool nearFight)
 {
     if (!bot || !to)
@@ -553,8 +586,14 @@ DcFarFight::Way DcTargeting::FightWay(Player* bot, Unit* to, bool nearFight)
     bool const bossesOnly = DcFarFight::OnlyBossesCount(nearFight, DcFarFight::RouteLength(route),
                                                         DC_LEADER_ASSIST_NEAR_SHORT_WALK);
 
-    auto const doors = CollectClosedDoors(bot->GetMap(), bot->GetPositionX(), bot->GetPositionY(),
-                                          DC_LEADER_ASSIST_FAR_WALK + DC_DOOR_BAND);
+    std::vector<GameObject*> doors;
+    for (ObjectGuid const guid : DcDoorIndex::Get(bot->GetMap()))
+    {
+        GameObject* const door = bot->GetMap()->GetGameObject(guid);
+        if (DcEngageGeometry::IsDoorClosed(door) &&
+            bot->GetExactDist2d(door) <= DC_LEADER_ASSIST_FAR_WALK + DC_DOOR_BAND)
+            doors.push_back(door);
+    }
 
     // Every mob whose reach could touch a route of the longest length allowed. 50yd is
     // the core's widest aggro radius plus both reaches, as in
@@ -586,8 +625,8 @@ DcFarFight::Way DcTargeting::FightWay(Player* bot, Unit* to, bool nearFight)
     size_t who = 0;
     DcFarFight::Way const way = DcFarFight::Check(
         route, sleepers, DC_LEADER_ASSIST_FAR_WALK, DC_Z_LEVEL_TOLERANCE,
-        [&doors](G3D::Vector3 const& a, G3D::Vector3 const& b)
-        { return !doors.empty() && SegmentHitsClosedDoor(Seg2D{a.x, a.y, a.z, b.x, b.y, b.z}, doors); },
+        [bot, &doors](G3D::Vector3 const& a, G3D::Vector3 const& b)
+        { return GoesThroughClosedDoor(bot, doors, a, b); },
         // +2yd: the walker's eyes, as in SeesTheWalk.
         [&mobs](size_t i, G3D::Vector3 const& p) { return mobs[i]->IsWithinLOS(p.x, p.y, p.z + 2.0f); },
         &who);
