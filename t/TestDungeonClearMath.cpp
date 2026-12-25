@@ -4039,3 +4039,33 @@ TEST(DungeonClearLeaderAssistTest, OnlyItsOwnWalkIsKept)
     // An old walk no longer speaks for where the tank is going now.
     EXPECT_FALSE(DungeonClearMath::LeaderAssistOwnsTheWalk(false, true, 2000u, 2000u));
 }
+
+TEST(DungeonClearLeaderAssistTest, AFarBotCallsTheTankOnlyWithAnEnemyOnIt)
+{
+    using DungeonClearMath::FarFightCallsTheTank;
+    float const spread = 25.0f, limit = 60.0f;
+    // Two bots fighting 40yd behind a tank that waits at a boss.
+    EXPECT_TRUE(FarFightCallsTheTank(true, true, true, 40.0f, spread, limit));
+    // A combat flag with nothing on the bot.
+    EXPECT_FALSE(FarFightCallsTheTank(true, true, false, 40.0f, spread, limit));
+    EXPECT_FALSE(FarFightCallsTheTank(true, false, true, 40.0f, spread, limit));
+    // Near enough for the ordinary rule, or too far to be of any use.
+    EXPECT_FALSE(FarFightCallsTheTank(true, true, true, 25.0f, spread, limit));
+    EXPECT_TRUE(FarFightCallsTheTank(true, true, true, 60.0f, spread, limit));
+    EXPECT_FALSE(FarFightCallsTheTank(true, true, true, 60.1f, spread, limit));
+    // Not a bot.
+    EXPECT_FALSE(FarFightCallsTheTank(false, true, true, 40.0f, spread, limit));
+}
+
+TEST(DungeonClearLeaderAssistTest, TheWalkToAFarFightWakesNothing)
+{
+    using DungeonClearMath::WalkWakesMob;
+    float const reach = 20.0f;
+    // A pack beside the way: outside its reach, then through it.
+    EXPECT_FALSE(WalkWakesMob(/*closest*/ 21.0f, /*start*/ 35.0f, reach));
+    EXPECT_TRUE(WalkWakesMob(19.0f, 35.0f, reach));
+    // The tank already stands 4yd from the boss: away from it is fine, past it is not.
+    EXPECT_FALSE(WalkWakesMob(4.0f, 4.0f, reach));
+    EXPECT_FALSE(WalkWakesMob(12.0f, 4.0f, reach));
+    EXPECT_TRUE(WalkWakesMob(1.0f, 4.0f, reach));
+}

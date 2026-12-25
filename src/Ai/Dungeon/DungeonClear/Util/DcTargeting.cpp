@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <list>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -473,6 +474,75 @@ namespace
             return false;
         return u->IsWithinLOS(nearest.x, nearest.y, nearest.z + 2.0f);
     }
+}
+
+bool DcTargeting::FarFightWalkIsClear(Player* bot, Unit* enemy)
+{
+    if (!bot || !enemy)
+        return false;
+
+    Movement::PointsArray route;
+    if (!DcEngageGeometry::ComputeCorridor(bot, enemy->GetPositionX(), enemy->GetPositionY(),
+                                           enemy->GetPositionZ(), route))
+        return false;
+
+    auto const doors = CollectClosedDoors(bot->GetMap(), bot->GetPositionX(), bot->GetPositionY(),
+                                          DC_LEADER_ASSIST_FAR_WALK + DC_DOOR_BAND);
+    float walk = 0.0f;
+    for (size_t i = 0; i + 1 < route.size(); ++i)
+    {
+        G3D::Vector3 const& a = route[i];
+        G3D::Vector3 const& b = route[i + 1];
+        walk += (b - a).length();
+        if (walk > DC_LEADER_ASSIST_FAR_WALK)
+            return false;
+        if (!doors.empty() && SegmentHitsClosedDoor(Seg2D{a.x, a.y, a.z, b.x, b.y, b.z}, doors))
+            return false;
+    }
+
+    // Every mob whose reach could touch the route. No point of it is further from the
+    // bot than its length. 50yd is the core's widest aggro radius plus both reaches,
+    // as in DcEngageGeometry::BystanderSpheres.
+    float const margin = DcSettings::GetFloat(bot, "PullEnRouteMargin");
+    float const search = walk + 50.0f + margin;
+    std::list<Creature*> nearby;
+    Acore::AnyUnitInObjectRangeCheck check(bot, search);
+    Acore::CreatureListSearcher<Acore::AnyUnitInObjectRangeCheck> searcher(bot, nearby, check);
+    Cell::VisitObjects(bot, searcher, search);
+
+    Unit* const fought = enemy->GetVictim();
+    for (Creature* c : nearby)
+    {
+        // A mob already in combat has nothing left to wake.
+        if (!c || c == enemy || !c->IsAlive() || c->IsInCombat() || !bot->IsHostileTo(c) ||
+            c->IsCritter() || c->IsTotem() || DcEngageGeometry::IsDisplayedDead(c))
+            continue;
+        float const reach = DcEngageGeometry::AggroReach(bot, c, margin);
+        if (reach <= 0.0f)
+            continue;
+        if (fought && c->GetExactDist2d(fought) < reach && c->IsWithinLOSInMap(fought))
+            continue;
+
+        // Leg by leg, each on its own floor: BystanderSpheres measures height from the
+        // bot, which would drop everything at the far end of a staircase.
+        float const start = bot->GetExactDist2d(c);
+        for (size_t i = 0; i + 1 < route.size(); ++i)
+        {
+            std::vector<G3D::Vector3> const leg{route[i], route[i + 1]};
+            G3D::Vector3 nearest;
+            if (!DungeonClearMath::NearestPointOnPolyline2D(leg, c->GetPositionX(), c->GetPositionY(), nearest) ||
+                std::fabs(nearest.z - c->GetPositionZ()) > DC_Z_LEVEL_TOLERANCE ||
+                !DungeonClearMath::WalkWakesMob(c->GetExactDist2d(nearest.x, nearest.y), start, reach))
+                continue;
+            // +2yd: the walker's eyes, as in SeesTheWalk.
+            if (!c->IsWithinLOS(nearest.x, nearest.y, nearest.z + 2.0f))
+                continue;
+            DC_PULL_TRACE("[DC:{}] far fight: the way to {} would wake {} (entry {}) -> staying",
+                          bot->GetName(), enemy->GetName(), c->GetName(), c->GetEntry());
+            return false;
+        }
+    }
+    return true;
 }
 
 Unit* DcTargeting::FindBlockingTrash(Player* bot,

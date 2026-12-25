@@ -2375,7 +2375,28 @@ bool DungeonClearLeaderAssistAction::Execute(Event /*event*/)
     float bestTargetDist = 0.0f;
     Player* nearestFighter = nullptr;
     float bestFighterDist = 0.0f;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+
+    // Only bots beyond the party spread are fighting: go to the enemy that is on one
+    // of them, if nothing asleep would wake on the way. Otherwise stay, and let the
+    // hold below keep the tank where it is.
+    if (Unit* const farEnemy = DcLeaderSignal::FarFightTarget(bot))
+    {
+        uint32 const now = getMSTime();
+        if (_farFight != farEnemy->GetGUID() || getMSTimeDiff(_farCheckMs, now) >= DC_LEADER_ASSIST_FAR_CHECK_MS)
+        {
+            _farFight = farEnemy->GetGUID();
+            _farCheckMs = now;
+            _farClear = DcTargeting::FarFightWalkIsClear(bot, farEnemy);
+        }
+        if (!_farClear)
+        {
+            _walkMs = 0;
+            return false;
+        }
+        target = farEnemy;
+    }
+
+    for (GroupReference* ref = target ? nullptr : group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
         if (!member || member == bot || !member->IsAlive())

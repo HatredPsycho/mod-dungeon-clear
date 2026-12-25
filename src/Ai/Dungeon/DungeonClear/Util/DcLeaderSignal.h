@@ -248,6 +248,13 @@ public:
     // DungeonClearLeaderAssistTrigger.
     static bool IsLeaderShouldAssistFight(Player* bot);
 
+    // The enemy to walk to when the only bots fighting are further away than
+    // PartyMaxSpread: the nearest living enemy that has such a bot as its target, or
+    // nullptr. Nullptr too while the tank has a fight of its own or anyone near it is
+    // fighting, which the combat latch answers. Real players are not counted, as in
+    // that latch. Whether the way there is free is DcTargeting::FarFightWalkIsClear.
+    static Unit* FarFightTarget(Player* leader);
+
     // True when `bot`'s elected leader is running DYNAMIC pull (pull setting == 2)
     // and is still scouting/deciding the next pack — i.e. out of combat with the
     // pull phase Idle, before it has committed to a Leeroy or an Advanced camp.

@@ -1141,6 +1141,11 @@ private:
     // getMSTime() of the last tick this rung walked the tank, 0 = not walking it.
     // See DungeonClearMath::LeaderAssistOwnsTheWalk.
     uint32 _walkMs = 0;
+
+    // The last answer of DcTargeting::FarFightWalkIsClear, and for which enemy.
+    ObjectGuid _farFight;
+    uint32 _farCheckMs = 0;
+    bool _farClear = false;
 };
 
 #endif

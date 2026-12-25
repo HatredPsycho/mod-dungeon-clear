@@ -55,6 +55,7 @@
 #include "Playerbots.h"
 #include "PlayerbotAI.h"
 #include "Chat.h"
+#include "CombatManager.h"
 #include "ServerFacade.h"
 #include "StringFormat.h"
 #include "Timer.h"
@@ -1337,7 +1338,52 @@ bool DcLeaderSignal::IsLeaderShouldAssistFight(Player* bot)
     // one-tick combat gap can't bounce the tank between assisting and advancing.
     uint32 const latchMs =
         uint32(DcSettings::GetFloat(leader, "PartyCombatLatch") * 1000.0f);
-    return IsPartyEngagedLatched(leader, latchMs);
+    return IsPartyEngagedLatched(leader, latchMs) || FarFightTarget(leader);
+}
+
+Unit* DcLeaderSignal::FarFightTarget(Player* leader)
+{
+    Group* group = leader ? leader->GetGroup() : nullptr;
+    if (!group || leader->GetVictim() || !leader->getAttackers().empty())
+        return nullptr;
+
+    uint32 const latchMs =
+        uint32(DcSettings::GetFloat(leader, "PartyCombatLatch") * 1000.0f);
+    if (IsPartyEngagedLatched(leader, latchMs))
+        return nullptr;
+
+    float const spread = DcSettings::GetFloat(leader, "PartyMaxSpread");
+    Unit* best = nullptr;
+    float bestDist = 0.0f;
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (!member || member == leader || !member->IsAlive() ||
+            member->FindMap() != leader->FindMap())
+            continue;
+
+        for (Unit* const enemy : member->getAttackers())
+        {
+            // Really on this member: alive, a creature, having it as its target, near
+            // enough to matter, and not on its way home.
+            bool const onIt = enemy && enemy->IsInWorld() && enemy->IsAlive() && enemy->ToCreature() &&
+                              enemy->FindMap() == member->FindMap() && enemy->GetVictim() == member &&
+                              !enemy->GetCombatManager().IsInEvadeMode() &&
+                              member->GetExactDist(enemy) <= DC_FIGHT_HOLDER_RADIUS;
+            if (!DungeonClearMath::FarFightCallsTheTank(GET_PLAYERBOT_AI(member) != nullptr,
+                                                        member->IsInCombat(), onIt,
+                                                        leader->GetExactDist2d(member), spread,
+                                                        DC_LEADER_ASSIST_FAR_RANGE) ||
+                !leader->IsValidAttackTarget(enemy))
+                continue;
+            float const dist = leader->GetExactDist2d(enemy);
+            if (best && dist >= bestDist)
+                continue;
+            best = enemy;
+            bestDist = dist;
+        }
+    }
+    return best;
 }
 bool DcLeaderSignal::IsLeaderDynamicScouting(Player* bot)
 {

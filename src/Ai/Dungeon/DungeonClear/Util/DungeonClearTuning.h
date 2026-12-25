@@ -390,6 +390,19 @@ constexpr float DC_LEADER_ASSIST_COLOCATED_RELEASE = 15.0f;
 // tick it walks, so it only has to outlast the gap between two AI ticks.
 constexpr uint32 DC_LEADER_ASSIST_WALK_MS = 2000;
 
+// A bot fighting further away than PartyMaxSpread calls the tank too, but only when
+// an enemy really is on it (DcLeaderSignal::FarFightTarget), and only this far out.
+// The case it answers had two bots fighting 40-44yd behind a tank that waited at a
+// boss. 60yd covers that with some room and is under nine seconds of running; past
+// it the fight is over, one way or the other, before the tank arrives.
+constexpr float DC_LEADER_ASSIST_FAR_RANGE = 60.0f;
+// The same bound on the way there: near in a straight line can be a whole wing of
+// stairs away on foot.
+constexpr float DC_LEADER_ASSIST_FAR_WALK = 90.0f;
+// How long one answer to "is the way there free?" stands. It costs a path, a grid
+// search and a few rays, and idle packs do not move much in half a second.
+constexpr uint32 DC_LEADER_ASSIST_FAR_CHECK_MS = 500;
+
 // Half-width of the capsule around a NO_STOP route leg within which the pull
 // system stands down (DcNoStopZone). Wide enough to cover a raid's natural
 // spread across the corridor and the wobble of a party that has just fought,

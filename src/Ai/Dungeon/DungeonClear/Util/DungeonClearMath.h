@@ -727,6 +727,25 @@ namespace DungeonClearMath
         return moveIssued || (moving && sinceOwnWalkMs < windowMs);
     }
 
+    // May this member's fight call the tank from beyond the party spread? Inside the
+    // spread its combat flag alone is enough (AnyGroupMemberInCombat). Beyond it the
+    // flag is often a leftover, so an enemy must really be on the member.
+    inline bool FarFightCallsTheTank(bool isBot, bool inCombat, bool enemyOnIt, float dist,
+                                     float spread, float farRange)
+    {
+        return isBot && inCombat && enemyOnIt && dist > spread && dist <= farRange;
+    }
+
+    // Would walking a leg wake an idle mob? `closest` is the leg's nearest point to it,
+    // `start` the walker's distance to it before setting off, `reach` its aggro reach.
+    // A walker already inside that reach (the tank holding right at a boss) may walk
+    // away from the mob, never closer to it.
+    inline bool WalkWakesMob(float closest, float start, float reach)
+    {
+        constexpr float kSlack = 1.0f;
+        return closest < (start < reach ? start - kSlack : reach);
+    }
+
     // "Can this follower attack from where it stands?" for the camp-assist handoff,
     // expressed in the SAME metric the stock reach action enforces.
     //
