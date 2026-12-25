@@ -15,6 +15,7 @@
 #include "gtest/gtest.h"
 #include "DcProgressWatchdog.h"
 #include "Ai/Dungeon/DungeonClear/DcApproachState.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcLootPolicy.h"
 
 namespace
 {
@@ -168,6 +169,15 @@ TEST(DcLootWait, AFightStartsItAgain)
     s.lootYieldStartMs = 1000;
     s.NoteFightStarts();
     EXPECT_EQ(s.lootYieldStartMs, 0u);
+}
+
+TEST(DcLootWait, ABossOfTheRunGoesOnTheListOfABotThatLoots)
+{
+    EXPECT_TRUE(DcLootPolicy::ListsBossCorpse(true, false, true, true));
+    EXPECT_FALSE(DcLootPolicy::ListsBossCorpse(false, false, true, true));
+    EXPECT_FALSE(DcLootPolicy::ListsBossCorpse(true, true, true, true));
+    EXPECT_FALSE(DcLootPolicy::ListsBossCorpse(true, false, false, true));
+    EXPECT_FALSE(DcLootPolicy::ListsBossCorpse(true, false, true, false));
 }
 
 // ---- Blocked-state door watchdog (DcApproachState::ObserveDoorStall) ------

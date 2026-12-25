@@ -56,6 +56,9 @@
 #include "World.h"
 #include "Ai/Dungeon/DungeonClear/Data/DungeonBossInfo.h"
 #include "Ai/Dungeon/DungeonClear/Util/ChunkedPathfinder.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcLeaderSignal.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcTargeting.h"
 #include "Ai/Dungeon/DungeonClear/Util/DungeonPathFollower.h"
 #include "Ai/Dungeon/DungeonClear/Util/NavmeshSnap.h"
 #include "Ai/Dungeon/DungeonClear/Value/DungeonClearLiveBossValue.h"
@@ -405,6 +408,49 @@ bool DcLootPolicy::CorpseHasTakeableLoot(Player* bot, Creature* creature, uint32
     // (minQuality 0 == stock "loot everything"); once a floor is set, gold-only
     // corpses are skipped so the floor genuinely cuts the number of stops.
     return loot.gold > 0 && minQuality == 0;
+}
+
+void DcLootPolicy::NoteBossCorpse(Unit* dead)
+{
+    Creature* const boss = dead ? dead->ToCreature() : nullptr;
+    if (!boss || !boss->GetMap()->IsDungeon())
+        return;
+    Group* const group = boss->GetLootRecipientGroup();
+    if (!group)
+        return;
+
+    bool asked = false;
+    bool runOn = false;
+    bool paused = false;
+    bool bossOfTheRun = false;
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* const member = ref->GetSource();
+        PlayerbotAI* const botAI = member && member->FindMap() == boss->GetMap() ? GET_PLAYERBOT_AI(member) : nullptr;
+        if (!botAI)
+            continue;
+        if (!asked)
+        {
+            asked = true;
+            Player* const owner = DcLeaderSignal::FindRunOwner(member);
+            PlayerbotAI* const ownerAI = owner ? GET_PLAYERBOT_AI(owner) : nullptr;
+            if (!ownerAI)
+                return;
+            AiObjectContext* const context = ownerAI->GetAiObjectContext();
+            DcRunState const& run = DcRun::Of(context);
+            runOn = run.enabled;
+            paused = run.paused;
+            bossOfTheRun = runOn && DcTargeting::IsDungeonBossEntry(context, boss->GetEntry());
+        }
+        if (!ListsBossCorpse(runOn, paused, bossOfTheRun, botAI->HasStrategy("loot", BOT_STATE_NON_COMBAT)))
+            continue;
+        if (LootObjectStack* const stack =
+                botAI->GetAiObjectContext()->GetValue<LootObjectStack*>(DcKey::Stock::AvailableLoot)->Get())
+        {
+            stack->Remove(boss->GetGUID());  // an old entry keeps its old time
+            stack->Add(boss->GetGUID());
+        }
+    }
 }
 
 std::string DcLootPolicy::DescribePendingBossLoot(Player* driver, std::vector<DungeonBossInfo> const& bosses)

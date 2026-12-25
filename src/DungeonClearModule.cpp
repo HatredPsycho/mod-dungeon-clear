@@ -140,6 +140,7 @@ constexpr char const* kDungeonClearVersion = "3.7.0";
 #include <unordered_set>
 #endif
 #include "Ai/Dungeon/DungeonClear/Util/DcPlayerbotCompat.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcLootPolicy.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunTravelGuard.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTargeting.h"
 #include "Ai/Dungeon/DungeonClear/Data/DungeonBossInfo.h"
@@ -1096,7 +1097,8 @@ public:
     }
 };
 
-// Deaths are what DcBossImpasseWatch takes for progress at an objective.
+// Deaths are what DcBossImpasseWatch takes for progress at an objective. A boss's puts
+// his corpse on the bots' loot lists.
 class DungeonClearImpasseDeathScript : public UnitScript
 {
 public:
@@ -1104,8 +1106,10 @@ public:
 
     void OnUnitDeath(Unit* unit, Unit* /*killer*/) override
     {
-        if (DcModule::IsEnabled())
-            DcBossImpasseWatch::NoteDeath(unit);
+        if (!DcModule::IsEnabled())
+            return;
+        DcBossImpasseWatch::NoteDeath(unit);
+        DcLootPolicy::NoteBossCorpse(unit);
     }
 };
 
