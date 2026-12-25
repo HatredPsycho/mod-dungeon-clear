@@ -967,6 +967,19 @@ namespace DungeonClearMath
         return !(now >= sinceMs && (now - sinceMs) >= timeoutMs);
     }
 
+    // Call when a pack is on the line, before ShouldKeepAvoidDetour. A new detour
+    // gets a fresh clock only after the line has been free for `quietMs`. The orbit
+    // can clear the line for a moment by stepping aside; Advance then walks the tank
+    // back onto its route, where the same pack is in the way again. Restarted at
+    // every such step, the clock never runs out and the tank paces on the spot.
+    inline void NoteAvoidObstacle(std::uint32_t now, std::uint32_t quietMs,
+                                  std::uint32_t& seenMs, std::uint32_t& sinceMs)
+    {
+        if (seenMs && now >= seenMs && (now - seenMs) >= quietMs)
+            sinceMs = 0;
+        seenMs = now ? now : 1;
+    }
+
     // --- chase leash -------------------------------------------------------
     // What the walk toward a MOVING trash target should do this tick.
     enum class ChaseVerdict : std::uint32_t

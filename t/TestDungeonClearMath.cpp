@@ -2156,6 +2156,41 @@ TEST(DungeonClearAvoidDetourTest, SubEpsilonJitterIsNotProgress)
     EXPECT_FALSE(DungeonClearMath::ShouldKeepAvoidDetour(1000 + timeout, 39.5f, timeout, 1.0f, since, best));
 }
 
+TEST(DungeonClearAvoidDetourTest, SteppingAsideAndBackBurnsTheBudgetToo)
+{
+    std::uint32_t since = 0;
+    std::uint32_t seen = 0;
+    float best = 0.0f;
+    constexpr std::uint32_t timeout = 8000;
+
+    // Every other second the line is free, the tank walks back onto its route and
+    // the pack is in the way again, never any closer.
+    std::uint32_t gaveUpAt = 0;
+    for (std::uint32_t now = 1000; now <= 60000 && !gaveUpAt; now += 2000)
+    {
+        DungeonClearMath::NoteAvoidObstacle(now, timeout, seen, since);
+        if (!DungeonClearMath::ShouldKeepAvoidDetour(now, 40.0f, timeout, 1.0f, since, best))
+            gaveUpAt = now;
+    }
+    EXPECT_EQ(gaveUpAt, 1000u + timeout);
+}
+
+TEST(DungeonClearAvoidDetourTest, ALongFreeLineStartsTheNextDetourAfresh)
+{
+    std::uint32_t since = 0;
+    std::uint32_t seen = 0;
+    float best = 0.0f;
+    constexpr std::uint32_t timeout = 8000;
+
+    DungeonClearMath::NoteAvoidObstacle(1000, timeout, seen, since);
+    ASSERT_TRUE(DungeonClearMath::ShouldKeepAvoidDetour(1000, 40.0f, timeout, 1.0f, since, best));
+
+    // The party rested on the spot: no closer, but nothing was in the way.
+    DungeonClearMath::NoteAvoidObstacle(31000, timeout, seen, since);
+    EXPECT_TRUE(DungeonClearMath::ShouldKeepAvoidDetour(31000, 40.0f, timeout, 1.0f, since, best));
+    EXPECT_EQ(since, 31000u);
+}
+
 TEST(DungeonClearAvoidDetourTest, ZeroTimeoutNeverGivesUp)
 {
     std::uint32_t since = 0;

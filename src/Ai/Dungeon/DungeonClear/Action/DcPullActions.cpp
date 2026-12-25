@@ -981,6 +981,7 @@ bool DungeonClearPullAction::Execute(Event /*event*/)
                     {
                         pull.avoidLegTarget = trash->GetGUID();
                         pull.avoidSinceMs = 0;
+                        pull.avoidSeenMs = 0;
                         pull.avoidBestDist = 0.0f;
                         pull.avoidGaveUp = false;
                     }
@@ -994,12 +995,9 @@ bool DungeonClearPullAction::Execute(Event /*event*/)
                     std::optional<Position> const avoid =
                         DcEngageGeometry::EnRoutePackAvoidPoint(bot, context, trash);
                     if (!avoid)
-                    {
-                        // Line is clear — stop borrowing and let the clock rearm from
-                        // scratch on the next obstacle.
-                        pull.avoidSinceMs = 0;
-                        return false;
-                    }
+                        return false;  // line is clear: the walk is Advance's
+                    DungeonClearMath::NoteAvoidObstacle(now, DC_PULL_AVOID_STALL_MS,
+                                                        pull.avoidSeenMs, pull.avoidSinceMs);
                     if (!DungeonClearMath::ShouldKeepAvoidDetour(
                             now, toTrash, DC_PULL_AVOID_STALL_MS,
                             DC_PULL_AVOID_PROGRESS_YD, pull.avoidSinceMs,

@@ -333,6 +333,8 @@ struct DcPullContext
     uint32      avoidSinceMs   = 0;              // getMSTime() of the last tick that
                                                  // closed real distance; 0 = not
                                                  // borrowing
+    uint32      avoidSeenMs    = 0;              // getMSTime() of the last tick a
+                                                 // pack was on the line; 0 = none
     float       avoidBestDist  = 0.0f;           // closest the tank has been to
                                                  // avoidLegTarget on this detour
     bool        avoidGaveUp    = false;          // the borrow expired for THIS pack:
