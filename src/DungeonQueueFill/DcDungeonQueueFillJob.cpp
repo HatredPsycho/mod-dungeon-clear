@@ -45,6 +45,7 @@
 #include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPartyState.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunWing.h"
+#include "BgQueueFill/DcBgQueueFillManager.h"
 #include "DungeonQueueFill/DcDungeonQueueFillManager.h"
 #include "DungeonQueueFill/DcWorldBotApi.h"
 #include "DungeonQueueFill/DcWorldBotPicker.h"
@@ -1711,6 +1712,10 @@ void DcDungeonQueueFillJob::TickReleasing()
 
         if (slot.world)
             ReturnWorldBot(slot, bot);
+        else if (logout && !ObjectAccessor::FindConnectedPlayer(slot.guid))
+            // Its login may still be on the way: the battleground fill's sweep, which
+            // runs whatever that fill's switch says, keeps it claimed and logs it out.
+            DcBgQueueFillManager::Instance().ReleaseBot(slot.guid, logout, /*force*/ false, _id);
         else
             DcPoolBots::ReleaseBot(slot.guid, bot, logout, "QUEUEFILL", _id);
     }
