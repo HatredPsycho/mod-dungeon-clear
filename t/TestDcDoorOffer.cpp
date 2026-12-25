@@ -156,3 +156,77 @@ TEST(DcDoorOffer, TheTankStaysWhileTheDoorIsOnItsWay)
     offer.Opening(8, 50000);  // another door starts its own time
     EXPECT_TRUE(offer.HoldsTheTank(true, 50000));
 }
+
+// The route is rebuilt every 15 seconds while the tank stands at the door, and a new
+// one can miss it. The door is kept, so the wait goes on: said once, opened once, at
+// 30 seconds.
+TEST(DcDoorOffer, ARouteThatMissesTheDoorDoesNotStartTheWaitOver)
+{
+    constexpr std::uint32_t wait = 30000, start = 1000;
+    constexpr std::uint32_t razorclaw = 3886;
+    DcDoorOffer offer;
+    std::uint32_t openedAt = 0;
+    for (std::uint32_t now = start; now <= start + 70000 && !openedAt; now += 500)
+    {
+        std::uint32_t const in = now - start;
+        bool const routeSeesIt = in < 15000 || (in >= 16000 && in < 28000);
+        if (!routeSeesIt && !offer.StillBlocks(true, now, razorclaw))
+            continue;
+        if (offer.Ask(7, now, wait, razorclaw) == Answer::Open)
+            openedAt = now;
+        else
+            EXPECT_EQ(offer.sinceMs, start) << now;
+    }
+    EXPECT_EQ(openedAt, start + wait);
+    EXPECT_FALSE(offer.StillBlocks(true, openedAt, razorclaw));
+}
+
+TEST(DcDoorOffer, ADoorNoLongerWaitedAtIsLeftToTheRoute)
+{
+    constexpr std::uint32_t razorclaw = 3886, rethilgore = 3914;
+    DcDoorOffer offer;
+    EXPECT_FALSE(offer.StillBlocks(true, 1000, razorclaw));
+    EXPECT_FALSE(offer.StillBlocks(true, 1000, 0));
+
+    offer.Ask(7, 1000, 30000, razorclaw);
+    EXPECT_TRUE(offer.StillBlocks(true, 1500, razorclaw));
+    EXPECT_FALSE(offer.StillBlocks(false, 1500, razorclaw));  // open
+    EXPECT_FALSE(offer.StillBlocks(true, 1500, rethilgore));  // sent elsewhere
+    EXPECT_FALSE(offer.StillBlocks(true, 1001 + DcDoorOffer::FORGET_MS, razorclaw));
+
+    EXPECT_TRUE(offer.Refuse(1500));
+    EXPECT_FALSE(offer.StillBlocks(true, 1500, razorclaw));
+
+    // Uldaman: the seal is on its way, for 40 seconds at most.
+    offer.Opening(9, 20000, razorclaw);
+    EXPECT_TRUE(offer.StillBlocks(true, 20500, razorclaw));
+    offer.Opening(9, 20000 + DcDoorOffer::OPENING_MS, razorclaw);
+    EXPECT_FALSE(offer.StillBlocks(true, 20000 + DcDoorOffer::OPENING_MS, razorclaw));
+
+    // Another door: its own wait.
+    EXPECT_EQ(offer.Ask(8, 90000, 30000, razorclaw), Answer::Wait);
+    EXPECT_EQ(offer.sinceMs, 90000u);
+}
+
+// Said 30 yards from the door, then 14 seconds of walking: the same wait.
+TEST(DcDoorOffer, WalkingUpToTheDoorDoesNotStartTheWaitOver)
+{
+    constexpr std::uint32_t wait = 30000;
+    DcDoorOffer offer;
+    EXPECT_EQ(offer.Ask(7, 1000, wait), Answer::Wait);
+    for (std::uint32_t now = 1500; now <= 15000; now += 500)
+        offer.WalkingUp(7, now);
+    EXPECT_EQ(offer.Ask(7, 15500, wait), Answer::Wait);
+    EXPECT_EQ(offer.sinceMs, 1000u);
+    EXPECT_EQ(offer.Ask(7, 31000, wait), Answer::Open);
+
+    // Another door, a refusal or an offer already forgotten: nothing to keep.
+    EXPECT_EQ(offer.Ask(7, 60000, wait), Answer::Wait);
+    offer.WalkingUp(8, 65000);
+    EXPECT_EQ(offer.seenMs, 60000u);
+    offer.WalkingUp(7, 60001 + DcDoorOffer::FORGET_MS);
+    EXPECT_EQ(offer.seenMs, 60000u);
+    EXPECT_TRUE(offer.Refuse(61000));
+    offer.WalkingUp(7, 62000);
+    EXPECT_FALSE(offer.HoldsTheTank(true, 62000));
+}

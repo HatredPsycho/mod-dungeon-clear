@@ -815,6 +815,17 @@ namespace DcActionShared
         return offer.HoldsTheTank(DcEngageGeometry::IsDoorClosed(door), getMSTime());
     }
 
+    bool OfferedDoorStillBlocks(Player* bot, AiObjectContext* ctx)
+    {
+        DcDoorOffer const& offer = DcRun::Of(ctx).doorOffer;
+        if (!offer.door || !bot->FindMap())
+            return false;
+        std::optional<DungeonBossInfo> const next =
+            ctx->GetValue<std::optional<DungeonBossInfo>>(DcKey::NextDungeonBoss)->Get();
+        GameObject* const door = bot->GetMap()->GetGameObject(ObjectGuid(offer.door));
+        return next && offer.StillBlocks(DcEngageGeometry::IsDoorClosed(door), getMSTime(), next->entry);
+    }
+
     bool PullOwnsTheTank(Player* bot, AiObjectContext* ctx, char const* rung)
     {
         if (!bot || !ctx)

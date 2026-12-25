@@ -276,6 +276,10 @@ namespace DcActionShared
     // what opens it: nothing drives it on until the door is open (DcDoorOffer).
     // The door itself is only looked at twice a second, the other rungs every tick.
     bool DoorOfferHoldsTheTank(Player* bot, AiObjectContext* ctx);
+
+    // The same, and the tank is still on its way to the boss it offered it for: that
+    // door blocks the way even when the route misses it (DcDoorOffer::StillBlocks).
+    bool OfferedDoorStillBlocks(Player* bot, AiObjectContext* ctx);
 }  // namespace DcActionShared
 
 #endif

@@ -3155,7 +3155,7 @@ bool DungeonClearDoorBlockedAction::Execute(Event /*event*/)
                 return true;
             uint32 const seconds = DcSettings::GetUInt(bot, "EventDoorWaitSeconds");
             switch (DcRun::Of(context).doorOffer.Ask(door->GetGUID().GetRawValue(), getMSTime(),
-                                                     seconds * IN_MILLISECONDS))
+                                                     seconds * IN_MILLISECONDS, next ? next->entry : 0))
             {
                 case DcDoorOffer::Answer::Open:
                     return true;
@@ -3262,7 +3262,8 @@ bool DungeonClearDoorBlockedAction::Execute(Event /*event*/)
                 }
                 if (keystone->GetGoState() != GO_STATE_READY)
                 {
-                    DcRun::Of(context).doorOffer.Opening(door->GetGUID().GetRawValue(), getMSTime());
+                    DcRun::Of(context).doorOffer.Opening(door->GetGUID().GetRawValue(), getMSTime(),
+                                                       next ? next->entry : 0);
                     StallDungeonClearForDoor(botAI, waitReason);
                     return true;
                 }
@@ -3501,6 +3502,12 @@ bool DungeonClearDoorBlockedAction::Execute(Event /*event*/)
         EnsureLongPath(bot, context, appr, effectiveTarget);
     }
 
+    // Waiting at the door it offered to open: it stays where it is and keeps the offer
+    // going. The route just rebuilt may not know the door, and walks through it.
+    if (door->GetGUID().GetRawValue() == DcRun::Of(context).doorOffer.door &&
+        bot->IsWithinDistInMap(door, DC_DOOR_USE_RANGE) && DcActionShared::OfferedDoorStillBlocks(bot, context))
+        return parkAndStall(/*atDoor*/ true);
+
     ChunkedPathfinder::Result const& path =
         AI_VALUE(ChunkedPathfinder::Result&, DcKey::LongPath);
     if (!path.reachable || path.segments.empty())
@@ -3565,6 +3572,8 @@ bool DungeonClearDoorBlockedAction::Execute(Event /*event*/)
         DriveGlideToEnd(path, follower, appr, appr.doorWalkInWatch, bot->GetMapId(),
                         "door walk-in");
     char const* outcomeName = "?";
+    if (outcome == GlideOutcome::Moved || outcome == GlideOutcome::Riding)
+        DcRun::Of(context).doorOffer.WalkingUp(door->GetGUID().GetRawValue(), getMSTime());
     switch (outcome)
     {
         case GlideOutcome::Moved:
