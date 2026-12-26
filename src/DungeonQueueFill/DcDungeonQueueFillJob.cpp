@@ -976,6 +976,11 @@ void DcDungeonQueueFillJob::ReturnWorldBot(Slot const& slot, Player* bot)
         // A tank whose player is gone for good still has its run on: the way home is ours.
         DcRunTravelGuard::AllowScope const allow;
 
+        // Ended while it still stands in the dungeon: out in the world nothing would end it.
+        PlayerbotAI* const botAI = GET_PLAYERBOT_AI(bot);
+        if (botAI && DcRun::Of(botAI).enabled)
+            DcActionShared::DisableDungeonClear(botAI, "Dungeon clear disabled.");
+
         // Out of the queue and the group, never logged out.
         DcPoolBots::ReleaseBot(slot.guid, bot, /*logout*/ false, "QUEUEFILL", _id);
 
@@ -984,11 +989,14 @@ void DcDungeonQueueFillJob::ReturnWorldBot(Slot const& slot, Player* bot)
         // back exactly where the fill found it.
         if (bot->IsInWorld() && !bot->IsBeingTeleported() && bot->GetMap() && bot->GetMap()->Instanceable())
         {
-            bot->TeleportTo(slot.homeMap, slot.homeX, slot.homeY, slot.homeZ, slot.homeO);
-            LOG_INFO("playerbots.dungeonclear.queuefill", "QUEUEFILL {} walked world bot {} back home (map {})",
-                     _id, bot->GetName(), slot.homeMap);
+            if (bot->TeleportTo(slot.homeMap, slot.homeX, slot.homeY, slot.homeZ, slot.homeO))
+                LOG_INFO("playerbots.dungeonclear.queuefill", "QUEUEFILL {} walked world bot {} back home (map {})",
+                         _id, bot->GetName(), slot.homeMap);
+            else
+                LOG_WARN("playerbots.dungeonclear.queuefill", "QUEUEFILL {} could not send world bot {} home (map {})",
+                         _id, bot->GetName(), slot.homeMap);
         }
-        if (PlayerbotAI* const botAI = GET_PLAYERBOT_AI(bot))
+        if (botAI)
             botAI->ResetStrategies();
     }
 
