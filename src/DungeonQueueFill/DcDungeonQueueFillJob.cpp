@@ -47,6 +47,7 @@
 #include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPartyState.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcRunTravelGuard.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunWing.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcStatusPublisher.h"
 #include "BgQueueFill/DcBgQueueFillManager.h"
@@ -972,6 +973,9 @@ void DcDungeonQueueFillJob::ReturnWorldBot(Slot const& slot, Player* bot)
 {
     if (bot)
     {
+        // A tank whose player is gone for good still has its run on: the way home is ours.
+        DcRunTravelGuard::AllowScope const allow;
+
         // Out of the queue and the group, never logged out.
         DcPoolBots::ReleaseBot(slot.guid, bot, /*logout*/ false, "QUEUEFILL", _id);
 
