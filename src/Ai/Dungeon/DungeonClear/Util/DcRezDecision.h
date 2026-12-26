@@ -137,7 +137,8 @@ namespace DcRezDecision
         std::uint32_t blockedHoldMaxMs = 0;  // hold this long for it to lift; 0 = don't
         // Raid runs only (0 = off): the run's OWNER (drivesRun) is dead and the block
         // has lasted this long -> Regroup, unless more than half still fights. See the
-        // owner branch inside the block below.
+        // owner branch inside the block below. Its clock is OwnerDownSince's.
+        std::uint32_t ownerDownSinceMs = 0;
         std::uint32_t ownerBlockedRegroupMs = 0;
     };
 
@@ -335,6 +336,27 @@ namespace DcRezDecision
         return sinceMs != 0 && driverDead && partyEngaged ? nowMs : sinceMs;
     }
 
+    // More than half of the raid is alive, and somebody still fights.
+    inline bool RaidFightsOn(std::vector<Member> const& members, bool partyEngaged)
+    {
+        std::size_t dead = 0;
+        for (Member const& m : members)
+            if (m.isDead)
+                ++dead;
+        return partyEngaged && dead * 2 < members.size();
+    }
+
+    // Since when a raid whose dead owner nobody may raise has not been fighting on. The
+    // fight restarts the clock: Arlokk is out of reach for most of a minute at a time,
+    // and one tick with nobody to fight is not the end of it.
+    inline std::uint32_t OwnerDownSince(std::uint32_t sinceMs, std::uint32_t nowMs, bool ownerDownAndBlocked,
+                                        bool raidFightsOn)
+    {
+        if (!ownerDownAndBlocked || raidFightsOn)
+            return 0;
+        return sinceMs ? sinceMs : nowMs ? nowMs : 1;
+    }
+
     // The verdict. Empty roster / no deaths -> None. See the header comment
     // for the election and timeout rules.
     inline Result Decide(Inputs const& in, std::vector<Member> const& members)
@@ -428,10 +450,9 @@ namespace DcRezDecision
             // carry-on, and a dead DPS never ends a raid fight.
             // Nor does his death while more than half of the raid still fights: in
             // Zul'Gurub, 18 of 20 were taken off High Priestess Arlokk that way.
-            bool const raidFightsOn = in.partyEngaged && dead * 2 < total;
-            if (!raidFightsOn && in.regroupOnWipe && in.ownerBlockedRegroupMs != 0 && in.blockedSinceMs != 0 &&
-                in.nowMs >= in.blockedSinceMs &&
-                (in.nowMs - in.blockedSinceMs) >= in.ownerBlockedRegroupMs)
+            if (!RaidFightsOn(members, in.partyEngaged) && in.regroupOnWipe &&
+                in.ownerBlockedRegroupMs != 0 && in.ownerDownSinceMs != 0 && in.nowMs >= in.ownerDownSinceMs &&
+                (in.nowMs - in.ownerDownSinceMs) >= in.ownerBlockedRegroupMs)
             {
                 for (Member const& m : members)
                 {

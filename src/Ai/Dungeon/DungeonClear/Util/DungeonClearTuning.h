@@ -304,8 +304,8 @@ constexpr uint32 DC_REZ_RAID_STALL_MAX_MS = 240000;
 // where it will never lift and every second of holding is spent under fire.
 constexpr uint32 DC_REZ_BLOCKED_HOLD_MAX_MS = 20000;
 
-// Raid only: the run's owner is dead and the instance has refused every resurrect
-// for this long -> entrance regroup (DcRezDecision, owner branch). Long enough for
+// Raid only: the run's owner is dead, the instance refuses every resurrect and the
+// raid has not fought on for this long -> entrance regroup (DcRezDecision, owner branch). Long enough for
 // the survivors to finish a boss that is still winnable (the block lifts with it),
 // short of the 600 s no-progress watchdog. In an MC bench run, the
 // Reflections of Shazzrah kept the encounter IN_PROGRESS for ten minutes.

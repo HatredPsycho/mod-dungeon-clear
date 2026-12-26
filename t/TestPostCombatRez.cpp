@@ -550,6 +550,7 @@ TEST(DcRezDecisionTest, RaidOwnerDownUnderALongBlockRegroups)
     in.partyEngaged = true;  // survivors still swinging at the adds
     in.rezBlocked = true;
     in.blockedSinceMs = in.nowMs - 120000;
+    in.ownerDownSinceMs = in.nowMs - 120000;
     in.blockedHoldMaxMs = 20000;
     in.ownerBlockedRegroupMs = 120000;
     Result const r = Decide(in, party);
@@ -570,6 +571,7 @@ TEST(DcRezDecisionTest, RaidOwnerDownLeavesARaidThatStillFightsAlone)
     in.partyEngaged = true;
     in.rezBlocked = true;
     in.blockedSinceMs = in.nowMs - 300000;
+    in.ownerDownSinceMs = in.nowMs - 300000;
     in.blockedHoldMaxMs = 20000;
     in.ownerBlockedRegroupMs = 120000;
     EXPECT_EQ(Decide(in, party).outcome, Outcome::None);
@@ -577,6 +579,68 @@ TEST(DcRezDecisionTest, RaidOwnerDownLeavesARaidThatStillFightsAlone)
     // Nobody fights any more and the instance still refuses: the entrance.
     in.partyEngaged = false;
     EXPECT_EQ(Decide(in, party).outcome, Outcome::Regroup);
+}
+
+// The same fight tick by tick. Arlokk vanishes, nobody has anything to fight, and the raid
+// is not taken away: two minutes without a fight are asked for, in one piece.
+TEST(DcRezDecisionTest, RaidOwnerDownAsksForTwoQuietMinutes)
+{
+    std::vector<Member> raid(20);
+    for (Member& m : raid)
+        m.isBot = true;
+    raid[0].isDead = raid[1].isDead = true;
+    raid[0].drivesRun = true;
+    Inputs in = BaseInputs();
+    in.regroupOnWipe = true;
+    in.rezBlocked = true;
+    in.blockedSinceMs = 1000;
+    in.blockedHoldMaxMs = 20000;
+    in.ownerBlockedRegroupMs = 120000;
+    auto const at = [&](std::uint32_t now, bool engaged)
+    {
+        in.nowMs = now;
+        in.partyEngaged = engaged;
+        in.ownerDownSinceMs = DcRezDecision::OwnerDownSince(in.ownerDownSinceMs, now, true,
+                                                            DcRezDecision::RaidFightsOn(raid, engaged));
+        return Decide(in, raid).outcome;
+    };
+    // 18 of 20 fight, long past the window.
+    EXPECT_EQ(at(400000, true), Outcome::None);
+    // She vanishes for a minute, then comes back.
+    EXPECT_EQ(at(400100, false), Outcome::None);
+    EXPECT_EQ(at(457000, false), Outcome::None);
+    EXPECT_EQ(at(457100, true), Outcome::None);
+    // The fight is over and the instance still refuses.
+    EXPECT_EQ(at(500000, false), Outcome::None);
+    EXPECT_EQ(at(619999, false), Outcome::None);
+    EXPECT_EQ(at(620000, false), Outcome::Regroup);
+}
+
+// Ten of twenty left is no longer more than half: the clock runs even while they fight.
+TEST(DcRezDecisionTest, RaidOwnerDownWithHalfTheRaidLeftRegroups)
+{
+    std::vector<Member> raid(20);
+    for (std::size_t i = 0; i < 10; ++i)
+        raid[i].isDead = true;
+    raid[0].drivesRun = true;
+    EXPECT_FALSE(DcRezDecision::RaidFightsOn(raid, true));
+    Inputs in = BaseInputs();
+    in.nowMs = 1000000;
+    in.regroupOnWipe = true;
+    in.partyEngaged = true;
+    in.rezBlocked = true;
+    in.blockedSinceMs = in.nowMs - 300000;
+    in.ownerBlockedRegroupMs = 120000;
+    in.ownerDownSinceMs = in.nowMs - 119999;
+    EXPECT_NE(Decide(in, raid).outcome, Outcome::Regroup);
+    in.ownerDownSinceMs = in.nowMs - 120000;
+    EXPECT_EQ(Decide(in, raid).outcome, Outcome::Regroup);
+    raid[9].isDead = false;
+    EXPECT_TRUE(DcRezDecision::RaidFightsOn(raid, true));
+    EXPECT_NE(Decide(in, raid).outcome, Outcome::Regroup);
+
+    // The owner is up again, or the instance allows the spell: no clock.
+    EXPECT_EQ(DcRezDecision::OwnerDownSince(5000, 9000, false, false), 0u);
 }
 
 TEST(DcRezDecisionTest, RaidOwnerDownStandsDownBeforeTheOwnerWindow)
@@ -589,6 +653,7 @@ TEST(DcRezDecisionTest, RaidOwnerDownStandsDownBeforeTheOwnerWindow)
     in.regroupOnWipe = true;
     in.rezBlocked = true;
     in.blockedSinceMs = in.nowMs - 60000;
+    in.ownerDownSinceMs = in.nowMs - 60000;
     in.blockedHoldMaxMs = 20000;
     in.ownerBlockedRegroupMs = 120000;
     Result const r = Decide(in, party);
@@ -606,6 +671,7 @@ TEST(DcRezDecisionTest, RaidDeadNonOwnerUnderALongBlockNeverRegroups)
     in.regroupOnWipe = true;
     in.rezBlocked = true;
     in.blockedSinceMs = in.nowMs - 300000;
+    in.ownerDownSinceMs = in.nowMs - 300000;
     in.blockedHoldMaxMs = 20000;
     in.ownerBlockedRegroupMs = 120000;
     Result const r = Decide(in, party);

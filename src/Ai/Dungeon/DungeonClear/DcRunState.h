@@ -191,6 +191,9 @@ struct DcRunState
     // DcRezDecision.h); 0 = the spell is castable. Cleared the moment the block
     // lifts, so a boss mid-reset gets a fresh wait rather than a stale verdict.
     uint32 rezBlockedSinceMs    = 0;
+    // getMSTime() the raid stopped fighting on without its dead owner, whom the instance
+    // lets nobody raise (DcRezDecision::OwnerDownSince); 0 = not so.
+    uint32 rezOwnerDownSinceMs  = 0;
     // The death-loop bound (DC_REZ_LOOP_*). Deaths are counted per recovery
     // episode (first death -> everyone up again); an episode that reopens within
     // DC_REZ_LOOP_REOPEN_MS of closing keeps the count. ZG, tr-20261030-183848-75:

@@ -342,6 +342,7 @@ namespace
             {
                 run.noRezzerSinceMs = 0;
                 run.noRezzerQuietSinceMs = 0;
+                run.rezOwnerDownSinceMs = 0;
                 if (run.rezEpisodeOpen)
                 {
                     run.rezEpisodeOpen = false;
@@ -470,6 +471,9 @@ namespace
         bool const partyEngaged = AnyMemberEngaged(players);
         if (mutate)
         {
+            run.rezOwnerDownSinceMs =
+                DcRezDecision::OwnerDownSince(run.rezOwnerDownSinceMs, now, rezBlocked && owner->isDead(),
+                                              DcRezDecision::RaidFightsOn(members, partyEngaged));
             if (partyEngaged || rezBlocked || allCorpsesUnsafe || DcKarazhan::ChessIsOn(bot))
                 run.rezPendingSinceMs = 0;
             else if (run.rezPendingSinceMs == 0)
@@ -502,6 +506,7 @@ namespace
             in.wipeFractionPct = DcSettings::GetUInt(bot, "RaidWipeFractionPct");
             in.regroupOnWipe = true;
             in.ownerBlockedRegroupMs = DC_REZ_RAID_OWNER_BLOCKED_MAX_MS;
+            in.ownerDownSinceMs = run.rezOwnerDownSinceMs;
         }
         // Five-man maps that regroup on a FULL wipe like a raid does. The Oculus: an
         // Eregos wipe is the most likely failure in the dungeon, it happens in the
