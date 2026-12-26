@@ -99,7 +99,7 @@ inline constexpr Line LINES[] = {
      "Dungeon Clear en pause.",
      "Dungeon Clear pausiert."},
     {"Dungeon clear was paused while you were offline. Press Resume, or say 'dc pause off', to go on.",
-     "Dungeon Clear s'est mis en pause pendant ta déconnexion. Clique sur Resume, ou dis 'dc pause off', pour repartir.",
+     "Dungeon Clear s'est mis en pause pendant ta déconnexion. Clique sur Reprendre, ou dis 'dc pause off', pour repartir.",
      "Dungeon Clear wurde pausiert, während du offline warst. Klicke auf Resume oder sag 'dc pause off', um weiterzumachen."},
     {"Resumed. Heading to {}.",
      "On repart. Direction : {}.",
