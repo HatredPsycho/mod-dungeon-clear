@@ -167,6 +167,18 @@ namespace DcDungeonQueueFillPlanner
         return setupMs / SETUP_TIMEOUTS_MAX >= stageTimeoutMs;
     }
 
+    // How long the bots of a formed group wait for a player who went offline, as
+    // the bots of any other group do (AiPlayerbot.CoaOrphanGroupReleaseDelay).
+    inline constexpr std::uint32_t PLAYER_AWAY_MS = 300000;
+
+    // The player is offline: do the bots stay? The core keeps an offline player in
+    // a Dungeon Finder group, so they do while the player is still a member. Before the
+    // group is formed there is nothing to come back to.
+    inline bool WaitsForPlayer(bool formed, bool stillMember, std::uint32_t awayMs)
+    {
+        return formed && stillMember && awayMs < PLAYER_AWAY_MS;
+    }
+
     // Whether a fill may open, by DungeonQueueFill.Enable and
     // DungeonQueueFill.MaxHumansOnline:
     //   Enable = 1           -> always on, however many players are online;

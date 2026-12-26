@@ -16,6 +16,7 @@
 
 #include "GameTime.h"
 #include "Group.h"
+#include "GroupMgr.h"
 #include "Guild.h"
 #include "GuildMgr.h"
 #include "LFGMgr.h"
@@ -145,6 +146,19 @@ Player* DcDungeonQueueFillJob::FindPlayer() const
     return ObjectAccessor::FindConnectedPlayer(_playerGuid);
 }
 
+bool DcDungeonQueueFillJob::PlayerInFormedGroup() const
+{
+    Group const* const grp =
+        _formedGroupGuid ? sGroupMgr->GetGroupByGUID(_formedGroupGuid.GetCounter()) : nullptr;
+    return grp && grp->IsMember(_playerGuid);
+}
+
+void DcDungeonQueueFillJob::OnPlayerLogout()
+{
+    if (_stage != Stage::Formed)
+        Release("player logged out");
+}
+
 void DcDungeonQueueFillJob::EnterStage(Stage s)
 {
     _stage = s;
@@ -171,11 +185,27 @@ void DcDungeonQueueFillJob::Tick(std::uint32_t diff)
     _totalMs += diff;
 
     // The player is the whole point of the fill: without them there is no
-    // party to complete and no proposal our bots could legally be in.
+    // party to complete and no proposal our bots could legally be in. Once the
+    // group is formed, a lost connection gets time to come back.
     if (_stage != Stage::Releasing && !FindPlayer())
     {
-        Release("player logged out");
+        if (!DcDungeonQueueFillPlanner::WaitsForPlayer(_stage == Stage::Formed, PlayerInFormedGroup(), _playerAwayMs))
+        {
+            Release("player logged out");
+            return;
+        }
+        if (!_playerAwayMs)
+            LOG_INFO("playerbots.dungeonclear.queuefill",
+                     "QUEUEFILL {} {} went offline, the bots wait up to {}s", _id, _playerName,
+                     DcDungeonQueueFillPlanner::PLAYER_AWAY_MS / 1000);
+        _playerAwayMs += std::max<std::uint32_t>(diff, 1);
         return;
+    }
+    if (_playerAwayMs)
+    {
+        LOG_INFO("playerbots.dungeonclear.queuefill", "QUEUEFILL {} {} is back after {}s", _id, _playerName,
+                 _playerAwayMs / 1000);
+        _playerAwayMs = 0;
     }
 
     // Setup can take a few seconds, and the player is free to change their

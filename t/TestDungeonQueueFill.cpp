@@ -779,6 +779,18 @@ TEST(DcDungeonQueueFillPlanner, SetupIsBoundedRedrawsIncluded)
     EXPECT_TRUE(SetupTookTooLong(360000, 60000));
 }
 
+TEST(DcDungeonQueueFillPlanner, BotsWaitForAnOfflinePlayerOfAFormedGroup)
+{
+    EXPECT_TRUE(WaitsForPlayer(/*formed*/ true, /*stillMember*/ true, 0));
+    EXPECT_TRUE(WaitsForPlayer(true, true, PLAYER_AWAY_MS - 1));
+    EXPECT_FALSE(WaitsForPlayer(true, true, PLAYER_AWAY_MS));
+    // Put out of the group, or the group is gone: nobody comes back to it.
+    EXPECT_FALSE(WaitsForPlayer(true, /*stillMember*/ false, 0));
+    // Still in the queue: released at once.
+    EXPECT_FALSE(WaitsForPlayer(/*formed*/ false, false, 0));
+    EXPECT_FALSE(WaitsForPlayer(false, true, 0));
+}
+
 TEST(DcDungeonQueueFillPlanner, PickCoaCandidateReplaysFromItsSeed)
 {
     std::vector<std::uint8_t> const classes = {12, 13, 14, 15, 16, 17};

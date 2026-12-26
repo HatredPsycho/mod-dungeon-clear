@@ -137,6 +137,9 @@ public:
     void Release(std::string const& reason, bool notifyPlayer = false,
                  std::string const& playerReason = {});
 
+    // The player went offline. A formed group is left to Tick, which waits for them.
+    void OnPlayerLogout();
+
     std::string StatusLine() const;
 
 private:
@@ -240,6 +243,8 @@ private:
     std::uint32_t _gearIlvl = 0;
 
     Player* FindPlayer() const;
+    // Are they still a member of the group this fill formed? Asked of the group, as they may be offline.
+    bool PlayerInFormedGroup() const;
 
     // Every member of the queuing side, with the role mask LFGMgr recorded for
     // them. One entry (the player) for a solo queue.
@@ -330,6 +335,7 @@ private:
     Stage _stage = Stage::Observed;
     std::uint32_t _stageMs = 0;
     std::uint32_t _totalMs = 0;
+    std::uint32_t _playerAwayMs = 0;  // how long the player has been offline, 0 while online
     std::uint32_t _setupMs = 0;  // spent setting the bots up, every redraw included
     bool _queueRefused = false;  // a bot was swapped because the queue would not have it
     std::string _releaseReason;
