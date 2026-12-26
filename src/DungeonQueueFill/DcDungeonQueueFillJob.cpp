@@ -201,7 +201,7 @@ void DcDungeonQueueFillJob::Tick(std::uint32_t diff)
         _playerAwayMs += std::max<std::uint32_t>(diff, 1);
         return;
     }
-    if (_playerAwayMs)
+    if (_stage != Stage::Releasing && _playerAwayMs)
     {
         LOG_INFO("playerbots.dungeonclear.queuefill", "QUEUEFILL {} {} is back after {}s", _id, _playerName,
                  _playerAwayMs / 1000);
