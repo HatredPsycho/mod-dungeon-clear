@@ -19,6 +19,7 @@
 
 class Group;
 class Player;
+class PlayerbotAI;
 
 // One RDF instant-fill attempt, as a timeout-bounded state machine.
 //
