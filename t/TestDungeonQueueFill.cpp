@@ -791,6 +791,15 @@ TEST(DcDungeonQueueFillPlanner, BotsWaitForAnOfflinePlayerOfAFormedGroup)
     EXPECT_FALSE(WaitsForPlayer(false, true, 0));
 }
 
+TEST(DcDungeonQueueFillPlanner, TheRunIsHeldOnceWhileNobodyIsOnline)
+{
+    EXPECT_TRUE(HoldsTheRun(/*anyPlayerOnline*/ false, /*alreadyHeld*/ false));
+    EXPECT_FALSE(HoldsTheRun(false, true));
+    // Another player of the group is still there: the run is theirs.
+    EXPECT_FALSE(HoldsTheRun(true, false));
+    EXPECT_FALSE(HoldsTheRun(true, true));
+}
+
 TEST(DcDungeonQueueFillPlanner, PickCoaCandidateReplaysFromItsSeed)
 {
     std::vector<std::uint8_t> const classes = {12, 13, 14, 15, 16, 17};

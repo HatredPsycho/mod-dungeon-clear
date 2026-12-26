@@ -179,6 +179,13 @@ namespace DcDungeonQueueFillPlanner
         return formed && stillMember && awayMs < PLAYER_AWAY_MS;
     }
 
+    // While the bots wait, is the run to be held now? Only with no other player online
+    // to go on with, and once: a player who comes back may have resumed it.
+    inline bool HoldsTheRun(bool anyPlayerOnline, bool alreadyHeld)
+    {
+        return !anyPlayerOnline && !alreadyHeld;
+    }
+
     // Whether a fill may open, by DungeonQueueFill.Enable and
     // DungeonQueueFill.MaxHumansOnline:
     //   Enable = 1           -> always on, however many players are online;

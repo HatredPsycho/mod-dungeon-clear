@@ -245,6 +245,10 @@ private:
     Player* FindPlayer() const;
     // Are they still a member of the group this fill formed? Asked of the group, as they may be offline.
     bool PlayerInFormedGroup() const;
+    // The bot of ours that owns a dungeon clear run, or nullptr.
+    PlayerbotAI* RunOwner() const;
+    // The player is offline and the bots wait: hold the run when nobody else is online.
+    void HoldRunWhileAway();
 
     // Every member of the queuing side, with the role mask LFGMgr recorded for
     // them. One entry (the player) for a solo queue.
@@ -336,6 +340,7 @@ private:
     std::uint32_t _stageMs = 0;
     std::uint32_t _totalMs = 0;
     std::uint32_t _playerAwayMs = 0;  // how long the player has been offline, 0 while online
+    bool _runHeld = false;            // the run was held for that absence
     std::uint32_t _setupMs = 0;  // spent setting the bots up, every redraw included
     bool _queueRefused = false;  // a bot was swapped because the queue would not have it
     std::string _releaseReason;

@@ -693,6 +693,37 @@ void DcActionShared::HandOverRun(PlayerbotAI* from, PlayerbotAI* to)
     RefreshStatus(to);
 }
 
+namespace
+{
+    constexpr char const* PAUSED_OFFLINE = "paused while you were offline";
+}
+
+void DcActionShared::PauseOffline(PlayerbotAI* botAI)
+{
+    Player* const bot = botAI->GetBot();
+    AiObjectContext* const context = botAI->GetAiObjectContext();
+    DcRunState& run = DcRun::Of(context);
+    // Stopped at a door, the run would go on by itself once it opens: that one is held too.
+    if (!run.enabled || (run.paused && run.pausedDoor.IsEmpty()))
+        return;
+
+    run.paused = true;
+    run.heldByPlayer = false;
+    run.pausedDoor = ObjectGuid::Empty;
+    run.pauseReason = PAUSED_OFFLINE;
+    ResetPullTransient(context);
+    if (!bot->IsInCombat())
+        HaltAllMovement(bot);
+    LOG_INFO("playerbots.dungeonclear", "[DC:{}] paused, no player is online", bot->GetName());
+    RefreshStatus(botAI);
+}
+
+bool DcActionShared::PausedOffline(PlayerbotAI* botAI)
+{
+    DcRunState const& run = DcRun::Of(botAI);
+    return run.enabled && run.paused && run.pauseReason == PAUSED_OFFLINE;
+}
+
 bool DcOffAction::Execute(Event event)
 {
     if (!IsAuthorized(bot, event))

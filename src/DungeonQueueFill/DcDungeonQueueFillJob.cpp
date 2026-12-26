@@ -42,9 +42,11 @@
 
 #include "DcStrategyGate.h"
 
+#include "Ai/Dungeon/DungeonClear/Action/DcActionShared.h"
 #include "Ai/Dungeon/DungeonClear/Data/DungeonWingRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPartyState.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunWing.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcStatusPublisher.h"
 #include "BgQueueFill/DcBgQueueFillManager.h"
@@ -153,6 +155,29 @@ bool DcDungeonQueueFillJob::PlayerInFormedGroup() const
     return grp && grp->IsMember(_playerGuid);
 }
 
+PlayerbotAI* DcDungeonQueueFillJob::RunOwner() const
+{
+    for (Slot const& slot : _slots)
+    {
+        Player* const bot = ObjectAccessor::FindPlayer(slot.guid);
+        PlayerbotAI* const botAI = bot ? GET_PLAYERBOT_AI(bot) : nullptr;
+        if (botAI && DcRun::Of(botAI).enabled)
+            return botAI;
+    }
+    return nullptr;
+}
+
+void DcDungeonQueueFillJob::HoldRunWhileAway()
+{
+    PlayerbotAI* const owner = RunOwner();
+    if (!owner)
+        return;
+    bool const anyPlayerOnline = !owner->GetRealPlayersInGroup().empty();
+    if (DcDungeonQueueFillPlanner::HoldsTheRun(anyPlayerOnline, _runHeld))
+        DcActionShared::PauseOffline(owner);
+    _runHeld = !anyPlayerOnline;
+}
+
 void DcDungeonQueueFillJob::OnPlayerLogout()
 {
     if (_stage != Stage::Formed)
@@ -199,6 +224,7 @@ void DcDungeonQueueFillJob::Tick(std::uint32_t diff)
                      "QUEUEFILL {} {} went offline, the bots wait up to {}s", _id, _playerName,
                      DcDungeonQueueFillPlanner::PLAYER_AWAY_MS / 1000);
         _playerAwayMs += std::max<std::uint32_t>(diff, 1);
+        HoldRunWhileAway();
         return;
     }
     if (_stage != Stage::Releasing && _playerAwayMs)
@@ -206,6 +232,12 @@ void DcDungeonQueueFillJob::Tick(std::uint32_t diff)
         LOG_INFO("playerbots.dungeonclear.queuefill", "QUEUEFILL {} {} is back after {}s", _id, _playerName,
                  _playerAwayMs / 1000);
         _playerAwayMs = 0;
+        _runHeld = false;
+        if (PlayerbotAI* const owner = RunOwner(); owner && DcActionShared::PausedOffline(owner))
+            ChatHandler(FindPlayer()->GetSession())
+                .SendSysMessage(DcStatusPublisher::ForPlayer(
+                    FindPlayer(),
+                    "Dungeon clear was paused while you were offline. Press Resume, or say 'dc pause off', to go on."));
     }
 
     // Setup can take a few seconds, and the player is free to change their

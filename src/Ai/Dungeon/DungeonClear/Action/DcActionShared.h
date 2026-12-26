@@ -185,6 +185,12 @@ namespace DcActionShared
     // `to` goes on with the run of `from`: same bosses left, skipped or picked, same pull setting.
     void HandOverRun(PlayerbotAI* from, PlayerbotAI* to);
 
+    // Hold the run while its players are offline: the same hold as `dc pause on`, which
+    // needs a player to ask. The fight at hand is finished first. A run already held keeps
+    // its own reason. PausedOffline: is that the reason it is held for?
+    void PauseOffline(PlayerbotAI* botAI);
+    bool PausedOffline(PlayerbotAI* botAI);
+
     // Whether a player standing at this door could open it by hand.
     bool CanOpenDoorByHand(Player* bot, GameObject* door);
 
