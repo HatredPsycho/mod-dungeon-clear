@@ -1495,7 +1495,12 @@ std::optional<Position> DcPullPlanner::ComputeSafeCamp(PlayerbotAI* botAI, Unit*
             // but on the far side of a wall / on another level. Only keep it if a
             // complete generated path reaches it, so the move never straight-lines
             // through the geometry in between — and never across/into a shut door.
-            if (campOffLimits(cand) || !IsNavReachable(bot, cand) ||
+            // Nor a path that is not short: in Shadowfang Keep a camp 21yd away stood
+            // behind the courtyard wall, and the tank walked to it around the castle
+            // with every pack it passed.
+            if (campOffLimits(cand) ||
+                !DcEngageGeometry::IsNavReachableWithin(bot, cand, DC_VACATE_DETOUR_RATIO,
+                                                        DC_VACATE_DETOUR_SLACK) ||
                 CampBlockedByDoor(bot, cand) || CampInHazard(bot, live, cand) ||
                 CampOverZoneLine(bot, cand))
                 continue;
