@@ -2162,7 +2162,9 @@ DungeonClearAdvanceAction::Step DungeonClearAdvanceAction::DoOffLineRejoin(Advan
     // the tank on the upper tier with no way down to the Disciple, the party was
     // then rescued up to it, and the escort never started (tr-20261107-120812-102;
     // WC's no_progress at the escort since 28/10).
-    if (DungeonPathFollower::FellThroughFloor(bot->GetPositionZ(), hop.point.z) &&
+    if (DungeonPathFollower::FellThroughFloorNear(bot->GetPositionX(), bot->GetPositionY(),
+                                                  bot->GetPositionZ(), hop.point.x,
+                                                  hop.point.y, hop.point.z) &&
         !bot->GetVehicle() && DC_ALLOW_RECOVERY_MOVES && !DcHandsOn::Drives(bot) &&
         RouteIsForCurrentTarget(st.appr, st.next))
     {
