@@ -136,7 +136,7 @@ namespace DcRezDecision
         std::uint32_t blockedSinceMs = 0;    // getMSTime() the block was first seen
         std::uint32_t blockedHoldMaxMs = 0;  // hold this long for it to lift; 0 = don't
         // Raid runs only (0 = off): the run's OWNER (drivesRun) is dead and the block
-        // has lasted this long -> Regroup, even with survivors still fighting. See the
+        // has lasted this long -> Regroup, unless more than half still fights. See the
         // owner branch inside the block below.
         std::uint32_t ownerBlockedRegroupMs = 0;
     };
@@ -426,7 +426,10 @@ namespace DcRezDecision
             // it as the wipe it is: the entrance regroup revives everyone and the run
             // continues. Owner-only and raid-only: a five-man keeps the short-handed
             // carry-on, and a dead DPS never ends a raid fight.
-            if (in.regroupOnWipe && in.ownerBlockedRegroupMs != 0 && in.blockedSinceMs != 0 &&
+            // Nor does his death while more than half of the raid still fights: in
+            // Zul'Gurub, 18 of 20 were taken off High Priestess Arlokk that way.
+            bool const raidFightsOn = in.partyEngaged && dead * 2 < total;
+            if (!raidFightsOn && in.regroupOnWipe && in.ownerBlockedRegroupMs != 0 && in.blockedSinceMs != 0 &&
                 in.nowMs >= in.blockedSinceMs &&
                 (in.nowMs - in.blockedSinceMs) >= in.ownerBlockedRegroupMs)
             {

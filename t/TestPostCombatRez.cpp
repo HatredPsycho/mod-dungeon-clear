@@ -540,7 +540,9 @@ TEST(DcRezDecisionTest, BlockedWithNoWaitConfiguredStandsDownImmediately)
 TEST(DcRezDecisionTest, RaidOwnerDownUnderALongBlockRegroups)
 {
     auto party = BaseParty();
-    party[0].isDead = true;
+    for (Member& m : party)
+        m.isDead = true;
+    party.back().isDead = false;
     party[0].drivesRun = true;
     Inputs in = BaseInputs();
     in.nowMs = 1000000;  // a block older than BaseInputs' 100 s clock (uint32: no underflow)
@@ -553,6 +555,28 @@ TEST(DcRezDecisionTest, RaidOwnerDownUnderALongBlockRegroups)
     Result const r = Decide(in, party);
     EXPECT_EQ(r.outcome, Outcome::Regroup);
     EXPECT_EQ(r.reason, Reason::Wipe);
+}
+
+// Zul'Gurub: the tank died on High Priestess Arlokk and 18 of 20 fought on. They were
+// taken to the entrance out of a fight they could still win.
+TEST(DcRezDecisionTest, RaidOwnerDownLeavesARaidThatStillFightsAlone)
+{
+    auto party = BaseParty();
+    party[0].isDead = true;
+    party[0].drivesRun = true;
+    Inputs in = BaseInputs();
+    in.nowMs = 1000000;
+    in.regroupOnWipe = true;
+    in.partyEngaged = true;
+    in.rezBlocked = true;
+    in.blockedSinceMs = in.nowMs - 300000;
+    in.blockedHoldMaxMs = 20000;
+    in.ownerBlockedRegroupMs = 120000;
+    EXPECT_EQ(Decide(in, party).outcome, Outcome::None);
+
+    // Nobody fights any more and the instance still refuses: the entrance.
+    in.partyEngaged = false;
+    EXPECT_EQ(Decide(in, party).outcome, Outcome::Regroup);
 }
 
 TEST(DcRezDecisionTest, RaidOwnerDownStandsDownBeforeTheOwnerWindow)
