@@ -39,6 +39,7 @@ namespace
             RegisterSunkenTempleRoster(t);
             RegisterRazorfenDownsRoster(t);
             RegisterRazorfenKraulRoster(t);
+            RegisterGnomereganRoster(t);
             RegisterZulFarrakRoster(t);
             RegisterBlackrockDepthsRoster(t);
             RegisterBlackrockSpireRoster(t);

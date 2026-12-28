@@ -1360,6 +1360,39 @@ TEST(BossRosterRegistryTest, KraulTakesTheMythicBossesOnTheWay)
     EXPECT_EQ(Find(out, 4422)->encounterIndex, 5u);
 }
 
+TEST(BossRosterRegistryTest, GnomereganTakesTechbotFirstOnMythic)
+{
+    // Numbers as in DungeonEncounter.dbc; Grubbis (2) has no spawn to derive.
+    std::vector<DungeonBossInfo> const heroic = {
+        Boss(7079, 1, "Viscous Fallout", 90),
+        Boss(6235, 3, "Electrocutioner 6000", 90),
+        Boss(6229, 4, "Crowd Pummeler 9-60", 90),
+        Boss(7800, 7, "Mekgineer Thermaplugg", 90),
+    };
+    std::vector<DungeonBossInfo> mythic = heroic;
+    mythic.insert(mythic.begin() + 3, Boss(6231, 5, "Techbot", 90));
+    mythic.insert(mythic.begin() + 4, Boss(6228, 6, "Dark Iron Ambassador", 90));
+
+    // He is not listed below Mythic: nothing moves.
+    for (auto const difficulty : {DUNGEON_DIFFICULTY_NORMAL, DUNGEON_DIFFICULTY_HEROIC})
+    {
+        std::vector<DungeonBossInfo> const same = BossRosterRegistry::Apply(90, DcDiffKey::Dungeon(difficulty), heroic);
+        ASSERT_EQ(same.size(), heroic.size());
+        for (size_t i = 0; i < same.size(); ++i)
+            EXPECT_EQ(same[i].entry, heroic[i].entry) << "slot " << i;
+    }
+
+    std::vector<DungeonBossInfo> const out =
+        BossRosterRegistry::Apply(90, DcDiffKey::Dungeon(DUNGEON_DIFFICULTY_EPIC), mythic);
+    uint32 const expected[] = {6231, 7079, 6235, 6229, 6228, 7800};
+    ASSERT_EQ(out.size(), std::size(expected));
+    for (size_t i = 0; i < out.size(); ++i)
+        EXPECT_EQ(out[i].entry, expected[i]) << "slot " << i;
+
+    // Only the order: his kill is still recorded under 5.
+    EXPECT_EQ(Find(out, 6231)->encounterIndex, 5u);
+}
+
 // --- Apply: Dire Maul North drops Cho'Rush -------------------------------
 
 // Cho'Rush the Observer carries a real DungeonEncounter row but his SmartAI
