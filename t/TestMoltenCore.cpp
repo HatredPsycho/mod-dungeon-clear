@@ -9,6 +9,7 @@
 #include "Ai/Dungeon/DungeonClear/Data/DungeonEventRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Overrides/BossRosterRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcDifficulty.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcEncounterChests.h"
 
 // Molten Core (map 409) — raid-support Plan E1 data. The eight statics derive
 // from BossSpawnIndex at runtime; these tests pin the authored finale: the two
@@ -109,4 +110,13 @@ TEST(DcMoltenCoreTest, HotCoalTrapIsVacatedClearOfItsOwnCylinder)
     EXPECT_TRUE(DcHazardRegistry::PointInside(*coal, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f));
     // The inert coal pile beside it is a door-registry prop, not a trap.
     EXPECT_EQ(DcHazardRegistry::FindTrap(kMap, 177000), nullptr);
+}
+
+TEST(DcMoltenCoreTest, MajordomoLootIsAnEncounterChest)
+{
+    // Majordomo never dies: the raid's reward is the Cache of the Firelord, which the
+    // default IgnoreChests would leave behind.
+    EXPECT_TRUE(DcEncounterChests::IsEncounterChest(179703));
+    // The portal he leaves (181623) is not loot.
+    EXPECT_FALSE(DcEncounterChests::IsEncounterChest(181623));
 }
