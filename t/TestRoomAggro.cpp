@@ -509,3 +509,32 @@ TEST(RoomAggroRegistryTest, KarazhanMoroesCampStaysInTheHall)
     EXPECT_TRUE(RoomAggroRegistry::InCampBox(*m, cx, cy));
     EXPECT_GE(std::hypot(cx - mx, cy - my), RoomAggroRegistry::SkirtOverride(532, 15687));
 }
+
+TEST(RoomAggroRegistryTest, GehennasClearsThePacksBehindHim)
+{
+    RoomAggroBoss const* gehennas = RoomAggroRegistry::Find(409, 12259);
+    ASSERT_NE(gehennas, nullptr);
+    float const safe = gehennas->pullOutRadius;
+    auto const isTrash = [&](uint32 entry, float dist)
+    { return RoomAggroRegistry::IsRoomTrash(*gehennas, entry, dist, safe); };
+
+    EXPECT_TRUE(isTrash(11668, 23.5f));  // Firelord beside the boss
+    EXPECT_TRUE(isTrash(11665, 41.8f));  // Lava Annihilator
+    EXPECT_TRUE(isTrash(11659, 48.8f));  // Molten Destroyer
+    EXPECT_TRUE(isTrash(11658, 56.4f));  // its Molten Giant
+    EXPECT_TRUE(isTrash(11668, 65.0f));  // the wandering Firelord, 60 +/- 5
+    EXPECT_TRUE(isTrash(11665, 77.7f));  // the wandering Annihilator, 73 +/- 5
+
+    EXPECT_FALSE(isTrash(11668, 85.2f));  // Firelords further south
+    EXPECT_FALSE(isTrash(11661, 9.8f));   // Flamewaker, fought with him
+    EXPECT_FALSE(isTrash(12101, 40.0f));  // Lava Surger, patrols
+    EXPECT_FALSE(isTrash(11673, 40.0f));  // Ancient Core Hound, patrols
+
+    // The Firelord beside him is pulled last; the next pack, at 42yd, is not held back.
+    EXPECT_GT(gehennas->bossSideLastRadius, 23.6f);
+    EXPECT_LT(gehennas->bossSideLastRadius, 41.8f);
+
+    // The camp stands well outside his own reach.
+    EXPECT_FLOAT_EQ(RoomAggroRegistry::SkirtOverride(409, 12259), 40.0f);
+    EXPECT_GT(gehennas->skirtRadius, safe);
+}
