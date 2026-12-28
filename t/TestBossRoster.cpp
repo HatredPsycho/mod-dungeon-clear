@@ -1393,6 +1393,24 @@ TEST(BossRosterRegistryTest, GnomereganTakesTechbotFirstOnMythic)
     EXPECT_EQ(Find(out, 6231)->encounterIndex, 5u);
 }
 
+// The list is built from the spawns, so a world without his has no Techbot in it.
+TEST(BossRosterRegistryTest, GnomereganOnMythicWithoutTechbotKeepsItsOrder)
+{
+    std::vector<DungeonBossInfo> const mythic = {
+        Boss(7079, 1, "Viscous Fallout", 90),
+        Boss(6235, 3, "Electrocutioner 6000", 90),
+        Boss(6229, 4, "Crowd Pummeler 9-60", 90),
+        Boss(6228, 6, "Dark Iron Ambassador", 90),
+        Boss(7800, 7, "Mekgineer Thermaplugg", 90),
+    };
+
+    std::vector<DungeonBossInfo> const out =
+        BossRosterRegistry::Apply(90, DcDiffKey::Dungeon(DUNGEON_DIFFICULTY_EPIC), mythic);
+    ASSERT_EQ(out.size(), mythic.size());
+    for (size_t i = 0; i < out.size(); ++i)
+        EXPECT_EQ(out[i].entry, mythic[i].entry) << "slot " << i;
+}
+
 // --- Apply: Dire Maul North drops Cho'Rush -------------------------------
 
 // Cho'Rush the Observer carries a real DungeonEncounter row but his SmartAI
