@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 
 // Chests that ARE an encounter's loot — the boss drops nothing, the script
@@ -37,6 +38,22 @@ namespace DcEncounterChests
     inline constexpr bool IsEncounterChest(uint32_t goEntry)
     {
         return std::find(ENTRIES.begin(), ENTRIES.end(), goEntry) != ENTRIES.end();
+    }
+
+    // Where a follower stands to open one: a ring around the chest, not a point inside
+    // it. Stock "move to loot" aims half a yard from the chest's centre and wants line of
+    // sight to that point from the bot's head; the chest itself blocks it, so humans,
+    // dwarves and gnomes never took a step toward the Cache of the Firelord.
+    inline constexpr float STAND_RING = 2.5f;
+    inline constexpr float STAND_MAX_RADIUS = 3.0f;
+    // Stock opens within INTERACTION_DISTANCE - 2.
+    inline constexpr float OPEN_RANGE = 3.5f;
+
+    // Can the chest be opened from a spot this far off on the ground (dist2d) and this far
+    // above or below it (dz)? Refuses a spot on another floor.
+    inline bool OpensFrom(float dist2d, float dz)
+    {
+        return std::sqrt(dist2d * dist2d + dz * dz) <= OPEN_RANGE;
     }
 }
 

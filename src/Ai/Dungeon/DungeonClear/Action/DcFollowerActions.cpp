@@ -45,6 +45,7 @@
 #include "Ai/Dungeon/DungeonClear/Data/DungeonBossInfo.h"
 #include "Ai/Dungeon/DungeonClear/Data/HealLeashRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Data/Events/DungeonEventTables.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcEncounterChests.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcEngageGeometry.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcHazard.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPlayerbotCompat.h"
@@ -249,6 +250,33 @@ namespace
         return obj && obj->FindMap() == bot->FindMap() &&
                tank->GetExactDist(obj) <= DC_LOOT_TARGET_TANK_RANGE;
     }
+}
+
+bool DungeonClearFollowTankAction::WalkToEncounterChest()
+{
+    LootObject target = AI_VALUE(LootObject, DcKey::Stock::LootTarget);
+    if (!target.guid.IsGameObject() || AI_VALUE(bool, DcKey::Stock::CanLoot))
+        return false;
+    GameObject* const chest = botAI->GetGameObject(target.guid);
+    if (!chest || !DcEncounterChests::IsEncounterChest(chest->GetEntry()) || !target.IsLootPossible(bot))
+        return false;
+    // A move is still under way (this walk, most often): let it run.
+    if (DcMoveDeferred(MovementPriority::MOVEMENT_NORMAL))
+        return false;
+
+    // On the navmesh, clear of hazards, in sight of the chest past the walls, and with a
+    // whole path to it: FindStandoffPoint checks all four.
+    float x, y, z;
+    if (!FindStandoffPoint(bot->GetMap(), chest->GetPosition(), DcEncounterChests::STAND_RING,
+                           DcEncounterChests::STAND_MAX_RADIUS, x, y, z) ||
+        !DcEncounterChests::OpensFrom(chest->GetExactDist2d(x, y), chest->GetPositionZ() - z))
+        return false;
+    if (!DcMoveTo(bot->GetMapId(), x, y, z, false, false, /*normal_only=*/true))
+        return false;
+
+    LOG_INFO("playerbots.dungeonclear", "[DC:{}] walking to boss chest {} (entry {}): {:.1f}yd off -> ({:.1f},{:.1f},{:.1f})",
+             bot->GetName(), chest->GetName(), chest->GetEntry(), bot->GetExactDist(chest), x, y, z);
+    return true;
 }
 
 bool DungeonClearFollowTankAction::Execute(Event /*event*/)
@@ -467,7 +495,9 @@ bool DungeonClearFollowTankAction::Execute(Event /*event*/)
             LOG_DEBUG("playerbots.dungeonclear",
                       "[DC:{}] follow-tank yielding: loot in progress ({}ms)",
                       bot->GetName(), now - lootYieldStart);
-            return false;
+            // Stock cannot walk most bots to a boss chest; the yield's timeout above
+            // still bounds the attempt.
+            return WalkToEncounterChest();
         }
         // Waited long enough — give up on THIS corpse (blacklist it so the
         // flags drop next tick and we stop being yanked back to it), then resume

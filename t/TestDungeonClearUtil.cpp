@@ -745,6 +745,20 @@ TEST(DcEncounterChestsTest, BossRewardChestsAreListed)
     EXPECT_TRUE(DcEncounterChests::IsEncounterChest(193603));  // Cache of Eregos (H)
 }
 
+// A follower walks to a ring around the chest. Every spot the ring accepts must be one
+// the chest opens from, on a dais too (the Cache of the Firelord stands 1.9yd above the
+// floor of Majordomo's room), and never one on another floor.
+TEST(DcEncounterChestsTest, StandSpotsAreWithinReach)
+{
+    EXPECT_LT(DcEncounterChests::STAND_RING, DcEncounterChests::STAND_MAX_RADIUS);
+    EXPECT_TRUE(DcEncounterChests::OpensFrom(DcEncounterChests::STAND_RING, 0.0f));
+    EXPECT_TRUE(DcEncounterChests::OpensFrom(DcEncounterChests::STAND_MAX_RADIUS, 1.7f));
+    EXPECT_TRUE(DcEncounterChests::OpensFrom(DcEncounterChests::STAND_RING, 1.9f));
+    EXPECT_TRUE(DcEncounterChests::OpensFrom(DcEncounterChests::STAND_RING, -1.9f));
+    EXPECT_FALSE(DcEncounterChests::OpensFrom(DcEncounterChests::STAND_RING, 5.0f));
+    EXPECT_FALSE(DcEncounterChests::OpensFrom(DcEncounterChests::STAND_RING, -5.0f));
+}
+
 TEST(DcEncounterChestsTest, TrashAndHookOwnedChestsAreNot)
 {
     EXPECT_FALSE(DcEncounterChests::IsEncounterChest(75298));   // Large Solid Chest
