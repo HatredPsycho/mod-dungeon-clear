@@ -255,25 +255,48 @@ namespace
 bool DungeonClearFollowTankAction::WalkToEncounterChest()
 {
     LootObject target = AI_VALUE(LootObject, DcKey::Stock::LootTarget);
-    if (!target.guid.IsGameObject() || AI_VALUE(bool, DcKey::Stock::CanLoot))
+    if (!target.guid.IsGameObject())
         return false;
     GameObject* const chest = botAI->GetGameObject(target.guid);
     if (!chest || !DcEncounterChests::IsEncounterChest(chest->GetEntry()) || !target.IsLootPossible(bot))
         return false;
-    // A move is still under way (this walk, most often): let it run.
+    // The distance "open loot" itself checks. "can loot" measures on the ground only, so
+    // below a dais it is true a little too early for the chest to open.
+    if (bot->GetDistance(chest) <= DcEncounterChests::OPEN_RANGE)
+        return false;
+    // Our walk is under way: hold the tick, or "open loot" halts the bot in that gap.
+    if (chestWalk == target.guid && bot->isMoving() &&
+        bot->GetMotionMaster()->GetCurrentMovementGeneratorType() == POINT_MOTION_TYPE)
+        return true;
     if (DcMoveDeferred(MovementPriority::MOVEMENT_NORMAL))
         return false;
 
     // On the navmesh, clear of hazards, in sight of the chest past the walls, and with a
     // whole path to it: FindStandoffPoint checks all four.
-    float x, y, z;
+    float x = 0.0f, y = 0.0f, z = 0.0f;
+    char const* refusal = nullptr;
     if (!FindStandoffPoint(bot->GetMap(), chest->GetPosition(), DcEncounterChests::STAND_RING,
-                           DcEncounterChests::STAND_MAX_RADIUS, x, y, z) ||
-        !DcEncounterChests::OpensFrom(chest->GetExactDist2d(x, y), chest->GetPositionZ() - z))
-        return false;
-    if (!DcMoveTo(bot->GetMapId(), x, y, z, false, false, /*normal_only=*/true))
-        return false;
+                           DcEncounterChests::STAND_MAX_RADIUS, x, y, z))
+        refusal = "no spot beside it";
+    else if (!DcEncounterChests::OpensFrom(chest->GetExactDist2d(x, y), chest->GetPositionZ() - z,
+                                           bot->GetObjectSize() + chest->GetObjectSize()))
+        refusal = "the spot is out of reach of it";
+    else if (!DcMoveTo(bot->GetMapId(), x, y, z, false, false, /*normal_only=*/true))
+        refusal = lastRefusal ? lastRefusal : "move not issued";
 
+    if (refusal)
+    {
+        uint32 const now = getMSTime();
+        if (!chestRefusalLogMs || getMSTimeDiff(chestRefusalLogMs, now) >= 5000)
+        {
+            chestRefusalLogMs = now;
+            LOG_INFO("playerbots.dungeonclear", "[DC:{}] cannot walk to boss chest {} (entry {}) from {:.1f}yd: {} ({:.1f},{:.1f},{:.1f})",
+                     bot->GetName(), chest->GetName(), chest->GetEntry(), bot->GetExactDist(chest), refusal, x, y, z);
+        }
+        return false;
+    }
+
+    chestWalk = target.guid;
     LOG_INFO("playerbots.dungeonclear", "[DC:{}] walking to boss chest {} (entry {}): {:.1f}yd off -> ({:.1f},{:.1f},{:.1f})",
              bot->GetName(), chest->GetName(), chest->GetEntry(), bot->GetExactDist(chest), x, y, z);
     return true;

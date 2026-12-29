@@ -750,13 +750,16 @@ TEST(DcEncounterChestsTest, BossRewardChestsAreListed)
 // floor of Majordomo's room), and never one on another floor.
 TEST(DcEncounterChestsTest, StandSpotsAreWithinReach)
 {
+    // A player's combat reach and a chest's object size.
+    constexpr float SIZES = 1.5f + 0.389f;
     EXPECT_LT(DcEncounterChests::STAND_RING, DcEncounterChests::STAND_MAX_RADIUS);
-    EXPECT_TRUE(DcEncounterChests::OpensFrom(DcEncounterChests::STAND_RING, 0.0f));
-    EXPECT_TRUE(DcEncounterChests::OpensFrom(DcEncounterChests::STAND_MAX_RADIUS, 1.7f));
-    EXPECT_TRUE(DcEncounterChests::OpensFrom(DcEncounterChests::STAND_RING, 1.9f));
-    EXPECT_TRUE(DcEncounterChests::OpensFrom(DcEncounterChests::STAND_RING, -1.9f));
-    EXPECT_FALSE(DcEncounterChests::OpensFrom(DcEncounterChests::STAND_RING, 5.0f));
-    EXPECT_FALSE(DcEncounterChests::OpensFrom(DcEncounterChests::STAND_RING, -5.0f));
+    for (float dz : {0.0f, 1.9f, -1.9f, 3.0f, -3.0f})
+        EXPECT_TRUE(DcEncounterChests::OpensFrom(DcEncounterChests::STAND_MAX_RADIUS, dz, SIZES)) << dz;
+    for (float dz : {3.6f, -3.6f, 5.0f})
+        EXPECT_FALSE(DcEncounterChests::OpensFrom(0.0f, dz, SIZES)) << dz;
+    // The range is measured in 3D: 5.2yd off on the ground opens on the flat, not from a dais.
+    EXPECT_TRUE(DcEncounterChests::OpensFrom(5.2f, 0.0f, SIZES));
+    EXPECT_FALSE(DcEncounterChests::OpensFrom(5.2f, 1.9f, SIZES));
 }
 
 TEST(DcEncounterChestsTest, TrashAndHookOwnedChestsAreNot)

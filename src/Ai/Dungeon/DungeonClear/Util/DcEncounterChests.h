@@ -46,14 +46,16 @@ namespace DcEncounterChests
     // dwarves and gnomes never took a step toward the Cache of the Firelord.
     inline constexpr float STAND_RING = 2.5f;
     inline constexpr float STAND_MAX_RADIUS = 3.0f;
-    // Stock opens within INTERACTION_DISTANCE - 2.
+    // Stock opens within INTERACTION_DISTANCE - 2, and takes no loot target further above
+    // or below the bot than that.
     inline constexpr float OPEN_RANGE = 3.5f;
 
     // Can the chest be opened from a spot this far off on the ground (dist2d) and this far
-    // above or below it (dz)? Refuses a spot on another floor.
-    inline bool OpensFrom(float dist2d, float dz)
+    // above or below it (dz)? `sizes` is the bot's and the chest's object sizes together:
+    // stock measures in 3D and takes them off. Refuses a spot on another floor.
+    inline bool OpensFrom(float dist2d, float dz, float sizes)
     {
-        return std::sqrt(dist2d * dist2d + dz * dz) <= OPEN_RANGE;
+        return std::fabs(dz) <= OPEN_RANGE && std::sqrt(dist2d * dist2d + dz * dz) - sizes <= OPEN_RANGE;
     }
 }
 
