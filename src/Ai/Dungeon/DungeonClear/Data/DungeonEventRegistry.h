@@ -280,6 +280,11 @@ struct EventStep
     // which is the path that fires loot, traps, summons and spell targets.
     bool   reportUse{false};
 
+    // UseGameObject only: a game object that is gone until its respawn is still found
+    // in the world and still answers Use(), where a player sees nothing to click. When
+    // set, the step passes without a click. Needed by a GO that serves once.
+    bool   onlyIfSpawned{false};
+
     // Gossip only. When set, the step WAITS (Running) while the target creature is
     // still moving, so the bot never talks to an NPC mid-walk. Used when a scripted
     // NPC walks to a final position before its gossip is meaningful (ZulFarrak's
@@ -290,6 +295,11 @@ struct EventStep
 
     // Main Tank mode only (see EncounterStartFlag). A DC run ignores it.
     EncounterStartFlag startsEncounter{EncounterStartFlag::Default};
+
+    // Conditional events of a DC run only: the step does not run until the party is
+    // as ready as for a boss (health, mana, loot, everyone near, nobody to raise).
+    // For a click that brings one on the spot.
+    bool   waitPartyReady{false};
 
     uint32 durationMs{0};    // Wait: dwell length
     uint32 timeoutMs{0};     // 0 => EventStepTimeout config default; else per-step
@@ -339,6 +349,9 @@ struct EventStep
     // --- DropInHole only --------------------------------------------------
     // The deep-floor LANDING the leader falls onto and the followers teleport to.
     // (`x,y,z` is the over-hole nudge target the leader glides to before MoveFall.)
+    // TeleportParty: which way the tank faces on the landing, and the bots then land
+    // behind it. Negative: it keeps its facing and they fan out around it.
+    float  landFacing{-1.0f};
     float  landX{0.0f};
     float  landY{0.0f};
     float  landZ{0.0f};
@@ -655,6 +668,13 @@ struct DungeonEvent
     // engine ordering, only the status panel.
     uint32 panelGatesBossEntry{0};
 
+    // Conditional events with panelGatesBossEntry only. How close to the gated
+    // boss's anchor, or to the boss once it is up, DcTargeting::
+    // IsHoldingForSummonEvent stands the dynamic pull down. 0 => the default
+    // 80yd, sized for the RFD gong waves. Shrink it where trash the party still
+    // has to clear stands inside 80yd of the anchor (Zul'Gurub's gong).
+    float summonHoldRadius{0.0f};
+
     // Conditional events only, panel cosmetics. Like panelGatesBossEntry but
     // sorts the event just AFTER the named boss and keeps it as its OWN numbered
     // row (panelGatesBossEntry instead FOLDS the event into the boss's row as a
@@ -720,6 +740,9 @@ public:
     EventBuilder& HeroicOnly();
     EventBuilder& NormalOnly();
     EventBuilder& PanelBeforeBoss(uint32 bossEntry);
+    // Pull stand-down radius around the boss PanelBeforeBoss names. See
+    // DungeonEvent::summonHoldRadius.
+    EventBuilder& SummonHoldRadius(float yards);
     // Sort this standalone event just AFTER `bossEntry` in the panel, keeping it
     // as its own numbered row (unlike PanelBeforeBoss, which folds the event into
     // the boss's row). See DungeonEvent::panelSortAfterBossEntry.
@@ -760,6 +783,8 @@ public:
     //   .UseGO(GO_DOOR_LEVER, 14).NoEncounterStart()
     EventBuilder& StartsEncounter();
     EventBuilder& NoEncounterStart();
+    // Hold the LAST-added step until the party is ready. See EventStep::waitPartyReady.
+    EventBuilder& WaitPartyReady();
 
     EventBuilder& MoveTo(float x, float y, float z, float radius = 0.0f);
     // Ballistic jump to (x,y,z): MotionMaster::MoveJump at run speed. Bridges a
@@ -823,6 +848,9 @@ public:
     // GameObject::Use() (see EventStep::reportUse). Chain after the step:
     //   .UseGO(GO_LEVER, 80).ReportUse()
     EventBuilder& ReportUse();
+    // Pass the LAST-added UseGO step without a click when the game object is gone or
+    // already in use (see EventStep::onlyIfSpawned). Chain after the step.
+    EventBuilder& OnlyIfSpawned();
     // Put `itemId` in the clicker's bags (if missing) before the LAST-added UseGO
     // step's click: for a GO whose script checks that the clicker carries a key
     // item. Karazhan's Blackened Urn needs item 24140 once mod-individual-progression
@@ -944,6 +972,8 @@ public:
     EventBuilder& TeleportParty(float checkpointX, float checkpointY, float checkpointZ,
                                 float landX, float landY, float landZ,
                                 float radius = 12.0f);
+    // The last TeleportParty lands beside an enemy: see EventStep::landFacing.
+    EventBuilder& LandFacing(float orientation);
 
     DungeonEvent Build() const { return _ev; }
 
@@ -977,6 +1007,9 @@ public:
     // the runtime lookup — every live consumer (executor, panel, targeting) has
     // the bot's map in hand and must pass its difficulty key (DcDifficulty::Of).
     static std::vector<DungeonEvent const*> Conditional(uint32 mapId, DcDiffKey key);
+
+    // Those of them that open the way to `bossEntry` (PanelBeforeBoss).
+    static std::vector<DungeonEvent const*> Opening(uint32 mapId, DcDiffKey key, uint32 bossEntry);
 
     // --- Room-aggro pre-clear (milestone 3) ------------------------------
 

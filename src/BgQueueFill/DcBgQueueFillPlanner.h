@@ -134,9 +134,22 @@ namespace DcBgQueueFillPlanner
 
     Result Plan(Request const& req);
 
+    // The battleground a seasonal map stands for; any other type is returned
+    // unchanged. During Winter Veil the core swaps Arathi Basin for type 34 and
+    // Warsong Gulch for type 35, in a direct queue as well as a Random one.
+    // They are numbers here because not every core names them.
+    inline constexpr std::uint32_t kWinterArathiBasin  = 34;
+    inline constexpr std::uint32_t kWinterWarsongGulch = 35;
+    std::uint32_t OriginalBattleground(std::uint32_t bgTypeId);
+
     // The healer quota the plan applies to one side of a `maxPerTeam` match
     // when `configured` is 0 (auto).
     std::uint32_t HealerQuota(std::uint32_t maxPerTeam, std::uint32_t configured);
+
+    // Seats still open in a running match, both sides together, with `taken`
+    // players invited to it or inside it. Both sides together because a
+    // cross-faction queue puts a bot on whichever side is short.
+    std::uint32_t OpenSeats(std::uint32_t maxPerTeam, std::uint32_t taken);
 
     // The [lo, hi] level window bots are drawn from: the player's level
     // +/- levelSpread, clamped to the bracket. A player whose own level sits

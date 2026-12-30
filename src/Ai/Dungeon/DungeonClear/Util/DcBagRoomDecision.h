@@ -12,9 +12,9 @@
 
 // Which bag item a bot gives up so the clear can hand it the item an event needs.
 //
-// Night of 26/10 on the NUC: three Deadmines runs stalled on the Iron Clad Door
-// because the tank's bags were full and the Defias Gunpowder could not be granted
-// (tr-20261026-005403-18, -021102-140, -060600-252), and two BRD runs stalled in
+// Three Deadmines test runs stalled on the Iron Clad Door
+// because the tank's bags were full and the Defias Gunpowder could not be granted,
+// and two BRD runs stalled in
 // the Lyceum because the tank, standing on the Flame Keeper's corpse, looted the
 // Shadowforge Torch three hundred times with EQUIP_ERR_INVENTORY_FULL (result
 // 50; tr-20261026-060531-247). A player in that spot drops a grey and goes on; a
@@ -27,6 +27,13 @@
 // being made room for.
 namespace DcBagRoom
 {
+    // Only a party of bots alone gives anything up, and never a bot of a guild with a
+    // player in it: its bags are the player's to keep.
+    constexpr bool MayGiveUpItems(bool partyIsAllBots, bool guildHasPlayer)
+    {
+        return partyIsAllBots && !guildHasPlayer;
+    }
+
     // Mirrors of the core's ItemClass / ItemQualities values the pick reads, so
     // this header stays core-free for the unit tests.
     constexpr uint32_t CLASS_CONTAINER = 1;

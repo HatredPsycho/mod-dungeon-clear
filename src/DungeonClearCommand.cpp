@@ -31,9 +31,11 @@
 #include <unordered_map>
 #include <vector>
 
+#include "Ai/Dungeon/DungeonClear/Util/DcStatusPublisher.h"
 #include "PlayerbotAIConfig.h"
 
 #include "DcModuleEnable.h"
+#include "DcAddonDetect.h"
 #include "DungeonClearDispatch.h"
 #include "BgQueueFill/DcBgQueueFillManager.h"
 #include "DungeonQueueFill/DcDungeonQueueFillManager.h"
@@ -83,12 +85,14 @@ namespace
             return true;
         }
 
+        // Only an addon asks for an answer without chat lines.
+        if (DcAddonDetect::IsAddonAnswer(param))
+            DcStatusPublisher::NoteAddon(issuer->GetGUID());
+
         if (!DungeonClearDispatch::DispatchToTankBots(issuer, action, param))
-            // Without a tank the bot-side refusal never runs: say the instance's
-            // own reason, not a missing tank (Manastorm, 02/11).
-            handler->SendSysMessage(issuer->GetMap() && issuer->GetMap()->IsScriptedPrivateInstance()
-                                        ? "Not available in this instance."
-                                        : "No tank bot found in your group.");
+            // Without a tank the bot-side refusal never runs: say the reason here.
+            handler->SendSysMessage(
+                DcStatusPublisher::ForPlayer(issuer, DcLeaderSignal::WhyNoCommandTank(issuer)));
 
         return true;
     }
@@ -386,7 +390,7 @@ public:
     static bool HandleOn(ChatHandler* handler, Optional<std::string> wing) { return RunDcCommand(handler, "dc on", wing ? *wing : ""); }
     static bool HandleOff(ChatHandler* handler)    { return RunDcCommand(handler, "dc off"); }
     static bool HandleSkip(ChatHandler* handler)   { return RunDcCommand(handler, "dc skip"); }
-    static bool HandlePause(ChatHandler* handler)  { return RunDcCommand(handler, "dc pause"); }
+    static bool HandlePause(ChatHandler* handler, Optional<std::string> param) { return RunDcCommand(handler, "dc pause", param ? *param : ""); }
     static bool HandlePull(ChatHandler* handler, Optional<std::string> param) { return RunDcCommand(handler, "dc pull", param ? *param : ""); }
     static bool HandleStatus(ChatHandler* handler, Optional<std::string> param) { return RunDcCommand(handler, "dc status", param ? *param : ""); }
     static bool HandleBosses(ChatHandler* handler, Optional<std::string> param) { return RunDcCommand(handler, "dc bosses", param ? *param : ""); }
@@ -436,6 +440,7 @@ public:
             "Usage: .dc test start <dungeon> [heroic] [size=N|10|25] [level=N] [seed=N] "
             "[ilvl=N|none] [quality=normal|uncommon|rare|epic|legendary] [trace=1]\n"
             "   or: .dc test start <dungeon> party=Tank,Heal,Dps1,Dps2,... [heroic|mythic] [regear] [trace=1]\n"
+            "   (Warcraft Reborn: Name:N sets the wcr spec 0-2 first, e.g. party=Tank:2,Heal:1,...)\n"
             "   raids: heroic|mythic|ascended or raiddiff=0-3 picks the CoA raid mode, on either form";
 
         std::string token;
@@ -763,7 +768,7 @@ public:
         Player* const target = ObjectAccessor::FindPlayerByName(name, false);
         if (!target)
         {
-            handler->PSendSysMessage("No player named '%s' is online.", name.c_str());
+            handler->PSendSysMessage("No player named '{}' is online.", name);
             return true;
         }
 
@@ -825,7 +830,7 @@ public:
         Player* const target = ObjectAccessor::FindPlayerByName(name, false);
         if (!target)
         {
-            handler->PSendSysMessage("No player named '%s' is online.", name.c_str());
+            handler->PSendSysMessage("No player named '{}' is online.", name);
             return true;
         }
 

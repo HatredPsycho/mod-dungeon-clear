@@ -20,6 +20,7 @@
 #include "Ai/Dungeon/DungeonClear/Data/DungeonWingRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Overrides/BossRosterRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Overrides/ObjectiveHookRegistry.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcBossImpasse.h"
 
 // Registry cross-reference + persistence lint over the authored event data
 // (events-system review F1/F2/F3, plus the F9 anchored-event wiring check). These
@@ -380,6 +381,32 @@ namespace
 TEST(DungeonEventIntegrityTest, EventTableIsNonEmpty)
 {
     EXPECT_FALSE(DungeonEventRegistry::AllEvents().empty());
+}
+
+// What `dc skip` has to take along with a boss the run is stuck at, on the real tables.
+TEST(DungeonEventRegistryTest, OpeningNamesTheEventsOfThatBossOnly)
+{
+    struct Case
+    {
+        uint32 map;
+        uint32 boss;
+    };
+    for (Case const c : {Case{329, 10808}, Case{209, 7271}, Case{70, 7228}, Case{129, 7355}, Case{289, 10506}})
+    {
+        size_t opening = 0;
+        for (DungeonEvent const* ev : DungeonEventRegistry::Conditional(c.map))
+            opening += ev->panelGatesBossEntry == c.boss;
+        EXPECT_GT(opening, 0u) << "map " << c.map << " boss " << c.boss;
+
+        auto const found = DungeonEventRegistry::Opening(c.map, DcDiffKey{}, c.boss);
+        EXPECT_EQ(found.size(), opening) << "map " << c.map;
+        for (DungeonEvent const* ev : found)
+        {
+            EXPECT_EQ(ev->panelGatesBossEntry, c.boss);
+            // Due or not, the watch still sees this boss.
+            EXPECT_FALSE(DcBossImpasse::EventHasTheRun(true, ev->panelGatesBossEntry, c.boss));
+        }
+    }
 }
 
 // --- F2: dangling cross-references ----------------------------------------
@@ -2508,4 +2535,14 @@ TEST(DungeonEventIntegrityTest, SuppressionCrossingOwnsThePull)
     // And persistent, so the crossing keeps its progress across the combat gaps
     // the whelps guarantee.
     EXPECT_TRUE(ev->persistent);
+}
+
+// Timmy's guards: a pull that takes the tank out of the corner makes the event
+// not due for a moment, and a latched one would leave the guards standing for good.
+TEST(DungeonEventRegistryTest, TimmysGuardsAreNotLatchedByAPull)
+{
+    DungeonEvent const* ev = DungeonEventRegistry::Find(329, 6);
+    ASSERT_NE(ev, nullptr);
+    EXPECT_TRUE(ev->repeatable);
+    EXPECT_EQ(ev->panelGatesBossEntry, 10808u);
 }

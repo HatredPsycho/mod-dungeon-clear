@@ -26,6 +26,7 @@
 #include "Ai/Dungeon/DungeonClear/Overrides/ObjectiveHookRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcFormGate.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcHandsOn.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTargeting.h"
 #include "Ai/Dungeon/DungeonClear/Util/DungeonEventExecutor.h"
@@ -412,7 +413,7 @@ namespace
                       std::fabs(bot->GetPositionZ() - ST_SANCTUM_CZ) <= ST_SANCTUM_CENTRE_RADIUS;
             if (!inPlace)
             {
-                if (late)
+                if (late && !DcHandsOn::Drives(bot))
                 {
                     LOG_WARN("playerbots.dungeonclear",
                              "[DC:{}] Awaken the Soulflayer: {}s without reaching the Sanctum "
@@ -503,7 +504,7 @@ namespace
         {
             Player* member = ref->GetSource();
             if (!member || !member->IsInWorld() || !member->IsAlive() ||
-                member->GetMapId() != bot->GetMapId())
+                member->FindMap() != bot->FindMap())
                 continue;
 
             bool const isBot = GET_PLAYERBOT_AI(member) != nullptr;

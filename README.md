@@ -66,12 +66,12 @@ says *Dungeon Clear is not built into this server*, the module was not in
 | 3.1.5 | `162bf26fa7` | `v3.1.5` | `v3.1.4` |
 | 3.1.4 | `b39bd9232d` | `v3.1.4` | `v3.1.4` |
 
-### What we support
+### What I support
 
 A server built from the three versions of one row is the server the SquidBots
-updates ship, and we support it. A build with other modules added, or with
-changes to the core, is yours: we help when we can on
-[Discord](https://discord.gg/DTJceaG9Ky), but we cannot test every combination.
+updates ship, and I support it. A build with other modules added, or with
+changes to the core, is yours: I help when I can on
+[Discord](https://discord.gg/DTJceaG9Ky), but I cannot test every combination.
 Before reporting a bug, check that it also happens on the server of the table.
 
 The [SquidBots Server launcher](https://github.com/Zyth45/squidbots-launcher)
@@ -155,7 +155,7 @@ the group, and `.dc on` works inside a dungeon only.
 |---|---|---|
 | `.dc on` | `dc on` | Start the clear. |
 | `.dc off` | `dc off` | Stop, and give the bots back to you. |
-| `.dc pause` | `dc pause` | Hold in place; the same command resumes. |
+| `.dc pause [on\|off]` | `dc pause` | Hold in place; the same command resumes. `on` only holds, `off` only resumes. |
 | `.dc skip` | `dc skip` | Skip the current objective when the tank is stuck. |
 | `.dc pull` | `dc pull` | Change the pull mode. |
 | `.dc status` | `dc status` | Show the run status. |

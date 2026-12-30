@@ -603,6 +603,16 @@ TEST(DungeonClearEngageWalkYieldTest, SurvivesMsTimeWrap)
     EXPECT_FALSE(ShouldYieldToEngageWalk(true, true, true, 0xFFFFFF00u, 0x00000500u, 1000u));
 }
 
+// A party resumed 4yd from Rethilgore, behind a corner: the tank must step in, not
+// hand over to a combat engine that can neither hit nor move.
+TEST(DungeonClearMathTest, ABossInReachButOutOfSightIsWalkedOnto)
+{
+    EXPECT_TRUE(DungeonClearMath::ShouldStepIntoSight(true, false, 3.9f, 5.0f));
+    EXPECT_FALSE(DungeonClearMath::ShouldStepIntoSight(true, true, 3.9f, 5.0f));    // in sight: fight
+    EXPECT_FALSE(DungeonClearMath::ShouldStepIntoSight(true, false, 12.0f, 5.0f));  // the walk-in's job
+    EXPECT_FALSE(DungeonClearMath::ShouldStepIntoSight(false, false, 3.9f, 5.0f));
+}
+
 // ---------------------------------------------------------------------------
 // ShouldTagBossFromStandoff — the boss engage's walk-in is refused outright.
 // ---------------------------------------------------------------------------
@@ -625,6 +635,44 @@ TEST(DungeonClearBossStandoffTagTest, HoldsWhileWalkingOrOutOfSightOrFar)
     EXPECT_FALSE(ShouldTagBossFromStandoff(true, false, true, 30.5f, 40.0f, 0u, 20000u, 3000u));
 }
 
+// The same refusal with the boss out of sight: Lord Alexei Barov, 28yd down a stair.
+TEST(DungeonClearBossStandoffTagTest, WalksOnWhenTheBossIsOutOfSight)
+{
+    using DungeonClearMath::ShouldLeaveBossHold;
+    EXPECT_FALSE(ShouldLeaveBossHold(true, false, 10000u, 12900u, 12999u, 3000u));
+    EXPECT_TRUE(ShouldLeaveBossHold(true, false, 10000u, 12900u, 13000u, 3000u));
+    EXPECT_FALSE(ShouldLeaveBossHold(true, true, 10000u, 12900u, 13000u, 3000u));   // in sight: tag him
+    EXPECT_FALSE(ShouldLeaveBossHold(false, false, 10000u, 12900u, 13000u, 3000u));  // another boss
+    EXPECT_FALSE(ShouldLeaveBossHold(true, false, 0u, 12900u, 13000u, 3000u));       // the walk went through
+    EXPECT_FALSE(ShouldLeaveBossHold(true, false, 10000u, 12900u, 16000u, 3000u));   // an old refusal
+}
+
+// The route walks in turns, and for a minute at most: the hold then stays, so that the
+// boss impasse can count to its end as it did before.
+TEST(DungeonClearBossStandoffTagTest, RouteTurnsEndAfterAMinute)
+{
+    using Turn = DungeonClearMath::BossRouteTurn;
+    Turn turn;
+    EXPECT_FALSE(turn.Take(false, 1000u));
+    EXPECT_TRUE(turn.Take(true, 1000u));
+    // Between two walks the route is left alone, whatever the refusal reads.
+    EXPECT_TRUE(turn.Runs(1000u + Turn::TURN_MS - 1u));
+    EXPECT_TRUE(turn.Take(false, 1000u + Turn::TURN_MS - 1u));
+    EXPECT_FALSE(turn.Runs(1000u + Turn::TURN_MS));
+    EXPECT_FALSE(turn.Take(false, 1000u + Turn::TURN_MS));
+
+    // Refused all along, tick after tick.
+    std::uint32_t walked = 0;
+    for (std::uint32_t now = 1000u + Turn::TURN_MS; now < 1000u + 240000u; now += 500u)
+        if (turn.Take(true, now))
+            walked = now;
+    EXPECT_GE(walked, 1000u + Turn::SPAN_MS - 500u);
+    EXPECT_LT(walked, 1000u + Turn::SPAN_MS + Turn::TURN_MS);
+
+    // Much later, another visit has its own minute.
+    EXPECT_TRUE(turn.Take(true, 1000u + Turn::REARM_MS));
+}
+
 TEST(DungeonClearBossStandoffTagTest, SurvivesMsTimeWrap)
 {
     EXPECT_TRUE(ShouldTagBossFromStandoff(true, false, true, 30.5f, 40.0f, 0xFFFFFF00u, 0x00000C00u, 3000u));
@@ -640,26 +688,37 @@ using DungeonClearMath::ShouldDropTrashSticky;
 // patrolling 22-38yd ahead. The walk-back loop ends by retargeting.
 TEST(DungeonClearTrashStickyTest, DropsAStickyFarBehindTheFreshPick)
 {
-    EXPECT_TRUE(ShouldDropTrashSticky(true, false, false, 90.0f, 30.0f, 15.0f));
+    EXPECT_TRUE(ShouldDropTrashSticky(true, false, false, true, 90.0f, 30.0f, 15.0f));
 }
 
 // Two roughly equidistant corridor mobs: keep the sticky, no flip-flop.
 TEST(DungeonClearTrashStickyTest, KeepsTheStickyAgainstAComparablePick)
 {
-    EXPECT_FALSE(ShouldDropTrashSticky(true, false, false, 30.0f, 22.0f, 15.0f));
-    EXPECT_FALSE(ShouldDropTrashSticky(true, false, false, 45.0f, 30.0f, 15.0f));
+    EXPECT_FALSE(ShouldDropTrashSticky(true, false, false, true, 30.0f, 22.0f, 15.0f));
+    EXPECT_FALSE(ShouldDropTrashSticky(true, false, false, true, 45.0f, 30.0f, 15.0f));
 }
 
-// A sticky already fighting the party is never abandoned.
+// A sticky on the floor below a ramp (~44yd) is NEARER than the pack ahead the
+// trigger names (52-58yd), so the margin never fires, but the
+// corridor scan rejects it. Out of band means stale, whatever the distance.
+TEST(DungeonClearTrashStickyTest, DropsAnOutOfBandStickyEvenWhenNearer)
+{
+    EXPECT_TRUE(ShouldDropTrashSticky(true, false, false, false, 44.0f, 57.0f, 15.0f));
+    EXPECT_TRUE(ShouldDropTrashSticky(true, false, false, false, 30.0f, 22.0f, 15.0f));
+}
+
+// A sticky already fighting the party is never abandoned, in band or out.
 TEST(DungeonClearTrashStickyTest, KeepsAStickyInCombat)
 {
-    EXPECT_FALSE(ShouldDropTrashSticky(true, false, true, 90.0f, 30.0f, 15.0f));
+    EXPECT_FALSE(ShouldDropTrashSticky(true, false, true, true, 90.0f, 30.0f, 15.0f));
+    EXPECT_FALSE(ShouldDropTrashSticky(true, false, true, false, 44.0f, 57.0f, 15.0f));
 }
 
 TEST(DungeonClearTrashStickyTest, KeepsTheStickyWithNoOtherPick)
 {
-    EXPECT_FALSE(ShouldDropTrashSticky(false, false, false, 90.0f, 0.0f, 15.0f));
-    EXPECT_FALSE(ShouldDropTrashSticky(true, true, false, 90.0f, 90.0f, 15.0f));
+    EXPECT_FALSE(ShouldDropTrashSticky(false, false, false, true, 90.0f, 0.0f, 15.0f));
+    EXPECT_FALSE(ShouldDropTrashSticky(false, false, false, false, 90.0f, 0.0f, 15.0f));
+    EXPECT_FALSE(ShouldDropTrashSticky(true, true, false, false, 90.0f, 90.0f, 15.0f));
 }
 
 // ---------------------------------------------------------------------------
@@ -2145,6 +2204,41 @@ TEST(DungeonClearAvoidDetourTest, SubEpsilonJitterIsNotProgress)
     EXPECT_FALSE(DungeonClearMath::ShouldKeepAvoidDetour(1000 + timeout, 39.5f, timeout, 1.0f, since, best));
 }
 
+TEST(DungeonClearAvoidDetourTest, SteppingAsideAndBackBurnsTheBudgetToo)
+{
+    std::uint32_t since = 0;
+    std::uint32_t seen = 0;
+    float best = 0.0f;
+    constexpr std::uint32_t timeout = 8000;
+
+    // Every other second the line is free, the tank walks back onto its route and
+    // the pack is in the way again, never any closer.
+    std::uint32_t gaveUpAt = 0;
+    for (std::uint32_t now = 1000; now <= 60000 && !gaveUpAt; now += 2000)
+    {
+        DungeonClearMath::NoteAvoidObstacle(now, timeout, seen, since);
+        if (!DungeonClearMath::ShouldKeepAvoidDetour(now, 40.0f, timeout, 1.0f, since, best))
+            gaveUpAt = now;
+    }
+    EXPECT_EQ(gaveUpAt, 1000u + timeout);
+}
+
+TEST(DungeonClearAvoidDetourTest, ALongFreeLineStartsTheNextDetourAfresh)
+{
+    std::uint32_t since = 0;
+    std::uint32_t seen = 0;
+    float best = 0.0f;
+    constexpr std::uint32_t timeout = 8000;
+
+    DungeonClearMath::NoteAvoidObstacle(1000, timeout, seen, since);
+    ASSERT_TRUE(DungeonClearMath::ShouldKeepAvoidDetour(1000, 40.0f, timeout, 1.0f, since, best));
+
+    // The party rested on the spot: no closer, but nothing was in the way.
+    DungeonClearMath::NoteAvoidObstacle(31000, timeout, seen, since);
+    EXPECT_TRUE(DungeonClearMath::ShouldKeepAvoidDetour(31000, 40.0f, timeout, 1.0f, since, best));
+    EXPECT_EQ(since, 31000u);
+}
+
 TEST(DungeonClearAvoidDetourTest, ZeroTimeoutNeverGivesUp)
 {
     std::uint32_t since = 0;
@@ -3029,6 +3123,19 @@ TEST(DungeonClearMathTest, RestWaitExpiresAfterItsBudget)
     EXPECT_TRUE(DungeonClearMath::RestWaitExpired(1000, 121000, 120000));
     // getMSTime wraps: the elapsed interval is unsigned.
     EXPECT_TRUE(DungeonClearMath::RestWaitExpired(0xFFFFF000u, 130000, 120000));
+}
+
+TEST(DungeonClearMathTest, OnlyTheDamageDealersManaHasAShorterWait)
+{
+    EXPECT_FALSE(DungeonClearMath::DpsManaWaitOver(1000, 500000, 0));  // off
+    EXPECT_FALSE(DungeonClearMath::DpsManaWaitOver(0, 500000, 30000));  // not waiting
+    EXPECT_FALSE(DungeonClearMath::DpsManaWaitOver(1000, 30999, 30000));
+    EXPECT_TRUE(DungeonClearMath::DpsManaWaitOver(1000, 31000, 30000));
+
+    EXPECT_TRUE(DungeonClearMath::ManaCounts(false, false, true));
+    EXPECT_FALSE(DungeonClearMath::ManaCounts(false, false, false));
+    EXPECT_TRUE(DungeonClearMath::ManaCounts(true, false, false));
+    EXPECT_TRUE(DungeonClearMath::ManaCounts(false, true, false));
 }
 
 // tr-20261026-120833-39: the exhausted stuck ladder steps onto a route point
@@ -3928,4 +4035,103 @@ TEST(DungeonClearPackShelfTest, APackInCombatIsNeverShelved)
 TEST(DungeonClearPackShelfTest, AWalkInGiveUpWithoutAPullIsNotShelved)
 {
     EXPECT_FALSE(ShouldShelvePackForRun(/*pullTouchedPack*/ false, /*packInCombat*/ false));
+}
+
+// The leader-assist groupmate fallback's hysteresis. Unlatched it is the plain
+// co-located threshold; latched on the member it just yielded beside, it holds out
+// to the release band, so a follower trailing the tank at 5-6yd can no longer flip
+// the rung every tick.
+TEST(DungeonClearLeaderAssistTest, GroupmateFallbackHasHysteresis)
+{
+    float const in = 5.0f, out = 15.0f;
+    EXPECT_TRUE(DungeonClearMath::LeaderAssistFallbackYields(4.2f, false, in, out));
+    EXPECT_FALSE(DungeonClearMath::LeaderAssistFallbackYields(5.6f, false, in, out));
+    EXPECT_TRUE(DungeonClearMath::LeaderAssistFallbackYields(5.6f, true, in, out));
+    EXPECT_TRUE(DungeonClearMath::LeaderAssistFallbackYields(15.0f, true, in, out));
+    // A real round-the-corner distance walks again.
+    EXPECT_FALSE(DungeonClearMath::LeaderAssistFallbackYields(15.1f, true, in, out));
+}
+
+namespace
+{
+    // The ladder as it runs for a tank standing at a boss: the assist rung first,
+    // then Advance, whose hold stops the tank whenever the assist gives the tick up.
+    // The mover refuses a second order while the first walk is still under way.
+    struct AssistWalk
+    {
+        bool moving = false;
+        std::uint32_t walkMs = 0;
+        std::uint32_t now = 1000;
+        int stops = 0;
+
+        void Tick(bool assistWanted, bool canWalk = true)
+        {
+            now += 400;
+            bool claimed = false;
+            if (assistWanted)
+            {
+                bool const issued = canWalk && !moving;
+                moving = moving || issued;
+                std::uint32_t const since = walkMs ? now - walkMs : 2000u;
+                claimed = DungeonClearMath::LeaderAssistOwnsTheWalk(issued, moving, since, 2000u);
+                walkMs = claimed ? now : 0u;
+            }
+            if (!claimed)
+            {
+                stops += moving ? 1 : 0;
+                moving = false;
+            }
+        }
+    };
+}
+
+TEST(DungeonClearLeaderAssistTest, TheHoldAtTheBossDoesNotStopTheWalkToAFight)
+{
+    AssistWalk tank;
+    for (int i = 0; i < 20; ++i)
+    {
+        tank.Tick(true);
+        EXPECT_TRUE(tank.moving) << "tick " << i;
+    }
+    EXPECT_EQ(tank.stops, 0);
+}
+
+TEST(DungeonClearLeaderAssistTest, TheHoldTakesOverAsSoonAsTheFightIsDone)
+{
+    AssistWalk tank;
+    tank.Tick(true);
+    tank.Tick(true);
+    tank.Tick(false);
+    EXPECT_FALSE(tank.moving);
+    EXPECT_EQ(tank.stops, 1);
+}
+
+TEST(DungeonClearLeaderAssistTest, OnlyItsOwnWalkIsKept)
+{
+    // Walking to the boss when the call comes: not the assist's walk, so the hold may
+    // stop it, and the next tick is free to turn the tank round.
+    AssistWalk tank;
+    tank.moving = true;
+    tank.Tick(true);
+    EXPECT_FALSE(tank.moving);
+    tank.Tick(true);
+    EXPECT_TRUE(tank.moving);
+
+    // Rooted, or no route: the rung never sits on the tick.
+    EXPECT_FALSE(DungeonClearMath::LeaderAssistOwnsTheWalk(false, false, 0u, 2000u));
+    // An old walk no longer speaks for where the tank is going now.
+    EXPECT_FALSE(DungeonClearMath::LeaderAssistOwnsTheWalk(false, true, 2000u, 2000u));
+}
+
+TEST(DungeonClearLeaderAssistTest, TheWalkToAFarFightWakesNothing)
+{
+    using DungeonClearMath::WalkWakesMob;
+    float const reach = 20.0f;
+    // A pack beside the way: outside its reach, then through it.
+    EXPECT_FALSE(WalkWakesMob(/*closest*/ 21.0f, /*start*/ 35.0f, reach));
+    EXPECT_TRUE(WalkWakesMob(19.0f, 35.0f, reach));
+    // The tank already stands 4yd from the boss: away from it is fine, past it is not.
+    EXPECT_FALSE(WalkWakesMob(4.0f, 4.0f, reach));
+    EXPECT_FALSE(WalkWakesMob(12.0f, 4.0f, reach));
+    EXPECT_TRUE(WalkWakesMob(1.0f, 4.0f, reach));
 }

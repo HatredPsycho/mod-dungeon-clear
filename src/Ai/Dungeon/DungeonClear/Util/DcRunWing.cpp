@@ -18,6 +18,7 @@
 #include "Ai/Dungeon/DungeonClear/Data/DcNavPenaltyRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Data/DungeonWingRegistry.h"
 #include "Ai/Dungeon/DungeonClear/DcValueKeys.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcBossDone.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcLeaderSignal.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcStatusPublisher.h"
@@ -87,7 +88,7 @@ std::size_t DcRunWing::PickByProximity(DungeonWingLayout const& layout,
 }
 
 bool DcRunWing::TerminalDone(DungeonWing const& wing, std::vector<DungeonBossInfo> const& bosses,
-                             uint32 completedMask, bool terminalCorpse)
+                             uint32 completedMask, bool terminalKilled)
 {
     if (!wing.terminalBossEntry)
         return false;
@@ -95,9 +96,8 @@ bool DcRunWing::TerminalDone(DungeonWing const& wing, std::vector<DungeonBossInf
     {
         if (b.entry != wing.terminalBossEntry || b.kind != DungeonAnchorKind::Boss)
             continue;
-        if (b.encounterIndex < 32 && (completedMask & (1u << b.encounterIndex)))
-            return true;
-        return terminalCorpse;
+        return terminalKilled ||
+               DcBossDone::Read(b.encounterIndex, b.sharedIndex, completedMask) == DcBossDone::Bit::Dead;
     }
     return false;
 }
@@ -148,7 +148,7 @@ namespace
             return;
         }
         for (GroupReference* it = group->GetFirstMember(); it; it = it->next())
-            if (Player* member = it->GetSource(); member && member->GetMapId() == ref->GetMapId())
+            if (Player* member = it->GetSource(); member && member->FindMap() == ref->FindMap())
                 refresh(member);
     }
 }
@@ -172,7 +172,7 @@ DungeonWing const* DcRunWing::Resolve(Player* bot)
 
     // Fallback: the wing whose region the party stands in, judged from the
     // holder (the leader — where the party is) when there is one.
-    Player* where = holder && holder->GetMapId() == bot->GetMapId() ? holder : bot;
+    Player* where = holder && holder->FindMap() == bot->FindMap() ? holder : bot;
     char const* region = DcNavPenaltyRegistry::WingRegionAt(
         bot->GetMapId(), where->GetPositionX(), where->GetPositionY(), where->GetPositionZ());
     DungeonWing const* wing = DungeonWingRegistry::FindWing(*layout, ResolveFallback(*layout, region));
@@ -241,7 +241,7 @@ bool DcRunWing::ContinueTo(Player* bot, DungeonWing const& from)
              "[DC:{}] wing '{}' done -> continuing into '{}' ({}) for instance {}",
              holder->GetName(), from.token, next->token, next->name, instanceId);
     RefreshPartyBossLists(holder);
-    DcStatusPublisher::SendAddonMessage(holderAI, "CHAT	" + from.name + " cleared â continuing into " +
+    DcStatusPublisher::SendAddonMessage(holderAI, "CHAT	" + from.name + " cleared — continuing into " +
                                                       next->name + ".");
     return true;
 }

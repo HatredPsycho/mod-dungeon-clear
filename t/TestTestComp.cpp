@@ -338,3 +338,37 @@ TEST(DcTestComp, WrathCompKeepsDistinctClassesAndRoleLayout)
         EXPECT_EQ(classes.size(), kPartySize) << "duplicate class, seed=" << seed;
     }
 }
+
+// Warcraft Reborn bars the death knight's tank tree: no draw seats one as tank,
+// it still fills damage slots, and clearing the list gives the old draw back.
+TEST(DcTestComp, NoTankClassesKeepTheDeathKnightOutOfTheTankSeat)
+{
+    DcTestComp::SetNoTankClasses("6");
+    EXPECT_TRUE(DcTestComp::NoTankClass(6));
+    EXPECT_FALSE(DcTestComp::NoTankClass(1));
+    for (Slot const& s : RolePool("tank", Roster::WithDeathKnights))
+        EXPECT_NE(s.classId, 6);
+    bool dkDps = false;
+    for (Slot const& s : RolePool("dps", Roster::WithDeathKnights))
+        dkDps |= s.classId == 6;
+    EXPECT_TRUE(dkDps);
+    for (std::uint32_t seed = 1; seed <= 400; ++seed)
+    {
+        EXPECT_NE(BuildComp(seed, Roster::WithDeathKnights)[0].classId, 6);
+        for (Slot const& s : BuildComp(seed, 25, Roster::WithDeathKnights))
+            if (std::string_view(s.role) == "tank")
+                EXPECT_NE(s.classId, 6);
+    }
+
+    DcTestComp::SetNoTankClasses(" 6; 1 ,x");
+    EXPECT_TRUE(DcTestComp::NoTankClass(6));
+    EXPECT_TRUE(DcTestComp::NoTankClass(1));
+    EXPECT_FALSE(DcTestComp::NoTankClass(2));
+
+    DcTestComp::SetNoTankClasses("");
+    EXPECT_FALSE(DcTestComp::NoTankClass(6));
+    bool dkTank = false;
+    for (std::uint32_t seed = 1; seed <= 400 && !dkTank; ++seed)
+        dkTank = BuildComp(seed, Roster::WithDeathKnights)[0].classId == 6;
+    EXPECT_TRUE(dkTank);
+}

@@ -4,8 +4,10 @@
  */
 
 #include "DcLootPolicy.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcStatueBreath.h"
 
 #include "DcEncounterChests.h"
+#include "Ai/Dungeon/DungeonClear/Data/DungeonBossInfo.h"
 #include "DungeonClearMath.h"
 #include "DungeonClearTuning.h"
 #include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
@@ -54,6 +56,9 @@
 #include "World.h"
 #include "Ai/Dungeon/DungeonClear/Data/DungeonBossInfo.h"
 #include "Ai/Dungeon/DungeonClear/Util/ChunkedPathfinder.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcLeaderSignal.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcTargeting.h"
 #include "Ai/Dungeon/DungeonClear/Util/DungeonPathFollower.h"
 #include "Ai/Dungeon/DungeonClear/Util/NavmeshSnap.h"
 #include "Ai/Dungeon/DungeonClear/Value/DungeonClearLiveBossValue.h"
@@ -298,6 +303,42 @@ bool DcLootPolicy::MaybeSkipUnworthyLoot(PlayerbotAI* botAI)
     }
     return skippedAny;
 }
+bool DcLootPolicy::SkipLootInStatueBreath(PlayerbotAI* botAI, uint32 ttlMs)
+{
+    Player* bot = botAI ? botAI->GetBot() : nullptr;
+    if (!bot || bot->GetMapId() != DcStatueBreath::kMapRoad)
+        return false;
+    AiObjectContext* ctx = botAI->GetAiObjectContext();
+    bool const botIn = DcStatueBreath::IsInBreath(bot, 0.0f);
+    bool skippedAny = false;
+    constexpr int kMaxDrain = 32;
+    for (int i = 0; i < kMaxDrain; ++i)
+    {
+        LootObject const target = NextLootCandidate(ctx);
+        if (target.guid.IsEmpty())
+            break;
+        WorldObject* obj = botAI->GetCreature(target.guid);
+        if (!obj)
+            obj = botAI->GetGameObject(target.guid);
+        if (!obj)
+            break;  // unresolvable: not ours to judge
+        bool const corpseIn =
+            DcStatueBreath::IsInBreath(bot, obj->GetPositionX(), obj->GetPositionY(), obj->GetPositionZ(), 0.0f);
+        DcStatueBreath::LootVerdict const v = DcStatueBreath::LootHere(botIn, corpseIn);
+        if (v == DcStatueBreath::LootVerdict::Take)
+            break;
+        LOG_INFO("playerbots.dungeonclear",
+                 "[DC:{}] loot: {} ({:.1f},{:.1f},{:.1f}) -> {}", bot->GetName(),
+                 corpseIn ? "corpse lies in a snake statue's breath at" : "standing in a snake statue's breath, corpse at",
+                 obj->GetPositionX(), obj->GetPositionY(), obj->GetPositionZ(),
+                 v == DcStatueBreath::LootVerdict::Abandon ? "loot given up" : "skipped until clear of it");
+        GiveUpCurrentLoot(botAI, v == DcStatueBreath::LootVerdict::Abandon ? LOOT_SKIP_STICKY : ttlMs);
+        StripSkippedLoot(botAI);
+        skippedAny = true;
+    }
+    return skippedAny;
+}
+
 bool DcLootPolicy::CorpseHasTakeableLoot(Player* bot, Creature* creature, uint32 minQuality)
 {
     if (!bot || !creature)
@@ -367,4 +408,106 @@ bool DcLootPolicy::CorpseHasTakeableLoot(Player* bot, Creature* creature, uint32
     // (minQuality 0 == stock "loot everything"); once a floor is set, gold-only
     // corpses are skipped so the floor genuinely cuts the number of stops.
     return loot.gold > 0 && minQuality == 0;
+}
+
+void DcLootPolicy::NoteBossCorpse(Unit* dead)
+{
+    Creature* const boss = dead ? dead->ToCreature() : nullptr;
+    if (!boss || !boss->GetMap()->IsDungeon())
+        return;
+    Group* const group = boss->GetLootRecipientGroup();
+    if (!group || !BotsLootInGroup(group->GetLootMethod() == FREE_FOR_ALL, DC_PB_CONFIG(FreeMethodLoot, freeMethodLoot)))
+        return;
+
+    Player* tank = nullptr;
+    uint32 bots = 0;
+    bool asked = false;
+    bool runOn = false;
+    bool paused = false;
+    bool bossOfTheRun = false;
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* const member = ref->GetSource();
+        PlayerbotAI* const botAI = member && member->FindMap() == boss->GetMap() ? GET_PLAYERBOT_AI(member) : nullptr;
+        if (!botAI)
+            continue;
+        if (!asked)
+        {
+            asked = true;
+            Player* const owner = DcLeaderSignal::FindRunOwner(member);
+            PlayerbotAI* const ownerAI = owner ? GET_PLAYERBOT_AI(owner) : nullptr;
+            if (!ownerAI)
+                return;
+            tank = owner;
+            AiObjectContext* const context = ownerAI->GetAiObjectContext();
+            DcRunState const& run = DcRun::Of(context);
+            runOn = run.enabled;
+            paused = run.paused;
+            bossOfTheRun = runOn && DcTargeting::IsDungeonBossEntry(context, boss->GetEntry());
+        }
+        if (!ListsBossCorpse(runOn, paused, bossOfTheRun, botAI->HasStrategy("loot", BOT_STATE_NON_COMBAT)))
+            continue;
+        if (LootObjectStack* const stack =
+                botAI->GetAiObjectContext()->GetValue<LootObjectStack*>(DcKey::Stock::AvailableLoot)->Get())
+        {
+            stack->Remove(boss->GetGUID());  // an old entry keeps its old time
+            if (stack->Add(boss->GetGUID()))
+                ++bots;
+        }
+    }
+    if (bots)
+        LOG_INFO("playerbots.dungeonclear", "[DC:{}] boss corpse: {} on the loot list of {} bot(s), tank {:.0f}yd away",
+                 tank->GetName(), boss->GetName(), bots, tank->GetDistance(boss));
+}
+
+std::string DcLootPolicy::DescribePendingBossLoot(Player* driver, std::vector<DungeonBossInfo> const& bosses)
+{
+    if (!driver)
+        return "";
+    Group* group = driver->GetGroup();
+    if (!group)
+        return "";
+
+    if (std::size_t const rolls = group->GetRolls().size())
+        return std::to_string(rolls) + " loot roll(s) still open";
+
+    Map* map = driver->GetMap();
+    if (!map)
+        return "";
+
+    std::unordered_set<uint32> bossEntries;
+    for (DungeonBossInfo const& info : bosses)
+        if (info.kind == DungeonAnchorKind::Boss && info.entry)
+            bossEntries.insert(info.entry);
+    if (bossEntries.empty())
+        return "";
+
+    ItemQualities const threshold = group->GetLootThreshold();
+    LootMethod const method = group->GetLootMethod();
+    bool const rolls = method == GROUP_LOOT || method == NEED_BEFORE_GREED;
+    for (auto const& kv : map->GetCreatureBySpawnIdStore())
+    {
+        Creature* c = kv.second;
+        if (!c || c->IsAlive() || !bossEntries.count(c->GetEntry()))
+            continue;
+        if (!c->HasDynamicFlag(UNIT_DYNFLAG_LOOTABLE) || c->GetLootRecipientGroup() != group)
+            continue;
+        if (!c->IsWithinDist(driver, kPendingBossLootRange))
+            continue;
+        for (LootItem const& item : c->loot.items)
+        {
+            if (item.is_looted || item.freeforall || item.is_underthreshold)
+                continue;
+            // Opening the corpse starts the rolls, and none is open here: an item
+            // that is free again with no winner was passed by everyone. Nobody is
+            // coming for it, and it can still be picked up after the run.
+            if (rolls && c->loot.loot_type != LOOT_NONE && !item.is_blocked && !item.rollWinnerGUID)
+                continue;
+            ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item.itemid);
+            if (!proto || proto->Quality < uint32(threshold))
+                continue;
+            return c->GetName() + " has not been looted";
+        }
+    }
+    return "";
 }

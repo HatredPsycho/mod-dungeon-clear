@@ -108,7 +108,7 @@ namespace
         Census c;
         auto visit = [&](Player* m)
         {
-            if (!m || !m->IsInWorld() || m->GetMapId() != owner->GetMapId())
+            if (!m || !m->IsInWorld() || m->FindMap() != owner->FindMap())
                 return;
 
             if (!m->IsAlive())
@@ -375,7 +375,7 @@ uint32 OculusLaneOf(Player* bot)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* const m = ref->GetSource();
-        if (!m || m == owner || m->GetMapId() != bot->GetMapId())
+        if (!m || m == owner || m->FindMap() != bot->FindMap())
             continue;
         guids.push_back(m->GetGUID().GetRawValue());
     }

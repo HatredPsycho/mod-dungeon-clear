@@ -190,7 +190,7 @@ bool DungeonClearBetterLootRollAction::IsFutureWearable(ItemTemplate const* prot
     if (proto->RequiredLevel <= bot->GetLevel())
         return false;
 
-    // Relics first: the fork core's CanUseItem lets any class use any relic
+    // Relics first: an older core's CanUseItem lets any class use any relic
     // (only its BotCanUseItem, now gone, added these), and every relic is
     // class-locked, so without them a paladin greeds an idol "to grow into".
     // Upstream's CanUseItem already refuses them (AC #27530); harmless there.

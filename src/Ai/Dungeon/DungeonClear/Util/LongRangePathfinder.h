@@ -61,6 +61,7 @@ public:
         bool reachable{false};
         bool startFarFromPoly{false};   // bot off the navmesh (no start poly)
         bool corridorComplete{false};   // last corridor poly == target poly
+        bool meshCut{false};            // both ends on their own floor, searched to the end, not joined
         float tx{0.0f}, ty{0.0f}, tz{0.0f};
         std::vector<G3D::Vector3> rawPts;
         std::string failureReason;

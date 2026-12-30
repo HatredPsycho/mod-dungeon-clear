@@ -45,10 +45,11 @@ public:
     //    Sized generously (spread + the largest legitimate camp standoff) so it
     //    never trips in healthy pull states — see GetSpreadGate.
     // Dead members are not blocking — the party-died trigger handles them.
+    // `dpsMana` false: the mana of the damage dealers does not count.
     // Callers pass RestMinHpPct()/RestMinMpPct() for the recovery thresholds.
     static bool IsPartyReady(Player* bot, float minHpPct, float minMpPct, float maxSpread,
                              Position const* spreadAnchor = nullptr,
-                             float maxTankGap = 0.0f);
+                             float maxTankGap = 0.0f, bool dpsMana = true);
 
     // The effective inputs of the between-pulls spread check for `bot` right now:
     // the live PartyMaxSpread (waived to "infinite" while a pull maneuver is
@@ -80,6 +81,13 @@ public:
         float maxTankGap = 0.0f;           // 0 = no absolute tank cap
     };
     static SpreadGate GetSpreadGate(Player* bot, AiObjectContext* context);
+
+    // Both in the very same instance. Never the map id alone: two groups' copies of
+    // one dungeon share it, and they are updated on different threads.
+    static bool SameInstance(Player const* a, Player const* b);
+
+    // The living member farthest outside `gate`, whom the run is waiting for.
+    static Player* FarthestMissing(Player* bot, SpreadGate const& gate);
 
     // The max spread the LEADER's advance gate is enforcing right now, for a
     // FOLLOWER that needs to position itself inside it.

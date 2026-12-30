@@ -6,10 +6,20 @@
 #include "Ai/Dungeon/DungeonClear/Data/Events/DungeonEventTables.h"
 #include "Ai/Dungeon/DungeonClear/Data/Events/DungeonRosterBuilders.h"
 
+#include <cmath>
+#include <optional>
+
 #include "GameObject.h"
 #include "InstanceScript.h"
+#include "Log.h"
 #include "Player.h"
+#include "Playerbots.h"
 #include "SharedDefines.h"
+#include "Ai/Dungeon/DungeonClear/Action/DcActionShared.h"
+#include "Ai/Dungeon/DungeonClear/Data/DcRareBosses.h"
+#include "Ai/Dungeon/DungeonClear/DcValueKeys.h"
+#include "Ai/Dungeon/DungeonClear/Overrides/ObjectiveHookRegistry.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcStatusPublisher.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTargeting.h"
 
 // --- Zul'Gurub (map 309) -----------------------------------------------------
@@ -34,18 +44,27 @@
 //     plus a repeatable event that rings it. The gong script refuses while she is
 //     already within 25yd, and flags itself NOT_SELECTABLE once rung and again
 //     when the instance loads with her DONE, which is what the condition reads.
-//   * EDGE OF MADNESS (Gri'lek / Hazza'rah / Renataki / Wushoolay) needs a
-//     Gurubashi Mojo Madness on the Brazier of Madness, and GAHZ'RANKA needs a
-//     Mudskunk Lure fished up at the Pool of Muckrot. Both are optional,
-//     item-gated, and bots cannot farm the items, so they stay off the roster.
+//   * GRI'LEK (15082), the Edge of Madness. On CoA the Brazier of Madness (GO
+//     180327) has no lock and always calls him: one click, no Gurubashi Mojo
+//     Madness, and the other three never come. He is optional
+//     (DungeonClear.SummonGrilek) and does nothing for Hakkar, so he goes where
+//     the way passes, between Thekal and Mandokir. The brazier serves once: after
+//     a wipe he is at his place again without it (ResetEncounter, boss_grilek_coa).
+//   * GAHZ'RANKA (15114) needs a Mudskunk Lure fished up at the Pool of Muckrot.
+//     Optional, and bots cannot farm the lure: off the roster.
 //
-// COMPLETION reads the instance boss-state slot (DATA_ARLOKK = 3), the slot
-// BossAI writes on her death, rather than a DBC bit: the slots are pinned by
+// COMPLETION of these two reads the instance boss-state slot (DATA_ARLOKK = 3,
+// DATA_EDGE_OF_MADNESS = 9), the slot BossAI writes on their death, rather than a DBC bit: the slots are pinned by
 // zulgurub.h, the DBC bit numbers are not pinned anywhere in this module (same
 // call as Molten Core's Majordomo / Ragnaros).
 //
-// ORDER: 7, between Thekal and Jin'do, matching the DBC encounter order the
-// statics sort by. Order is a travel preference only; it never gates completion.
+// ORDER: Hakkar last. He gains one Hakkar Power (24692: more damage, health and
+// size) and one Aspect spell for each of the five priests still alive
+// (boss_hakkar.cpp). The CoA DBC numbers him 5, before Mandokir and Jin'do, who
+// give him nothing: his key is set past every encounter, and Arlokk, who has no
+// row of her own here, gets hers from that DBC, 3. On CoA the five priests come
+// first, then Mandokir and Jin'do; with other DBC numbers those two may come
+// earlier, never after Hakkar.
 
 namespace
 {
@@ -53,6 +72,12 @@ namespace
 
     constexpr uint32 kArlokk = 14515;
     constexpr uint32 kJeklik = 14517;
+    constexpr uint32 kHakkar = 14834;
+
+    // Clear order, see ORDER above.
+    constexpr int32 kOrderArlokk = 3;
+    constexpr int32 kOrderGrilek = 5;  // Hakkar's number, free since he comes last
+    constexpr int32 kOrderHakkar = 10;
 
     // Jeklik's pull-back camp; must match her BossPullbackRegistry row.
     constexpr float kJeklikCampX = -12286.9f, kJeklikCampY = -1384.0f, kJeklikCampZ = 132.9f;
@@ -60,6 +85,7 @@ namespace
 
     // zulgurub.h boss-state slot.
     constexpr int32 kSlotArlokk = 3;  // DATA_ARLOKK
+    constexpr int32 kSlotGrilek = 9;  // DATA_EDGE_OF_MADNESS
 
     // Gong of Bethekk spawn (gameobject guid 28667).
     constexpr float kGongX = -11569.2f, kGongY = -1627.87f, kGongZ = 41.2767f;
@@ -68,7 +94,29 @@ namespace
     constexpr float kGongRingRange = 30.0f;
     constexpr float kGongSearch = 35.0f;
 
+    // Pull stand-down radius around the gong and around Arlokk once she is up.
+    // The default 80yd holds the pull off ~58 elites (the Zulian Panther pens,
+    // Hakkari Shadow Hunters, the Blood Drinkers and Berserker on the way in), so
+    // the tank would walk into them instead of pulling them. 20yd covers the gong
+    // platform and her home point (PosMoveOnSpawn, 7yd from the gong).
+    constexpr float kGongHoldRadius = 20.0f;
+
     constexpr uint32 kEventRingGong = 1;
+
+    constexpr uint32 kGrilek = DcRareBosses::GRILEK;
+    constexpr uint32 kBrazierOfMadness = 180327;
+    constexpr float kBrazierX = -11887.1f, kBrazierY = -1889.8f, kBrazierZ = 63.5f;
+    constexpr float kBrazierUseRange = 30.0f;
+    constexpr float kBrazierSearch = 35.0f;
+    constexpr float kBrazierFloorBand = 8.0f;
+    constexpr float kBrazierHoldRadius = 20.0f;
+    // The Mad Servants stand around the brazier; he comes 22yd from it.
+    constexpr float kBrazierClearRadius = 25.0f;
+    constexpr uint32 kBrazierClearMs = 180000;
+    constexpr uint32 kGrilekComesMs = 10000;
+
+    constexpr uint32 kEventLightBrazier = 2;
+    constexpr uint32 HOOK_GRILEK_CAME = 70;
 
     bool ArlokkGongDue(Player* bot, AiObjectContext* /*context*/)
     {
@@ -82,6 +130,42 @@ namespace
             return false;
         return bot->IsWithinDist(gong, kGongRingRange);
     }
+
+    // Only when he is the boss the clear is on: skipped, he is left alone.
+    std::optional<DungeonBossInfo> GrilekNext(AiObjectContext* context)
+    {
+        std::optional<DungeonBossInfo> next =
+            context->GetValue<std::optional<DungeonBossInfo>>(DcKey::NextDungeonBoss)->Get();
+        if (next && next->entry != kGrilek)
+            next.reset();
+        return next;
+    }
+
+    bool GrilekBrazierDue(Player* bot, AiObjectContext* context)
+    {
+        if (std::fabs(bot->GetPositionZ() - kBrazierZ) > kBrazierFloorBand ||
+            bot->GetExactDist2d(kBrazierX, kBrazierY) > kBrazierUseRange || !GrilekNext(context))
+            return false;
+        InstanceScript* inst = DcTargeting::GetInstanceScript(bot);
+        return !(inst && inst->GetBossState(kSlotGrilek) == DONE) && !DcTargeting::FindLiveCreatureOnMap(bot, kGrilek);
+    }
+
+    // The brazier was lit and he had his time to come. The event repeats until he is
+    // dead, so without him the clear would stay here: it goes on to the next boss.
+    ObjectiveArriveResult GrilekCame(Player* bot, AiObjectContext* context, DungeonBossInfo const& /*info*/)
+    {
+        PlayerbotAI* const botAI = GET_PLAYERBOT_AI(bot);
+        std::optional<DungeonBossInfo> const grilek = GrilekNext(context);
+        if (!botAI || !grilek || DcTargeting::FindLiveCreatureOnMap(bot, kGrilek))
+            return ObjectiveArriveResult::Done;
+
+        LOG_INFO("playerbots.dungeonclear", "[DC:{}] the Brazier of Madness called nobody -> skipping Gri'lek",
+                 bot->GetName());
+        DcStatusPublisher::SendAddonMessage(
+            botAI, "CHAT\tThe Brazier of Madness calls nobody. I go on without " + grilek->name + ".");
+        DcActionShared::SkipBoss(botAI, *grilek);
+        return ObjectiveArriveResult::Done;
+    }
 }
 
 void RegisterZulGurubEvents(std::vector<DungeonEvent>& out)
@@ -90,13 +174,39 @@ void RegisterZulGurubEvents(std::vector<DungeonEvent>& out)
     // keeps the not-spawned stall off Arlokk's anchor) until she is dead, and so a
     // wipe can ring it again once the gong resets. PanelBeforeBoss folds the row
     // into Arlokk's and holds the dynamic pull off while the tank parks on the
-    // gong; the temple floor around it is clear once the path in is.
+    // gong, but only within kGongHoldRadius so the trash around it is pulled
+    // first.
+    //
+    // She spawns 62yd east (PosSummonArlokk) and runs to her home beside the gong.
+    // Reaching it unengaged despawns her and re-enables the gong
+    // (boss_arlokk JustReachedHome), so the tank waiting on the gong is what makes
+    // her aggro on the way in.
     out.push_back(EventBuilder(kMapId, kEventRingGong, "Ring the Gong of Bethekk")
                       .Conditional(&ArlokkGongDue)
                       .Repeatable()
                       .PanelBeforeBoss(kArlokk)
+                      .SummonHoldRadius(kGongHoldRadius)
                       .UseGO(kGongOfBethekk, kGongSearch).StartsEncounter()
                       .Build());
+
+    // LIGHT THE BRAZIER — clear around it, one click, then see that he came.
+    // REPEATABLE for the same reasons as the gong.
+    out.push_back(EventBuilder(kMapId, kEventLightBrazier, "Light the Brazier of Madness")
+                      .Conditional(&GrilekBrazierDue)
+                      .Repeatable()
+                      .PanelBeforeBoss(kGrilek)
+                      .SummonHoldRadius(kBrazierHoldRadius)
+                      .ClearRadius(kBrazierX, kBrazierY, kBrazierZ, kBrazierClearRadius, kBrazierFloorBand)
+                          .Timeout(kBrazierClearMs).ContinueOnTimeout()
+                      .UseGO(kBrazierOfMadness, kBrazierSearch).StartsEncounter()
+                      .WaitForSpawn(kGrilek, true, kGrilekComesMs).ContinueOnTimeout()
+                      .Custom(HOOK_GRILEK_CAME)
+                      .Build());
+}
+
+void RegisterZulGurubHooks(ObjectiveHookRegistry::HookTable& out)
+{
+    ObjectiveHookRegistry::AddHook(out, HOOK_GRILEK_CAME, &GrilekCame);
 }
 
 void RegisterZulGurubRoster(std::vector<BossRosterPatch>& t)
@@ -111,6 +221,10 @@ void RegisterZulGurubRoster(std::vector<BossRosterPatch>& t)
                              /*completionFrom*/ kJeklik));
     p.add.push_back(MakeBoss(kArlokk, kMapId, "High Priestess Arlokk",
                              kGongX, kGongY, kGongZ, /*completionFrom*/ 0,
-                             /*orderOverride*/ 7, kSlotArlokk));
+                             kOrderArlokk, kSlotArlokk));
+    p.add.push_back(MakeBoss(kGrilek, kMapId, "Gri'lek",
+                             kBrazierX, kBrazierY, kBrazierZ, /*completionFrom*/ 0,
+                             kOrderGrilek, kSlotGrilek));
+    p.reorder = {{kHakkar, kOrderHakkar}};
     t.push_back(std::move(p));
 }

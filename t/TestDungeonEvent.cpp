@@ -15,6 +15,7 @@
 #include "Ai/Dungeon/DungeonClear/Util/DungeonEventExecutor.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcLyceumCloseUpDecision.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPackLeashDecision.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcStrandedDecision.h"
 
 namespace
 {
@@ -2208,4 +2209,45 @@ TEST(DcLyceumCloseUpTest, TheRoomIsTheLyceumBoxAndBothAnchorsAreInIt)
     EXPECT_FALSE(InRoom(B::TOMB_HOLD_X, B::TOMB_HOLD_Y, B::TOMB_HOLD_Z));
     // The fight rule is tighter than the walking one.
     EXPECT_LT(DcLyceumCloseUp::LEASH, B::LYCEUM_PACK_LEASH);
+}
+
+// Scholomance (289): the whole party goes down to Jandice Barov at once, through the
+// floor above her, from the spot the navmesh leads to.
+TEST(DungeonEventRegistryTest, JandiceDropTakesTheWholeParty)
+{
+    DungeonEvent const* e = DungeonEventRegistry::Find(289, 3);
+    ASSERT_NE(e, nullptr);
+    EXPECT_EQ(e->activation, EventActivation::Conditional);
+    EXPECT_NE(e->condition, nullptr);
+    EXPECT_TRUE(e->repeatable);  // a wipe sends the party back up
+
+    ASSERT_EQ(e->steps.size(), 1u);
+    EventStep const& tp = e->steps[0];
+    EXPECT_EQ(tp.kind, EventStepKind::TeleportParty);
+    // The reach stays short of the drop: a tank on the floor above must never read as
+    // already landed.
+    EXPECT_GT(tp.z - tp.landZ, tp.radius);
+
+    // The pull stand-down around her must not reach the floor above, where the trash
+    // still has to be pulled.
+    constexpr float herX = 268.2f, herY = 73.6f, herZ = 95.9f;
+    EXPECT_GT(e->summonHoldRadius, 0.0f);
+    EXPECT_LT(e->summonHoldRadius, tp.z - herZ);
+
+    // The tank lands beside her, not on her, facing her; every bot lands farther from
+    // her than the tank, on the ground south of her (y 66.9 is its edge).
+    float const tankDist = std::hypot(tp.landX - herX, tp.landY - herY);
+    EXPECT_GT(tankDist, 3.0f);
+    EXPECT_LT(tankDist, 5.0f);
+    EXPECT_NEAR(tp.landFacing, std::atan2(herY - tp.landY, herX - tp.landX), 0.1f);
+    for (std::uint32_t i = 0; i < 4; ++i)
+    {
+        float const angle = DcStrandedDecision::BehindAngle(tp.landFacing, i);
+        float const off = 1.5f + 0.5f * static_cast<float>(i);
+        float const x = tp.landX + std::cos(angle) * off, y = tp.landY + std::sin(angle) * off;
+        EXPECT_GT(std::hypot(x - herX, y - herY), tankDist) << i;
+        EXPECT_GT(y, 66.9f) << i;
+        EXPECT_GT(x, 265.1f) << i;
+        EXPECT_LT(x, 271.5f) << i;
+    }
 }

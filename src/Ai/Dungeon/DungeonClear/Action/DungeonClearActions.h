@@ -11,6 +11,7 @@
 #include "MovementActions.h"
 #include "Position.h"
 #include "Ai/Dungeon/DungeonClear/DcApproachState.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcFarFight.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPbCompat.h"
 #include "Ai/Dungeon/DungeonClear/Util/DungeonClearApproach.h"
 #include "Ai/Dungeon/DungeonClear/Util/DungeonPathFollower.h"
@@ -56,6 +57,9 @@ protected:
                   bool normal_only = false, bool exact_waypoint = false,
                   MovementPriority priority = MovementPriority::MOVEMENT_NORMAL, bool lessDelay = false,
                   bool backwards = false, bool ignoreEnemyTargets = true);
+
+    // Why the last DcMoveTo was refused and left the bot standing; nullptr otherwise.
+    char const* lastRefusal = nullptr;
 
     // Would the movement arbiter refuse a move at `prio` right now? The one
     // question every own-the-tick guard asks, spelled once for both sides of
@@ -311,6 +315,9 @@ private:
     Step TryEngageWalkYield(AdvanceState const& st);
     Step TryLootYield(AdvanceState const& st);
     Step TryBetweenPullsRest(AdvanceState const& st);
+    // Road's snake statues: the tank, about to hold (rest, loot), stands in a breath.
+    // Steps to safe floor instead (DcStatueBreath::TankStep). `why` is for the log.
+    Step StepOffStatueBreath(char const* why);
     Step TryBossNotPresentStall(AdvanceState const& st);
 
     // Single-observation approach tail (fable2 T2.2 / nav F10). Execute assembles
@@ -328,7 +335,8 @@ private:
 
     Step DoStuckRecover(AdvanceState& st);
     Step DoPursue(AdvanceState& st);                 // Continue = hand off to the long-path
-    bool TryRoutableReturn(AdvanceState& st, char const* why);
+    bool TryRoutableReturn(AdvanceState& st, char const* why, Position const* to = nullptr);
+    bool TryCutMeshReturn(AdvanceState& st);
     Step DoLongPathUnreachable(AdvanceState& st);    // PlanRouteWait / FarFromPoly / Swim / Stall
     Step DoOffPathRebuild(AdvanceState& st);
     Step TryReanchorStaleCursor(AdvanceState& st);   // never terminates; only re-anchors the cursor
@@ -458,6 +466,15 @@ class DungeonClearFollowTankAction : public DcMovementAction
 public:
     DungeonClearFollowTankAction(PlayerbotAI* botAI) : DcMovementAction(botAI, "dungeon clear follow tank") {}
     bool Execute(Event event) override;
+
+private:
+    // The loot target is a boss chest out of reach: walk to a spot beside it. True while
+    // that walk is on. False when there is nothing to walk to or no move was issued; the
+    // stock loot pipeline then has the tick, as for a corpse.
+    bool WalkToEncounterChest();
+
+    ObjectGuid chestWalk;         // the boss chest the last walk was issued for
+    uint32 chestRefusalLogMs{0};  // when a refused walk was last logged
 };
 
 // ALL bots, non-combat — paired with DungeonClearRezPartyTrigger (which fires
@@ -810,6 +827,41 @@ public:
 // blocked it fans the away-bearing around until one validates. MOVEMENT_COMBAT
 // priority so it overrides the bot's MoveChase / advance. Driven by
 // DungeonClearHazardVacateTrigger.
+// Road's snake statues, in a fight: stop a move into a box that breathes when it
+// opens within 5s (DcStatueBreath::HoldInFight). Fails (lets the tick go on) when
+// the bot stands still or the hold is not warranted.
+class DungeonClearRoadBreathHoldAction : public DcMovementAction
+{
+public:
+    DungeonClearRoadBreathHoldAction(PlayerbotAI* botAI) : DcMovementAction(botAI, "dungeon clear road breath hold")
+    {
+    }
+    bool Execute(Event event) override;
+
+private:
+    uint32 _since = 0;      // getMSTime() the hold began, 0 = not holding
+    uint32 _coolFrom = 0;   // after a 6s hold, none for 10s from here
+};
+
+// Road's snake statues: step to the nearest safe floor, preferring one that keeps
+// line of sight to whom the bot works on (the tank for a healer, its target
+// otherwise), and ride that move for at most 2s. See the trigger of the same name.
+class DungeonClearRoadBreathVacateAction : public DcMovementAction
+{
+public:
+    DungeonClearRoadBreathVacateAction(PlayerbotAI* botAI)
+        : DcMovementAction(botAI, "dungeon clear road breath vacate")
+    {
+    }
+    bool Execute(Event event) override;
+
+private:
+    Position _fleeTo;
+    bool     _fleeToValid = false;
+    uint32   _fleeSetAtMs = 0;
+    uint32   _noExitLoggedMs = 0;  // the last "no way out" line (one per 5s)
+};
+
 class DungeonClearHazardVacateAction : public DcMovementAction
 {
 public:
@@ -1022,6 +1074,19 @@ public:
     bool Execute(Event event) override;
 };
 
+// ROAD TO DE OTHER SIDE ONLY, every member, both engines: while the Chimeric
+// Embryo's egg phase is up, walk inside the green circle the poison waves orbit.
+// Driven by DungeonClearEmbryoWavesTrigger; the decision is DcEmbryoWaves::Decide.
+class DungeonClearEmbryoWavesAction : public DcMovementAction
+{
+public:
+    DungeonClearEmbryoWavesAction(PlayerbotAI* botAI)
+        : DcMovementAction(botAI, "dungeon clear embryo waves")
+    {
+    }
+    bool Execute(Event event) override;
+};
+
 // BLACKROCK DEPTHS' LYCEUM ONLY, every member but the tank, combat engine: walk
 // back inside DcLyceumCloseUp::CLOSE_TO of the tank. Driven by
 // DungeonClearLyceumCloseUpTrigger; the decision is DcLyceumCloseUp::Decide.
@@ -1080,6 +1145,27 @@ public:
     {
     }
     bool Execute(Event event) override;
+
+private:
+    // The flagged groupmate the groupmate fallback last yielded beside — the latch
+    // half of DC_LEADER_ASSIST_COLOCATED_RELEASE's hysteresis.
+    ObjectGuid _colocatedFighter;
+
+    // getMSTime() of the last tick this rung walked the tank, 0 = not walking it.
+    // See DungeonClearMath::LeaderAssistOwnsTheWalk.
+    uint32 _walkMs = 0;
+
+    // The far enemy the tank set out for, empty = none. See DcFarFight.
+    ObjectGuid _farFight;
+    float _farMaxWalk = 0.0f;  // the longest way to it, from where the tank set out
+    // When the way was last asked about, and the enemy it was free to (empty = none).
+    uint32 _farCheckMs = 0;
+    ObjectGuid _farClear;
+    DcFarFight::Walk _farWalk;
+    // The same question for a fight near the tank but out of its sight.
+    uint32 _nearCheckMs = 0;
+    bool _nearWayOpen = true;
+    DcFarFight::Refusal _nearRefusal;
 };
 
 #endif

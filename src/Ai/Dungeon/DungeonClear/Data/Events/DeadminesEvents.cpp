@@ -87,7 +87,7 @@ void RegisterDeadminesRoster(std::vector<BossRosterPatch>& t)
     // entry that HAS a spawn (the Shredder) and give it the missing
     // encounter's real bit with MakeBossWithBit. Completion rides the mask
     // as usual once Sneed himself dies. The remove keeps a roster that
-    // already derives 642 (a fork crediting the Shredder for this bit) from
+    // already derives 642 (a core crediting the Shredder for this bit) from
     // listing it twice.
     {
         BossRosterPatch p;

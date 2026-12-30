@@ -500,7 +500,7 @@ TEST(BossRosterRegistryTest, DeadminesAnchorsSneedOnTheShredder)
     EXPECT_LT(shredderIdx, gilnidIdx);
 }
 
-// A roster that already derives the Shredder (a fork whose encounter row credits
+// A roster that already derives the Shredder (a core whose encounter row credits
 // 642 for bit 1) must still list it exactly once.
 TEST(BossRosterRegistryTest, DeadminesShredderIsNeverListedTwice)
 {
@@ -932,7 +932,7 @@ TEST(BossRosterRegistryTest, ScholomanceMergesMardukAndVectus)
     // separate encounters. Plus an untouched Scholomance boss to prove the patch
     // only touches the entries it names.
     std::vector<DungeonBossInfo> base = {
-        Boss(10506, 0, "Kirtonos the Herald", 289),  // untouched
+        Boss(10506, 0, "Kirtonos the Herald", 289),  // re-anchored on the brazier
         Boss(10432, 3, "Vectus", 289),
         Boss(10433, 4, "Marduk Blackpool", 289),
     };
@@ -962,6 +962,33 @@ TEST(BossRosterRegistryTest, ScholomanceMergesMardukAndVectus)
     EXPECT_EQ(merged10432, 1);
 
     EXPECT_NE(Find(out, 10506), nullptr);
+}
+
+// --- Apply: Scholomance adds Kirtonos on the Brazier of the Herald ---------
+
+TEST(BossRosterRegistryTest, ScholomanceAddsKirtonosOnTheBrazier)
+{
+    // The derived list never carries him (no creature spawn): only Vectus and
+    // Marduk here. The patch adds him with his own DBC bit (8).
+    std::vector<DungeonBossInfo> base = {
+        Boss(10432, 3, "Vectus", 289),
+        Boss(10433, 4, "Marduk Blackpool", 289),
+    };
+
+    std::vector<DungeonBossInfo> out = BossRosterRegistry::Apply(289, DcDiffKey::Dungeon(DUNGEON_DIFFICULTY_NORMAL), base);
+
+    int kirtonos = 0;
+    for (DungeonBossInfo const& b : out)
+        if (b.entry == 10506)
+            ++kirtonos;
+    EXPECT_EQ(kirtonos, 1);
+
+    DungeonBossInfo const* k = Find(out, 10506);
+    ASSERT_NE(k, nullptr);
+    EXPECT_EQ(k->kind, DungeonAnchorKind::Boss);
+    EXPECT_EQ(k->encounterIndex, 8u);
+    EXPECT_NEAR(k->x, 325.1f, 0.1f);  // on the brazier
+    EXPECT_NEAR(k->y, 93.6f, 0.1f);
 }
 
 TEST(BossRosterRegistryTest, ResultStaysClearOrdered)
@@ -998,6 +1025,26 @@ TEST(BossRosterRegistryTest, InheritResolvesBeforeRemoval)
     ASSERT_NE(mograine, nullptr);
     EXPECT_EQ(mograine->encounterIndex, 9u);
     EXPECT_EQ(Find(out, 3977), nullptr);
+}
+
+// Plugger is credited under 14, but under no number at all on Mythic: there is
+// nothing to inherit, and his default 0 is Gerstahn's.
+TEST(BossRosterRegistryTest, ABossWithNothingToInheritHasNoNumberOfItsOwn)
+{
+    constexpr uint32 PLUGGER = 9499;
+    DungeonBossInfo const* p = nullptr;
+    std::vector<DungeonBossInfo> const normal = BossRosterRegistry::Apply(
+        230, DcDiffKey::Dungeon(DUNGEON_DIFFICULTY_NORMAL),
+        {Boss(9018, 0, "High Interrogator Gerstahn", 230), Boss(PLUGGER, 14, "Plugger", 230)});
+    ASSERT_NE(p = Find(normal, PLUGGER), nullptr);
+    EXPECT_EQ(p->encounterIndex, 14u);
+    EXPECT_FALSE(p->sharedIndex);
+
+    std::vector<DungeonBossInfo> const mythic = BossRosterRegistry::Apply(
+        230, DcDiffKey::Dungeon(DUNGEON_DIFFICULTY_EPIC), {Boss(9018, 0, "High Interrogator Gerstahn", 230)});
+    ASSERT_NE(p = Find(mythic, PLUGGER), nullptr);
+    EXPECT_TRUE(p->sharedIndex);
+    EXPECT_GE(p->encounterIndex, 32u);  // a shared 0 would hide Gerstahn's kill
 }
 
 // Wailing Caverns: the Mutanus finale. The Disciple/escort OBJECTIVE (eventId 2)
@@ -1277,6 +1324,91 @@ TEST(BossRosterRegistryTest, MaraudonDropsRotgrip)
     DungeonBossInfo const* princess = Find(out, 12201);
     ASSERT_NE(princess, nullptr);
     EXPECT_EQ(princess->encounterIndex, 7u);
+}
+
+// --- Apply: Razorfen Kraul takes the two Mythic bosses on the way ---------
+
+TEST(BossRosterRegistryTest, KraulTakesTheMythicBossesOnTheWay)
+{
+    std::vector<DungeonBossInfo> const normal = {
+        Boss(6168, 0, "Roogug", 47),
+        Boss(4424, 1, "Aggem Thorncurse", 47),
+        Boss(4428, 2, "Death Speaker Jargba", 47),
+        Boss(4420, 3, "Overlord Ramtusk", 47),
+        Boss(4421, 4, "Charlga Razorflank", 47),
+        Boss(4422, 5, "Agathelos the Raging", 47),
+    };
+    std::vector<DungeonBossInfo> mythic = normal;
+    mythic.push_back(Boss(4425, 6, "Blind Hunter", 47));
+    mythic.push_back(Boss(4842, 7, "Earthcaller Halmgar", 47));
+
+    std::vector<DungeonBossInfo> const same =
+        BossRosterRegistry::Apply(47, DcDiffKey::Dungeon(DUNGEON_DIFFICULTY_NORMAL), normal);
+    ASSERT_EQ(same.size(), normal.size());
+    for (size_t i = 0; i < same.size(); ++i)
+        EXPECT_EQ(same[i].entry, normal[i].entry) << "slot " << i;
+
+    std::vector<DungeonBossInfo> const out =
+        BossRosterRegistry::Apply(47, DcDiffKey::Dungeon(DUNGEON_DIFFICULTY_EPIC), mythic);
+    uint32 const expected[] = {6168, 4424, 4428, 4420, 4842, 4421, 4425, 4422};
+    ASSERT_EQ(out.size(), std::size(expected));
+    for (size_t i = 0; i < out.size(); ++i)
+        EXPECT_EQ(out[i].entry, expected[i]) << "slot " << i;
+
+    // Only the order: each keeps the number its kill is recorded under.
+    EXPECT_EQ(Find(out, 4842)->encounterIndex, 7u);
+    EXPECT_EQ(Find(out, 4422)->encounterIndex, 5u);
+}
+
+TEST(BossRosterRegistryTest, GnomereganTakesTechbotFirstOnMythic)
+{
+    // Numbers as in DungeonEncounter.dbc; Grubbis (2) has no spawn to derive.
+    std::vector<DungeonBossInfo> const heroic = {
+        Boss(7079, 1, "Viscous Fallout", 90),
+        Boss(6235, 3, "Electrocutioner 6000", 90),
+        Boss(6229, 4, "Crowd Pummeler 9-60", 90),
+        Boss(7800, 7, "Mekgineer Thermaplugg", 90),
+    };
+    std::vector<DungeonBossInfo> mythic = heroic;
+    mythic.insert(mythic.begin() + 3, Boss(6231, 5, "Techbot", 90));
+    mythic.insert(mythic.begin() + 4, Boss(6228, 6, "Dark Iron Ambassador", 90));
+
+    // He is not listed below Mythic: nothing moves.
+    for (auto const difficulty : {DUNGEON_DIFFICULTY_NORMAL, DUNGEON_DIFFICULTY_HEROIC})
+    {
+        std::vector<DungeonBossInfo> const same = BossRosterRegistry::Apply(90, DcDiffKey::Dungeon(difficulty), heroic);
+        ASSERT_EQ(same.size(), heroic.size());
+        for (size_t i = 0; i < same.size(); ++i)
+            EXPECT_EQ(same[i].entry, heroic[i].entry) << "slot " << i;
+    }
+
+    std::vector<DungeonBossInfo> const out =
+        BossRosterRegistry::Apply(90, DcDiffKey::Dungeon(DUNGEON_DIFFICULTY_EPIC), mythic);
+    uint32 const expected[] = {6231, 7079, 6235, 6229, 6228, 7800};
+    ASSERT_EQ(out.size(), std::size(expected));
+    for (size_t i = 0; i < out.size(); ++i)
+        EXPECT_EQ(out[i].entry, expected[i]) << "slot " << i;
+
+    // Only the order: his kill is still recorded under 5.
+    EXPECT_EQ(Find(out, 6231)->encounterIndex, 5u);
+}
+
+// The list is built from the spawns, so a world without his has no Techbot in it.
+TEST(BossRosterRegistryTest, GnomereganOnMythicWithoutTechbotKeepsItsOrder)
+{
+    std::vector<DungeonBossInfo> const mythic = {
+        Boss(7079, 1, "Viscous Fallout", 90),
+        Boss(6235, 3, "Electrocutioner 6000", 90),
+        Boss(6229, 4, "Crowd Pummeler 9-60", 90),
+        Boss(6228, 6, "Dark Iron Ambassador", 90),
+        Boss(7800, 7, "Mekgineer Thermaplugg", 90),
+    };
+
+    std::vector<DungeonBossInfo> const out =
+        BossRosterRegistry::Apply(90, DcDiffKey::Dungeon(DUNGEON_DIFFICULTY_EPIC), mythic);
+    ASSERT_EQ(out.size(), mythic.size());
+    for (size_t i = 0; i < out.size(); ++i)
+        EXPECT_EQ(out[i].entry, mythic[i].entry) << "slot " << i;
 }
 
 // --- Apply: Dire Maul North drops Cho'Rush -------------------------------

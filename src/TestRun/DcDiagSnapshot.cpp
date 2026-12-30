@@ -675,8 +675,7 @@ namespace DcDiag
                 done = true;
                 b.doneVia = "anchor";
             }
-            else if (info.kind == DungeonAnchorKind::Boss && info.encounterIndex < 32 &&
-                     (snap.completedEncounterMask & (1u << info.encounterIndex)))
+            else if (DcTargeting::BossDone(tank->GetMap(), info, snap.completedEncounterMask))
             {
                 done = true;
                 b.doneVia = "mask";

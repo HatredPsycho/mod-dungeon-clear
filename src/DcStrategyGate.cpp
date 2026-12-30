@@ -6,6 +6,7 @@
 #include "DcStrategyGate.h"
 #include "DcModuleEnable.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcLeaderElection.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcLeaderSignal.h"
 #include "Group.h"
 
@@ -28,6 +29,14 @@ namespace
 {
     char const* const kNonCombat = "dungeon clear";
     char const* const kCombat    = "dungeon clear combat";
+    char const* const kDead      = "dungeon clear dead";
+
+    void EndRun(PlayerbotAI* botAI)
+    {
+        if (DcRun::Of(botAI).enabled)
+            DcActionShared::DisableDungeonClear(
+                botAI, "Left the dungeon \xe2\x80\x94 dungeon clear disabled.");
+    }
 
     // Strip-time cleanup. A bot that is losing the DC strategies must not carry
     // any live run state past the triggers that owned it:
@@ -45,9 +54,7 @@ namespace
     {
         AiObjectContext* ctx = botAI->GetAiObjectContext();
 
-        if (DcRun::Of(ctx).enabled)
-            DcActionShared::DisableDungeonClear(
-                botAI, "Left the dungeon \xe2\x80\x94 dungeon clear disabled.");
+        EndRun(botAI);
 
         ObjectGuid& followed =
             ctx->GetValue<ObjectGuid>(DcKey::FollowedTank)->RefGet();
@@ -89,6 +96,17 @@ namespace DcStrategyGate
             botAI->ChangeStrategy("+coa auto pull", BOT_STATE_NON_COMBAT);
     }
 
+    void EndRunLeftBehind(Player* bot)
+    {
+        PlayerbotAI* const botAI = DcModule::IsEnabled() && bot ? GET_PLAYERBOT_AI(bot) : nullptr;
+        if (!botAI)
+            return;
+        if (DcLeaderElection::LeftInstance(DcRun::Of(botAI).runInstance, bot->GetInstanceId()))
+            EndRun(botAI);
+        // An escort's boost taken along by a tank whose run ended on its way out.
+        bot->UpdateSpeed(MOVE_RUN, /*forced*/ true);
+    }
+
     bool GroupUsesDungeonClear(Player* bot)
     {
         Group* group = bot->GetGroup();
@@ -128,6 +146,15 @@ namespace DcStrategyGate
 
         bool const hasNon = botAI->HasStrategy(kNonCombat, BOT_STATE_NON_COMBAT);
         bool const hasCmb = botAI->HasStrategy(kCombat, BOT_STATE_COMBAT);
+
+        // The dead engine's chat keywords, apart from the plan below: they hold no
+        // run state, so nothing is torn down with them.
+        switch (Decide(inDungeon, botAI->HasStrategy(kDead, BOT_STATE_DEAD)))
+        {
+            case Action::Install: botAI->ChangeStrategy("+dungeon clear dead", BOT_STATE_DEAD); break;
+            case Action::Strip:   botAI->ChangeStrategy("-dungeon clear dead", BOT_STATE_DEAD); break;
+            case Action::None:    break;
+        }
 
         // Each strategy in the engine it does NOT belong to. Never correct; see
         // the Plan comment in the header for how a bot gets into that state and

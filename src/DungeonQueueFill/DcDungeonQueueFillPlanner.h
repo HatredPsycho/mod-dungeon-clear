@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "TestRun/DcTestComp.h"
@@ -149,6 +150,42 @@ namespace DcDungeonQueueFillPlanner
                                     std::set<std::uint8_t> const& usedClasses,
                                     std::uint32_t& state);
 
+    // How many other characters a CoA slot may try after its first. A class refused
+    // for the role is not one of them: it is marked, and the next draw has one fewer.
+    inline constexpr std::uint8_t COA_REDRAWS_MAX = 4;
+
+    // One more try for a CoA slot: false when it has had them all.
+    bool TakeCoaRedraw(std::uint8_t& redraws, bool classRefused);
+
+    // Setup as a whole, redraws included, against SetupTimeoutSec: each stage has
+    // that long, and a redraw starts them again. A bot the queue refuses costs one:
+    // the first and COA_REDRAWS_MAX others, and one more for all the logins.
+    inline constexpr std::uint32_t SETUP_TIMEOUTS_MAX = COA_REDRAWS_MAX + 2;
+
+    inline bool SetupTookTooLong(std::uint32_t setupMs, std::uint32_t stageTimeoutMs)
+    {
+        return setupMs / SETUP_TIMEOUTS_MAX >= stageTimeoutMs;
+    }
+
+    // How long the bots of a formed group wait for a player who went offline, as
+    // the bots of any other group do (AiPlayerbot.CoaOrphanGroupReleaseDelay).
+    inline constexpr std::uint32_t PLAYER_AWAY_MS = 300000;
+
+    // The player is offline: do the bots stay? The core keeps an offline player in
+    // a Dungeon Finder group, so they do while the player is still a member. Before the
+    // group is formed there is nothing to come back to.
+    inline bool WaitsForPlayer(bool formed, bool stillMember, std::uint32_t awayMs)
+    {
+        return formed && stillMember && awayMs < PLAYER_AWAY_MS;
+    }
+
+    // While the bots wait, is the run to be held now? Only with no other player online
+    // to go on with, and once: a player who comes back may have resumed it.
+    inline bool HoldsTheRun(bool anyPlayerOnline, bool alreadyHeld)
+    {
+        return !anyPlayerOnline && !alreadyHeld;
+    }
+
     // Whether a fill may open, by DungeonQueueFill.Enable and
     // DungeonQueueFill.MaxHumansOnline:
     //   Enable = 1           -> always on, however many players are online;
@@ -172,6 +209,91 @@ namespace DcDungeonQueueFillPlanner
     inline bool FillPossible(bool enable, std::uint32_t maxHumansOnline)
     {
         return enable || maxHumansOnline > 0;
+    }
+
+    // The notice a player gets when a fill gives up: they stay in the real
+    // queue and are told why in a few plain words, so a failure can be
+    // understood without the server log. An empty reason keeps the bare
+    // sentence. Pure, for the tests.
+    inline std::string FailureNotice(std::string const& reason)
+    {
+        std::string out = "|cffff8000[Dungeon Finder]|r Could not fill your group this time";
+        if (!reason.empty())
+            out += " (" + reason + ")";
+        out += " \xe2\x80\x94 you are still queued normally.";
+        return out;
+    }
+
+    // "no bot can play tank" from a role token ("tank" | "heal" | "dps").
+    inline std::string NoBotForRole(std::string const& role)
+    {
+        std::string const word = role == "heal" ? "healer" : role == "dps" ? "damage" : role;
+        return "no bot can play " + word;
+    }
+
+    // The levels every one of `dungeons` (lowest, highest) takes. The core let the player in, so his own level is always
+    // in the band; with no level in common, it is the only one.
+    inline std::pair<std::uint32_t, std::uint32_t> LevelBand(
+        std::vector<std::pair<std::uint32_t, std::uint32_t>> const& dungeons, std::uint32_t player)
+    {
+        std::uint32_t lo = 0;
+        std::uint32_t hi = 255;
+        for (auto const& [lowest, highest] : dungeons)
+        {
+            lo = lowest > lo ? lowest : lo;
+            hi = highest < hi ? highest : hi;
+        }
+        if (lo > hi)
+            return {player, player};
+        return {lo < player ? lo : player, hi > player ? hi : player};
+    }
+
+    // Whether a reserve character of `level` may fill a slot. Where the bot
+    // factory keeps a bot's own level (self-found), only one already inside
+    // the dungeon's band [lo, hi] can join: rolling one would leave it at its
+    // level, a level 1 bot in a level 18 dungeon. Elsewhere every level may,
+    // the roll brings it to the player's.
+    inline bool ReserveLevelFits(bool keepsOwnLevel, std::uint32_t level, std::uint32_t lo, std::uint32_t hi)
+    {
+        return !keepsOwnLevel || (level >= lo && level <= hi);
+    }
+
+    // How far from the player's level a self-found bot of the reserve is looked for: near him first, then anywhere in
+    // the dungeons' band. A Classic dungeon takes level 15 to 60, and a bot of 15 is no help beside a player of 60.
+    inline constexpr std::uint32_t RESERVE_REACH[] = {5, 10, 255};
+
+    inline bool WithinReach(std::uint32_t level, std::uint32_t player, std::uint32_t reach)
+    {
+        return (level > player ? level - player : player - level) <= reach;
+    }
+
+    // The first of `classes`, in their order, that `claim(classId, reach)` finds a character of: every class near the
+    // player's level before any class farther. Its index, or -1. Where the bots are levelled, one pass over the classes.
+    template <typename Claim>
+    int ClaimNearestClass(std::vector<std::uint8_t> const& classes, bool keepsOwnLevel, Claim&& claim)
+    {
+        for (std::uint32_t const reach : RESERVE_REACH)
+        {
+            for (std::size_t i = 0; i < classes.size(); ++i)
+                if (claim(classes[i], reach))
+                    return static_cast<int>(i);
+            if (!keepsOwnLevel)
+                break;
+        }
+        return -1;
+    }
+
+    // "this is a self-found realm and no reserve bot is between level 18 and 23".
+    inline std::string NoSelfFoundBotInBand(std::uint32_t lo, std::uint32_t hi)
+    {
+        return "this is a self-found realm and no reserve bot is between level " + std::to_string(lo) + " and " +
+               std::to_string(hi);
+    }
+
+    // "no group proposal in 120 s".
+    inline std::string NoProposalIn(std::uint32_t seconds)
+    {
+        return "no group proposal in " + std::to_string(seconds) + " s";
     }
 
     // Role token -> the single role bit. kRoleNone for an unknown token.

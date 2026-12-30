@@ -112,4 +112,21 @@ namespace
         EXPECT_EQ(Kind::Duplicate, Parse("A,A,B,C,D").kind);
         EXPECT_EQ(Kind::Ok, Parse("A,B,C,D,E").kind);
     }
+
+    // Warcraft Reborn: "Name:N" sets the character's wcr spec before the run, the
+    // tree its role is read from; a hand-made bench character has none.
+    TEST(DcTestRoster, AWcrSpecRidesAfterTheName)
+    {
+        Result const r = Parse("Rbtank:2,Rbheal:1,Rbchat:1,Rbmage,Rbrogue");
+        ASSERT_EQ(Kind::Ok, r.kind);
+        EXPECT_EQ(r.members[0].name, "Rbtank");
+        EXPECT_EQ(r.members[0].wcrSpec, 2);
+        EXPECT_EQ(r.members[1].wcrSpec, 1);
+        EXPECT_EQ(r.members[3].wcrSpec, -1);
+        EXPECT_STREQ(r.members[0].role, "tank");
+        // A duplicate is still caught past the spec.
+        EXPECT_EQ(Kind::Duplicate, Parse("A:0,a:1,B,C,D").kind);
+        EXPECT_EQ(Kind::BadSpec, Parse("A:3,B,C,D,E").kind);
+        EXPECT_EQ(Kind::BadSpec, Parse("A:,B,C,D,E").kind);
+    }
 }

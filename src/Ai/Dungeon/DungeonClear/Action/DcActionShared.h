@@ -19,6 +19,8 @@
 
 #include "Define.h"
 
+class GameObject;
+class Group;
 class PlayerbotAI;
 class Player;
 class Unit;
@@ -159,9 +161,41 @@ namespace DcActionShared
     // DcTestRunManager::OnRunDisabled — a no-op outside a monitored test run).
     void DisableDungeonClear(PlayerbotAI* botAI, std::string const& reason);
 
+    // What lifts a stall besides progress: the player, or going on to the next
+    // boss after DungeonClear.UnreachableBossTimeout (DcBlockWatch).
+    enum class StallExit
+    {
+        Player,
+        NextBoss
+    };
+
     // Mode stays enabled; set a stall reason the fallback trigger / `dc status`
-    // read, announced once per reason change.
-    void StallDungeonClear(PlayerbotAI* botAI, std::string const& reason);
+    // read, announced once per boss (or per reason, for the player's to lift).
+    void StallDungeonClear(PlayerbotAI* botAI, std::string const& reason, StallExit exit = StallExit::Player);
+
+    // Leave `current` out of the run and head to the next boss: `dc skip`, and a
+    // boss given up on. Not from inside the advance ladder, whose state it resets.
+    void SkipBoss(PlayerbotAI* botAI, DungeonBossInfo const& current);
+
+    // Ends the run of a tank without a word to the players around it: they were
+    // told, or another tank has it. `there` is anyone where the run was, a player of
+    // its `group` or the tank, or nullptr.
+    void EndRun(PlayerbotAI* tankAI, Group* group, Player* there, std::string const& reason);
+
+    // `to` goes on with the run of `from`: same bosses left, skipped or picked, same pull setting.
+    void HandOverRun(PlayerbotAI* from, PlayerbotAI* to);
+
+    // Hold the run while its players are offline: the same hold as `dc pause on`, which
+    // needs a player to ask. The fight at hand is finished first. A run already held keeps
+    // its own reason. PausedOffline: is that the reason it is held for?
+    void PauseOffline(PlayerbotAI* botAI);
+    bool PausedOffline(PlayerbotAI* botAI);
+
+    // Whether a player standing at this door could open it by hand.
+    bool CanOpenDoorByHand(Player* bot, GameObject* door);
+
+    // Refresh the panel after a command or an event; not a report the player asked for.
+    void RefreshStatus(PlayerbotAI* botAI);
 
     // StallDungeonClear for the door-blocked action: the reason is marked as the
     // door's, so the blocking-door value clears it the moment it stops naming a
@@ -243,6 +277,15 @@ namespace DcActionShared
     // drag handoff window is identical for an ordinary advanced pull and for a
     // pull-back, and so is the damage a boss-bound glide does inside it.
     bool PullOwnsTheTank(Player* bot, AiObjectContext* ctx, char const* rung);
+
+    // The tank has said it will open the shut door in front of it, or has just used
+    // what opens it: nothing drives it on until the door is open (DcDoorOffer).
+    // The door itself is only looked at twice a second, the other rungs every tick.
+    bool DoorOfferHoldsTheTank(Player* bot, AiObjectContext* ctx);
+
+    // The same, and the tank is still on its way to the boss it offered it for: that
+    // door blocks the way even when the route misses it (DcDoorOffer::StillBlocks).
+    bool OfferedDoorStillBlocks(Player* bot, AiObjectContext* ctx);
 }  // namespace DcActionShared
 
 #endif

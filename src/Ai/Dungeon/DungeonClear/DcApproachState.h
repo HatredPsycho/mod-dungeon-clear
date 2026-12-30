@@ -10,6 +10,7 @@
 #include "ObjectGuid.h"
 #include "Position.h"
 #include "Timer.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcCutMesh.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcProgressWatchdog.h"
 #include "Ai/Dungeon/DungeonClear/Util/DungeonClearMath.h"
 #include <algorithm>
@@ -120,6 +121,7 @@ struct DcApproachState
     ObjectGuid bossWalkRefusedTarget;
     uint32 bossWalkRefusedMs = 0;
     uint32 bossWalkRefusedLastMs = 0;
+    DungeonClearMath::BossRouteTurn bossRoute;  // for bossWalkRefusedTarget
     uint32 stuckCount          = 0;  // MoveTo-returned-false backup (was "stuck count")
     uint32 rebuildAttempts     = 0;  // consecutive rebuilds w/o progress ("stride rebuild attempts")
     uint32 resnapAttempts      = 0;  // consecutive Resnap recoveries w/o progress (rung-1 give-up)
@@ -140,6 +142,9 @@ struct DcApproachState
     uint32 lastObjectiveDiagMs = 0;  // at-objective "near but not arrived" diag throttle (getMSTime)
     uint32 lastTargetEntry     = 0;  // committed boss entry the approach is for
     uint32 lootYieldStartMs    = 0;  // loot-yield commit anchor (getMSTime)
+    // The loot of a fight gets its own time. A wait begun before the fight ran on
+    // through it, and was over before the first of the new corpses was looted.
+    void NoteFightStarts() { lootYieldStartMs = 0; }
     uint32 engageHoldSinceMs   = 0;  // first tick of the current at-boss hold (getMSTime)
 
     // --- room-aggro skirt orbit latch -------------------------------------
@@ -239,6 +244,15 @@ struct DcApproachState
     uint32 lastRoutableMap = 0;
     bool hasRoutableFrom = false;
     uint32 routableReturns = 0;
+
+    // A route the navmesh itself cuts (TryCutMeshReturn, DcCutMesh.h): the last
+    // few places a complete route was built from, when the current cut began, when
+    // a cut last sent the tank back (kept across objectives: it spaces the returns
+    // out), and whether this objective has had its one search of the trail.
+    std::vector<Position> routableTrail;
+    uint32 meshCutSinceMs = 0;
+    uint32 meshCutReturnMs = 0;
+    bool meshCutSearched = false;
 
     // Route-point hops taken by an exhausted stuck ladder (DoStuckRecover).
     // Per objective.
@@ -469,6 +483,8 @@ struct DcApproachState
         nudgeAttempts       = 0;
         partyNotReadyTicks  = 0;
         routableReturns     = 0;
+        meshCutSinceMs      = 0;
+        meshCutSearched     = false;
         ladderHops          = 0;
         lastPos             = Position();
         skirtOrbitDir       = 0;

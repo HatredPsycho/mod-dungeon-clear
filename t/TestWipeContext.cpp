@@ -170,11 +170,11 @@ TEST(DcWipeContextTest, StripResumeHintCutsTheChatCallToAction)
     // The two rez-recovery bailouts verbatim.
     EXPECT_EQ(DcTestRun::StripResumeHint(
                   "Eranel died and no one left alive can resurrect \xe2\x80\x94 dungeon clear "
-                  "disabled. Type 'dc on' when ready to resume."),
+                  "disabled. Raise the dead, then type 'dc on' to resume."),
               "Eranel died and no one left alive can resurrect");
     EXPECT_EQ(DcTestRun::StripResumeHint(
                   "Couldn't get Zesh resurrected in time \xe2\x80\x94 dungeon clear "
-                  "disabled. Type 'dc on' when ready to resume."),
+                  "disabled. Raise the dead, then type 'dc on' to resume."),
               "Couldn't get Zesh resurrected in time");
 }
 

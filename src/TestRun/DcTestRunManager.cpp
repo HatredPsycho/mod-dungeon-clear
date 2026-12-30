@@ -293,7 +293,7 @@ bool DcTestRunManager::StartRoster(Player* gm, std::string const& dungeonToken,
                         "'" + name + "' is not the same faction as the rest of the roster — "
                         "a cross-faction party cannot be grouped");
 
-        roster.push_back({guid, name, m.role});
+        roster.push_back({guid, name, m.role, m.wcrSpec});
     }
 
     std::string err;

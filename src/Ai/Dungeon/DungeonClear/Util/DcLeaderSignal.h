@@ -10,10 +10,12 @@
 #include "ObjectGuid.h"
 #include "Position.h"
 
+#include <string>
 #include <vector>
 
 class Creature;
 class Player;
+class Unit;
 
 class DcLeaderSignal
 {
@@ -26,17 +28,22 @@ public:
     // candidate set is the alive tank BOTS on `reference`'s map (real-player
     // tanks are skipped — no PlayerbotAI to run the driving AI), and the winner
     // is chosen by group kind:
-    //   * Party (5-man): the lowest-GUID candidate — a deterministic, state-free
-    //     pick every member computes identically.
-    //   * Raid: the candidate flagged Main Tank (MEMBER_FLAG_MAINTANK) wins
-    //     outright; with no MT flagged (or the flagged member not an eligible tank
-    //     bot), the candidate with the highest equipped gear score wins,
+    //   * Party (5-man): the tank that owns the run, else the lowest GUID.
+    //   * Raid: the tank that owns the run; with no owner yet, the candidate
+    //     flagged Main Tank (MEMBER_FLAG_MAINTANK), else the one with the
+    //     highest equipped gear score,
     //     GUID-tiebroken — the most survivable tank to hold raid-wide threat.
     // Either way every member computes the same result (GetFirstMember walks the
     // whole raid, not just a sub-group), so they all agree on whom to follow.
     // Returns nullptr when no tank bot is present on the map. `reference` may be
     // any group member: the issuing player, a follower, or a tank itself.
     static Player* FindLeaderTank(Player* reference);
+
+    // Gives each raid run to the Main Tank named since it started, once the raid
+    // is out of combat, and each run whose tank left the group to the tank the
+    // group has left. World thread, every tick: a tank on its way out of the
+    // dungeon loses its run there.
+    static void HandOverRuns();
 
     // True when `bot` is the elected dungeon-clear leader for its group (see
     // FindLeaderTank). Only the leader runs the driving trigger ladder and owns
@@ -54,6 +61,23 @@ public:
     // Use this (not FindLeaderTank) wherever the question is "what is this RUN's
     // state", and FindLeaderTank wherever it is "who is DRIVING right now".
     static Player* FindRunOwner(Player* bot);
+
+    // The bot a `dc` command acts on: the owner of the run, dead or alive, else
+    // the elected leader. The moment the tank dies is when a player reaches for
+    // `dc off` or `dc status`, and a second tank left standing owns no run to stop.
+    static Player* FindCommandTank(Player* reference);
+
+    // The dead tank `bot` has to name to its player, or null; and whether every bot of
+    // the group on that map is dead. See DcDeadTankAnswer.h.
+    static Player* DeadTankToName(Player* bot);
+    static bool AreAllBotsDead(Player* bot);
+    // What the player is told then.
+    static constexpr char const* ALL_BOTS_DEAD =
+        "Your bots are all dead. Raise them, or say 'release': they come back to life at the entrance. "
+        "Then say 'dc on' again.";
+
+    // Why FindCommandTank found nobody, in words for the player who asked.
+    static std::string WhyNoCommandTank(Player* reference);
 
     // Elects the single member that runs the TERMINAL rungs — the party-died
     // bailout and the all-cleared completion. These two are not driving decisions;
@@ -171,6 +195,11 @@ public:
     // The room-clear subset of IsLeaderScriptedCampFight (roomCampFight, Engage).
     static bool IsLeaderRoomCampFight(Player* bot);
 
+    // `bot`'s leader while it drags a pack out of a camp room (CampRoomRegistry), else
+    // nullptr. The camp there is out of the pack's sight, so out of the tank's too:
+    // the healer has to come and meet it.
+    static Player* CampRoomDragTank(Player* bot);
+
     // True while `bot`'s leader has ANY scripted-pull stage in flight — the tag leg
     // and the drag as well as the camp fight. Wider than IsLeaderScriptedCampFight
     // on purpose: the party must be kept out of the room for the WHOLE maneuver,
@@ -224,6 +253,25 @@ public:
     // both sides ride out the combat-flicker TOCTOU consistently. Drives
     // DungeonClearLeaderAssistTrigger.
     static bool IsLeaderShouldAssistFight(Player* bot);
+
+    // Is a bot within PartyMaxSpread of the tank, or the tank itself, in combat? The
+    // combat latch above, for the leader-assist action.
+    static bool IsFightNearTank(Player* leader);
+
+    // The enemy to walk to when the only bots fighting are further away than
+    // PartyMaxSpread: the nearest living enemy that has such a bot as its target, or
+    // nullptr. Nullptr too in a raid, and while the tank or anyone near it is fighting.
+    // Real players are not counted, as in the combat latch. Whether the way there is
+    // free is DcTargeting::FightWay. An enemy beyond DC_LEADER_ASSIST_FAR_RANGE counts
+    // once such a fight has gone on for DC_LEADER_ASSIST_LONG_CALL_MS.
+    static Unit* FarFightTarget(Player* leader);
+
+    // Is that enemy still on a bot of this group, at any distance from the tank?
+    static bool IsOnAGroupBot(Player* leader, Unit* enemy);
+
+    // Is an enemy on any bot of this five-man group while the tank has no fight of its
+    // own? Real players are not counted.
+    static bool IsAGroupBotAttacked(Player* leader);
 
     // True when `bot`'s elected leader is running DYNAMIC pull (pull setting == 2)
     // and is still scouting/deciding the next pack — i.e. out of combat with the

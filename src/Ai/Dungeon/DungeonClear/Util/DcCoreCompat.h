@@ -1,15 +1,15 @@
 /*
  * mod-dungeon-clear — DcCoreCompat.h
  *
- * The seams where the playerbots FORK core and the upstream-shaped core it is
- * being folded back into have no API in common, so DC has to pick one at
+ * The seams where the older playerbots core and the upstream-shaped core that
+ * replaces it have no API in common, so DC has to pick one at
  * compile time.
  *
  * mod-playerbots #2765 / #2792 / #2820 (test-staging, Sep 2026) move playerbots
- * off the fork-only core hooks and onto upstream AzerothCore's, and the fork
- * core deletes the fork-only half as it syncs:
+ * off the hooks only that core had and onto upstream AzerothCore's, and it
+ * deletes its own half as it syncs:
  *
- *   fork core (old)                     upstream-shaped core (new)
+ *   older core                          upstream-shaped core (new)
  *   ------------------------------      --------------------------------------
  *   PlayerbotScript                     gone
  *     OnPlayerbotUpdate(diff)             -> WorldScript::OnUpdate (no detection
@@ -50,7 +50,7 @@ namespace DcCoreCompat
     }
 
     // A session with no game client behind it: a playerbot. Headless on the
-    // new core; the fork core spells it IsBot(). Where both exist, IsBot() is
+    // new core; the older core spells it IsBot(). Where both exist, IsBot() is
     // the one to avoid: #2792 stops passing is_bot, so it reads false for bots.
     inline bool IsClientless(WorldSession const* session)
     {

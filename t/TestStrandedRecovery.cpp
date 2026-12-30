@@ -423,3 +423,112 @@ TEST(DcStrandedRecoveryTest, NoLavaKeepsTheClock)
     Strand(party, 2, 60.0f);
     EXPECT_FALSE(Decide(FreshInputs(), party).recover);
 }
+
+TEST(DcStrandedRecoveryTest, ARezzerOnItsWayIsLeftAlone)
+{
+    std::vector<Member> party = BaseParty();
+    Strand(party, 2, 60.0f);
+    Inputs in = FreshInputs();
+    in.lastProgressMs = in.nowMs - in.noProgressTimeoutMs - 1;
+    EXPECT_TRUE(Decide(in, party).recover);
+    party[2].walksToBody = true;
+    EXPECT_FALSE(Decide(in, party).recover);
+    party[2].inMagma = true;  // lava still lifts it
+    EXPECT_TRUE(Decide(in, party).recover);
+}
+
+TEST(DcStrandedRecoveryTest, ARezzerIsBroughtBackOnceAtHalfTheBudget)
+{
+    using DcStrandedDecision::SparesRezzer;
+    EXPECT_TRUE(SparesRezzer(true, false, 1000, 1000 + 44999, 90000, 0, false));
+    EXPECT_FALSE(SparesRezzer(true, false, 1000, 1000 + 45000, 90000, 0, false));
+    EXPECT_TRUE(SparesRezzer(true, false, 1000, 1000 + 45001, 90000, 1000, false));   // brought back already
+    EXPECT_TRUE(SparesRezzer(true, false, 1000, 1000 + 80000, 90000, 0, true));        // still walking, or at the body
+    EXPECT_FALSE(SparesRezzer(true, false, 1000, 1000 + 45001, 90000, 500, false));   // in an earlier recovery
+    EXPECT_FALSE(SparesRezzer(false, false, 1000, 1001, 90000, 0, false));            // not the rezzer
+    EXPECT_FALSE(SparesRezzer(true, true, 1000, 1001, 90000, 0, false));              // the tank's body is the place
+    EXPECT_TRUE(SparesRezzer(true, false, 4294967000u, 100u, 90000, 0, false));       // the clock wraps
+}
+
+TEST(DcStrandedRecoveryTest, ABusyRezzerIsNeverBroughtBack)
+{
+    using DcStrandedDecision::RezzerBusy;
+    using DcStrandedDecision::RezzerDoing;
+    RezzerDoing stuck;
+    stuck.msSinceStep = DcStrandedDecision::kRezzerStuckMs;
+    EXPECT_FALSE(RezzerBusy(stuck));
+    RezzerDoing d = stuck;
+    d.casting = true;
+    EXPECT_TRUE(RezzerBusy(d));
+    d = stuck;
+    d.sitting = true;
+    EXPECT_TRUE(RezzerBusy(d));
+    d = stuck;
+    d.atBody = true;
+    EXPECT_TRUE(RezzerBusy(d));
+    d = stuck;
+    d.msSinceStep -= 1;  // still getting on, whatever its distance to the body
+    EXPECT_TRUE(RezzerBusy(d));
+}
+
+TEST(DcStrandedRecoveryTest, TheWalkToASecondBodyIsNotCutShort)
+{
+    using namespace DcStrandedDecision;
+    // Stood ten seconds by the first body, which is up at 50s; the other one is far.
+    EXPECT_TRUE(RezzerGotOn(true, 0.0f, true));  // so its last step is from just now
+    RezzerDoing d;
+    d.msSinceStep = 200;
+    // The recovery's clock not restarted yet, then restarted.
+    EXPECT_TRUE(SparesRezzer(true, false, 1000, 51000, 90000, 0, RezzerBusy(d)));
+    EXPECT_TRUE(SparesRezzer(true, false, 51000, 95999, 90000, 1000, false));
+    EXPECT_FALSE(SparesRezzer(true, false, 51000, 96000, 90000, 1000, false));
+
+    EXPECT_TRUE(RezzerGotOn(false, 0.0f, false));
+    EXPECT_FALSE(RezzerGotOn(true, 4.9f, false));
+    EXPECT_TRUE(RezzerGotOn(true, 5.0f, false));
+}
+
+TEST(DcStrandedRecoveryTest, ABotOnTheFloorAboveTheBossFightIsLeftBehind)
+{
+    using namespace DcStrandedDecision;
+    OtherFloor above;  // Jandice Barov's room, 14 yards under the one the group stands in
+    above.bossFight = above.isBot = above.isAlive = above.onMap = true;
+    above.dz = 14.2f;
+    EXPECT_TRUE(OnOtherFloor(above));
+
+    auto const refused = [&](auto change)
+    {
+        OtherFloor m = above;
+        change(m);
+        return !OnOtherFloor(m);
+    };
+    EXPECT_FALSE(refused([](OtherFloor& m) { m.dz = -14.2f; }));
+    EXPECT_TRUE(refused([](OtherFloor& m) { m.dz = 7.9f; }));  // a stair, a ledge
+    EXPECT_TRUE(refused([](OtherFloor& m) { m.bossFight = false; }));
+    EXPECT_TRUE(refused([](OtherFloor& m) { m.isBot = false; }));
+    EXPECT_TRUE(refused([](OtherFloor& m) { m.isAlive = false; }));
+    EXPECT_TRUE(refused([](OtherFloor& m) { m.onMap = false; }));
+    EXPECT_TRUE(refused([](OtherFloor& m) { m.busy = true; }));
+    EXPECT_TRUE(refused([](OtherFloor& m) { m.raid = true; }));
+}
+
+TEST(DcStrandedRecoveryTest, TheNavmeshIsAskedAfterFifteenSecondsOutOfCombat)
+{
+    using namespace DcStrandedDecision;
+    EXPECT_FALSE(DueFromOtherFloor(0, 500000, false));
+    EXPECT_FALSE(DueFromOtherFloor(1000, 15999, false));
+    EXPECT_TRUE(DueFromOtherFloor(1000, 16000, false));
+    EXPECT_FALSE(DueFromOtherFloor(1000, 16000, true));
+    EXPECT_TRUE(DueFromOtherFloor(0xFFFFF000u, 0xFFFFF000u + 15000u, false));  // the clock wraps
+}
+
+// Jandice Barov's room is right under the floor the party drops from: 14 yards down,
+// inside the 15 that count as having made the drop.
+TEST(DcStrandedRecoveryTest, TheLipOfAShortDropIsNotTheLanding)
+{
+    using DcStrandedDecision::IsAcross;
+    EXPECT_FALSE(IsAcross(14.4f, 14.1f, 15.0f));
+    EXPECT_TRUE(IsAcross(6.0f, 0.0f, 15.0f));
+    EXPECT_TRUE(IsAcross(9.0f, -7.0f, 15.0f));
+    EXPECT_FALSE(IsAcross(15.1f, 0.0f, 15.0f));
+}

@@ -68,11 +68,15 @@
 #include "RandomPlayerbotMgr.h"
 #include "Spell.h"
 #include "SpellInfo.h"
+#include "Config.h"
+#include "TestRun/DcTestComp.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcBossImpasseWatch.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRealRunTracker.h"
 #include <cstring>
 #include <unordered_map>
 #include <unordered_set>
+#include "MovementHandlerScript.h"
 #include "PlayerScript.h"
 #include "UnitScript.h"
 
@@ -84,8 +88,10 @@
 #include "TestRun/DcSelfFoundPlanner.h"
 #include "DcStrategyGate.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPetStance.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcStatueBreath.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcBreathGuard.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcLeaderSignal.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcHandsOn.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPlayerLed.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPlayerLedDecision.h"
 
@@ -102,7 +108,7 @@
 #endif
 
 // The release this tree ships as (the tag is v<version>).
-constexpr char const* kDungeonClearVersion = "3.3.0";
+constexpr char const* kDungeonClearVersion = "3.7.1";
 
 #if __has_include("CoaGroupTank.h") && __has_include("CoaHealEscort.h")
 #include "CoaGroupTank.h"
@@ -134,6 +140,7 @@ constexpr char const* kDungeonClearVersion = "3.3.0";
 #include <unordered_set>
 #endif
 #include "Ai/Dungeon/DungeonClear/Util/DcPlayerbotCompat.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcLootPolicy.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunTravelGuard.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTargeting.h"
 #include "Ai/Dungeon/DungeonClear/Data/DungeonBossInfo.h"
@@ -276,7 +283,7 @@ public:
     }
 };
 
-// Ghost probe (2.9.5, diagnostic asked by the Pilote for bissakov's ghost fix).
+// Ghost probe (2.9.5, a diagnostic for bots that stay ghosts).
 // Once a minute, on the world thread (OnUpdate runs before the map updates, so no
 // map thread touches a player while this reads it), every player that has been a
 // ghost for 10 minutes gets ONE line: who (random bot, party bot or human), where,
@@ -453,6 +460,12 @@ public:
         // The one tunable a reload CANNOT apply: say so rather than leaving an
         // admin to wonder why the module is still running (or still absent).
         DcModule::WarnIfConfDiffersFromLatch();
+        // Warcraft Reborn bars some classes' tank tree for every bot (the death
+        // knight by default): the comp draws (test runs, queue fills, the lab)
+        // must never hand that class the tank seat. Off Reborn: nothing barred.
+        bool const reborn = sConfigMgr->GetOption<std::string>("CoA.ClassModel", "coa", false) == "wcr";
+        DcTestComp::SetNoTankClasses(
+            reborn ? sConfigMgr->GetOption<std::string>("AiPlayerbot.CoaWcrNoTankClasses", "6", false) : "");
     }
 
 private:
@@ -492,6 +505,7 @@ public:
 
     void OnPlayerMapChanged(Player* player) override
     {
+        DcStrategyGate::EndRunLeftBehind(player);
         DcStrategyGate::Reconcile(player);
         DcStrategyGate::ApplyEntryDefaults(player);
         DcPlayerLed::Forget(player);  // a Main Tank's lead clock belongs to the map he left
@@ -500,6 +514,20 @@ public:
     void OnPlayerLogout(Player* player) override
     {
         DcPlayerLed::Forget(player);
+        DcHandsOn::Forget(player);
+    }
+};
+
+// A self-bot's player at the keys (DcHandsOn): no recovery teleport moves him meanwhile.
+class DungeonClearHandsOnScript : public MovementHandlerScript
+{
+public:
+    DungeonClearHandsOnScript()
+        : MovementHandlerScript("DungeonClearHandsOnScript", {MOVEMENTHOOK_ON_PLAYER_MOVE}) {}
+
+    void OnPlayerMove(Player* player, MovementInfo movementInfo, uint32 opcode) override
+    {
+        DcHandsOn::NoteMove(player, movementInfo.GetMovementFlags(), opcode);
     }
 };
 
@@ -745,6 +773,61 @@ public:
     }
 };
 
+// Road diagnostic: one line per Venom Trap hit on a player (the snake statues,
+// creature 162975), with the wall-clock ms the combat logs use, so a volley can
+// be matched to where each bot stood and what it was doing. Off map 937 it costs
+// one compare per hit.
+class DungeonClearRoadTrapDiagScript : public UnitScript
+{
+public:
+    DungeonClearRoadTrapDiagScript()
+        : UnitScript("DungeonClearRoadTrapDiagScript", true, {
+            UNITHOOK_ON_DAMAGE
+        }) {}
+
+    void OnDamage(Unit* attacker, Unit* victim, uint32& damage) override
+    {
+        if (!attacker || !victim || attacker->GetMapId() != DcStatueBreath::kMapRoad)
+            return;
+        Creature const* statue = attacker->ToCreature();
+        Player* const player = victim->ToPlayer();
+        if (!statue || !player || statue->GetEntry() != DcStatueBreath::kTrapEntry)
+            return;
+        Player* const tank = DcLeaderSignal::FindLeaderTank(player);
+        LOG_INFO("playerbots.dungeonclear",
+                 "[DC:{}] venom trap hit {} at ({:.1f},{:.1f},{:.1f}) t={} combat={} moving={} sitting={} "
+                 "casting={} tank={:.1f}yd boxed={} cycle={}", player->GetName(), damage, player->GetPositionX(),
+                 player->GetPositionY(), player->GetPositionZ(), DcStatueBreath::WallMs(),
+                 player->IsInCombat() ? 1 : 0, player->isMoving() ? 1 : 0, player->IsSitState() ? 1 : 0,
+                 player->IsNonMeleeSpellCast(false) ? 1 : 0,
+                 tank && tank != player && tank->IsInMap(player) ? player->GetExactDist(tank) : -1.0f,
+                 DcStatueBreath::IsInBreath(player, 0.0f) ? 1 : 0,
+                 // A hit no computed burn explains: the trap's durations differ from
+                 // the defaults DC reads its wave with (a GM command changed them?).
+                 DcStatueBreath::AnyBurningOver(player->GetPositionX(), player->GetPositionY(),
+                                                player->GetPositionZ(), 700) ? "ok" : "MISMATCH");
+
+        // A bot's AI does not think while it casts: a healer chaining heals in a
+        // box stays there tick after tick (the bench lost one so). A hit in the
+        // box breaks the cast off, so its next thought is the way out (55, over
+        // every heal).
+        bool allyDying = false;
+        if (Group* group = player->GetGroup())
+            for (GroupReference* ref = group->GetFirstMember(); ref && !allyDying; ref = ref->next())
+                if (Player* m = ref->GetSource())
+                    allyDying = m != player && m->IsInMap(player) && m->IsAlive() && m->GetHealthPct() < 20.0f;
+        if (GET_PLAYERBOT_AI(player) &&
+            DcStatueBreath::BreakCastInBreath(player->IsNonMeleeSpellCast(false, false, true),
+                                              DcStatueBreath::IsInBreath(player, 0.0f), allyDying,
+                                              player->GetHealthPct()))
+        {
+            player->InterruptNonMeleeSpells(false);
+            LOG_INFO("playerbots.dungeonclear", "[DC:{}] breaking off a cast in a snake statue's breath t={}",
+                     player->GetName(), DcStatueBreath::WallMs());
+        }
+    }
+};
+
 // Drives the orphaned-follow reaper once per world tick. A non-tank DC follower
 // installs a persistent MoveFollow generator to chase the tank; its own
 // follow-tank action tears that down when the DC tank goes away — but only while
@@ -803,6 +886,8 @@ public:
         if (!DcModule::IsEnabled())
             return;
 
+        // First: what follows drops a tank that is no longer in the world.
+        DcLeaderSignal::HandOverRuns();
         DcFollowerLifecycle::ReapOrphanedFollows();
         // Authoritative advanced-pull passive teardown: release any follower DC
         // put passive once its leader is no longer mid-pull (released / dc off /
@@ -1012,6 +1097,22 @@ public:
     }
 };
 
+// Deaths are what DcBossImpasseWatch takes for progress at an objective. A boss's puts
+// his corpse on the bots' loot lists.
+class DungeonClearImpasseDeathScript : public UnitScript
+{
+public:
+    DungeonClearImpasseDeathScript() : UnitScript("DungeonClearImpasseDeathScript", true, {UNITHOOK_ON_UNIT_DEATH}) {}
+
+    void OnUnitDeath(Unit* unit, Unit* /*killer*/) override
+    {
+        if (!DcModule::IsEnabled())
+            return;
+        DcBossImpasseWatch::NoteDeath(unit);
+        DcLootPolicy::NoteBossCorpse(unit);
+    }
+};
+
 // WORKAROUND for the Sunken Temple (map 109) Shade of Eranikus event holding the
 // party in combat forever — the same class of bug as the Zul'Farrak stray-summon
 // hook above, and likewise unfixable for us in core. instance_sunken_temple.cpp's
@@ -1105,7 +1206,12 @@ public:
                                      uint32 /*dungeonCompleted*/, bool /*updated*/) override
     {
         InstanceMap* instance = map ? map->ToInstanceMap() : nullptr;
-        if (!instance || instance->GetInstanceScript() || !encounters)
+        if (!instance || !encounters)
+            return;
+        // Which boss it was, for those that share their number with another.
+        if (type == ENCOUNTER_CREDIT_KILL_CREATURE)
+            DcTargeting::NoteCreditedKill(map->GetInstanceId(), creditEntry);
+        if (instance->GetInstanceScript())
             return;
         for (DungeonEncounter const* encounter : *encounters)
             if (encounter && encounter->dbcEntry && encounter->creditType == type &&
@@ -1117,6 +1223,7 @@ public:
     void OnInstanceIdRemoved(uint32 instanceId) override
     {
         DcTargeting::ForgetScriptlessCredits(instanceId);
+        DcTargeting::ForgetCreditedKills(instanceId);
     }
 };
 
@@ -1220,7 +1327,7 @@ private:
         if (map && map->IsDungeon() && f.isBot && f.alive && f.partyAllBots)
         {
             Player* owner = DcLeaderSignal::FindRunOwner(player);
-            f.runOnThisMap = owner && owner->GetMapId() == player->GetMapId() &&
+            f.runOnThisMap = owner && owner->FindMap() == player->FindMap() &&
                              owner->GetInstanceId() == player->GetInstanceId();
         }
         return f;
@@ -1446,6 +1553,7 @@ void AddSC_dungeon_clear_module()
     new DungeonClearRegistrarWorldScript();
     new DungeonClearGhostProbeWorldScript();
     new DungeonClearLoginPlayerScript();
+    new DungeonClearHandsOnScript();
     new DungeonClearPullBrakeScript();
     new DungeonClearLateJoinerScript();
     new DungeonClearEscapeLeapProbeScript();
@@ -1455,10 +1563,12 @@ void AddSC_dungeon_clear_module()
     new DungeonClearSpectatorPlayerScript();
     new DungeonClearSpectatorDeathGuardScript();
     new DungeonClearLeaderFirstHitScript();
+    new DungeonClearRoadTrapDiagScript();
     new DungeonClearReaperScript();
     new DungeonClearZfStraySummonScript();
     new DungeonClearStratFallenCritterScript();
     new DungeonClearIronHallGuardianScript();
+    new DungeonClearImpasseDeathScript();
     new DungeonClearEranikusCombatReleaseScript();
     new DungeonClearScriptlessCreditScript();
 

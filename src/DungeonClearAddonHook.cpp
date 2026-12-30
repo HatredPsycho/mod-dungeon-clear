@@ -28,6 +28,7 @@
 #include "PlayerbotAI.h"
 
 #include "DcModuleEnable.h"
+#include "DcAddonDetect.h"
 #include "DungeonClearDispatch.h"
 #include "StringFormat.h"
 #include "Util/DcSpectator.h"
@@ -104,7 +105,7 @@ namespace
         // without one (it just reports the server defaults so the addon panel
         // can render anywhere); set/reset need an owner to attach the override
         // to and report an error when there's no tank in the group.
-        Player* leader = DcLeaderSignal::FindLeaderTank(player);
+        Player* leader = DcLeaderSignal::FindCommandTank(player);
         ObjectGuid const owner = leader ? leader->GetGUID() : ObjectGuid::Empty;
 
         if (subCmd == "sync")
@@ -203,7 +204,10 @@ public:
         if (!DcModule::IsEnabled())
             return;  // no run can exist, so no override store to clear
         if (player)
+        {
             DcSettings::ClearRun(player->GetGUID());
+            DcStatusPublisher::ForgetAddon(player->GetGUID());
+        }
     }
 
     // Block the core from relaying our own control messages to the rest of the
@@ -226,8 +230,15 @@ public:
         // command reaches a tank bot in any subgroup — on PARTY it would only
         // reach the sender's own subgroup. The matching relay-suppression lives
         // in OnPlayerCanUseChat above; here we only act on the command.
+        // SquidBots Lite types the `.dc` commands and never sends "DC\tCMD": it is
+        // known by its other addon messages, the first a few seconds after login.
+        // Unknown, it would show each sentence twice, on its own and in party chat.
+        if (lang == LANG_ADDON && player && DcAddonDetect::IsSquidBotsLite(msg))
+            DcStatusPublisher::NoteAddon(player->GetGUID());
+
         if (!IsDcAddonCommand(type, lang, msg))
             return;
+        DcStatusPublisher::NoteAddon(player->GetGUID());
 
         // Master switch: answer the panel instead of silently dropping every
         // button it presses. The relay suppression in OnPlayerCanUseChat still
@@ -327,9 +338,7 @@ public:
         // Dispatch to the tank bot(s) silently (no PlaySound emotes). Relay
         // suppression is handled by OnPlayerCanUseChat — see the note there.
         if (!DungeonClearDispatch::DispatchToTankBots(player, action, param))
-            SendAddonError(player, player->GetMap() && player->GetMap()->IsScriptedPrivateInstance()
-                                       ? "Not available in this instance."
-                                       : "No tank bot found in your group.");
+            SendAddonError(player, DcLeaderSignal::WhyNoCommandTank(player));
     }
 };
 

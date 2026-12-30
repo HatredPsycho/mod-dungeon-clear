@@ -11,6 +11,7 @@
 #include "DungeonClearMath.h"
 #include "DungeonClearTuning.h"
 #include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcChatText.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -47,6 +48,7 @@
 #include "PathGenerator.h"
 #include "Player.h"
 #include "PlayerbotAIConfig.h"
+#include "WorldSession.h"
 #include "Playerbots.h"
 #include "PlayerbotAI.h"
 #include "Chat.h"
@@ -57,6 +59,9 @@
 #include "Ai/Dungeon/DungeonClear/Data/DungeonBossInfo.h"
 #include "Ai/Dungeon/DungeonClear/Util/ChunkedPathfinder.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcCombatFlag.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcBlockWatch.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcBossImpasseWatch.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcStrandedRecovery.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRezRecovery.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcSmartRest.h"
 #include "Ai/Dungeon/DungeonClear/Util/DungeonEventExecutor.h"
@@ -78,6 +83,11 @@ namespace
         uint64 lastBossSig = 0;
         bool primed = false;
     };
+
+    // Players whose client has sent an addon command since they logged in. The
+    // commands and the bots' lines run on different map threads.
+    std::unordered_set<ObjectGuid> g_dcAddonPlayers;
+    std::mutex g_dcAddonPlayersMutex;
 
     std::map<ObjectGuid, DcPushState> g_dcActiveTanks;
     std::mutex g_dcActiveTanksMutex;
@@ -130,7 +140,9 @@ namespace
         // a missed change is a slightly stale boss row until the next real
         // transition or an explicit request.
         uint64 h = 1469598103934665603ull;
-        for (uint32 w : {mask, skipped, cleared, selected, count, mapId, instanceId})
+        // Bosses that share a bit: the second kill leaves the mask as it was.
+        uint32 const kills = DcTargeting::CreditedKills(instanceId);
+        for (uint32 w : {mask, kills, skipped, cleared, selected, count, mapId, instanceId})
         {
             h ^= w;
             h *= 1099511628211ull;
@@ -174,28 +186,79 @@ namespace
                 ->GetValue<std::optional<DungeonBossInfo>>(DcKey::NextDungeonBoss)
                 ->Get();
         if (!next.has_value() || next->kind != DungeonAnchorKind::Boss ||
-            next->encounterIndex >= 32)
+            (next->encounterIndex >= 32 && !next->sharedIndex))
             return false;
         uint32 const mask = DcTargeting::CompletedEncounterMask(bot);
-        return (mask & (1u << next->encounterIndex)) != 0u;
+        return DcTargeting::BossDone(bot->GetMap(), *next, mask);
     }
 }
 
+void DcStatusPublisher::NoteAddon(ObjectGuid player)
+{
+    std::lock_guard<std::mutex> lock(g_dcAddonPlayersMutex);
+    g_dcAddonPlayers.insert(player);
+}
+
+void DcStatusPublisher::ForgetAddon(ObjectGuid player)
+{
+    std::lock_guard<std::mutex> lock(g_dcAddonPlayersMutex);
+    g_dcAddonPlayers.erase(player);
+}
+
+std::string DcStatusPublisher::ForPlayer(Player* player, std::string const& text)
+{
+    int32 locale = sPlayerbotAIConfig.botTextLocale;
+    if (locale < 0 && player && player->GetSession())
+        locale = player->GetSession()->GetSessionDbLocaleIndex();
+    return DcChatText::In(text, locale);
+}
+
 void DcStatusPublisher::SendAddonMessage(PlayerbotAI* botAI, std::string const& msg)
+{
+    SendAddonOnly(botAI, msg);
+
+    constexpr std::string_view chat = "CHAT\t";
+    Player* bot = botAI->GetBot();
+    if (!bot || !bot->GetGroup() || msg.compare(0, chat.size(), chat) != 0)
+        return;
+
+    std::vector<Player*> receivers = botAI->GetRealPlayersInGroup();
+    {
+        std::lock_guard<std::mutex> lock(g_dcAddonPlayersMutex);
+        std::erase_if(receivers, [](Player* p) { return g_dcAddonPlayers.count(p->GetGUID()) != 0; });
+    }
+    if (receivers.empty())
+        return;
+
+    std::string const text = msg.substr(chat.size());
+    for (Player* receiver : receivers)
+    {
+        WorldPacket data;
+        ChatHandler::BuildChatPacket(data, CHAT_MSG_PARTY, LANG_UNIVERSAL, bot->GetGUID(), ObjectGuid::Empty,
+                                     ForPlayer(receiver, text), CHAT_TAG_NONE, bot->GetName());
+        ServerFacade::instance().SendPacket(receiver, &data);
+    }
+}
+
+void DcStatusPublisher::SendAddonOnly(PlayerbotAI* botAI, std::string const& msg)
 {
     Player* bot = botAI->GetBot();
     if (!bot || !bot->GetGroup())
         return;
 
-    std::string const payload = "DC\t" + msg;
-
-    WorldPacket data;
-    ChatHandler::BuildChatPacket(data, CHAT_MSG_PARTY, LANG_ADDON, bot->GetGUID(),
-                                 ObjectGuid::Empty, payload, CHAT_TAG_NONE,
-                                 bot->GetName());
-
+    // Only the sentences are for reading: every other line is data the addon parses.
+    constexpr std::string_view chat = "CHAT\t";
+    bool const sentence = msg.compare(0, chat.size(), chat) == 0;
     for (Player* receiver : botAI->GetRealPlayersInGroup())
+    {
+        std::string const payload =
+            "DC\t" + (sentence ? std::string(chat) + ForPlayer(receiver, msg.substr(chat.size())) : msg);
+        WorldPacket data;
+        ChatHandler::BuildChatPacket(data, CHAT_MSG_PARTY, LANG_ADDON, bot->GetGUID(),
+                                     ObjectGuid::Empty, payload, CHAT_TAG_NONE,
+                                     bot->GetName());
         ServerFacade::instance().SendPacket(receiver, &data);
+    }
 }
 std::string DcStatusPublisher::BuildStatusPayload(PlayerbotAI* botAI)
 {
@@ -261,7 +324,8 @@ std::string DcStatusPublisher::BuildStatusPayload(PlayerbotAI* botAI)
         // Smart Rest or a phantom flag) — read once, used by the rest arm below.
         // Once the 120s rest wait has given up, the gates no longer hold on HP/mana
         // either, so the panel must stop naming a "low HP" member.
-        DcPartyState::RestGate const rest = DcRun::Of(context).restWaitReleased
+        DcRunState const& waits = DcRun::Of(context);
+        DcPartyState::RestGate const rest = waits.restWaitReleased || waits.dpsManaWaived
                                                 ? DcPartyState::RestGate{}
                                                 : DcPartyState::GetRestGate(bot, context);
 
@@ -431,7 +495,9 @@ std::string DcStatusPublisher::BuildStatusPayload(PlayerbotAI* botAI)
              // Only meaningful when pullSetting == 2; the addon shows it as the
              // Dynamic sub-label.
              // Appended last so older addons ignore it.
-             << pullDecision;
+             << pullDecision << "\t"
+             // Trailing field (index 10): 1 with `dc pull fast`, whose pullSetting is 0.
+             << (DcRun::Of(context).fastPulls ? "1" : "0");
 
     return addonMsg.str();
 }
@@ -574,5 +640,10 @@ void DcStatusPublisher::TickStatusPushes(uint32 diff)
             // BOSS* / BOSS_END framing and per-boss status logic live in one
             // place. "addon" param suppresses the chat echo.
             botAI->DoSpecificAction("dc bosses", Event("dc push", "addon"), true);
+
+        DcStrandedRecovery::TickBossFight(botAI);
+        DcBossImpasseWatch::Tick(botAI);
+        // Last: it may move the run on to another boss.
+        DcBlockWatch::Tick(botAI);
     }
 }

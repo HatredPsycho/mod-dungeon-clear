@@ -46,6 +46,7 @@ namespace
             if (m.isManaUser)
                 m.manaPct = leader->GetPowerPct(POWER_MANA);
             m.isHealer = PlayerbotAI::IsHeal(leader);
+            m.isTank = PlayerbotAI::IsTank(leader);
             out.push_back(m);
             if (players)
                 players->push_back(leader);
@@ -57,7 +58,7 @@ namespace
             Player* member = ref->GetSource();
             if (!member)
                 continue;
-            if (member->GetMapId() != leader->GetMapId())
+            if (member->FindMap() != leader->FindMap())
                 continue;
             if (member->isDead())
                 continue;  // Dead members hold the run via the rez recovery
@@ -70,6 +71,7 @@ namespace
             if (m.isManaUser)
                 m.manaPct = member->GetPowerPct(POWER_MANA);
             m.isHealer = PlayerbotAI::IsHeal(member);
+            m.isTank = PlayerbotAI::IsTank(member);
             out.push_back(m);
             if (players)
                 players->push_back(member);
@@ -102,6 +104,8 @@ namespace
             in.bossPull = next.has_value() && next->kind == DungeonAnchorKind::Boss &&
                           DcTickMemoAccess::AtBossEngage(leader, leaderCtx, *next);
         }
+        // `dc pull fast`: between two packs nobody waits for the damage dealers' mana.
+        in.dpsManaCounts = !run.fastPulls || in.bossPull;
         return in;
     }
 }

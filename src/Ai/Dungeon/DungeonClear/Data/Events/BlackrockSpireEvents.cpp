@@ -253,7 +253,7 @@ namespace
         std::string names;
         auto check = [&](Player* m)
         {
-            if (!m || !m->IsInWorld() || !m->IsAlive() || m->GetMapId() != bot->GetMapId() ||
+            if (!m || !m->IsInWorld() || !m->IsAlive() || m->FindMap() != bot->FindMap() ||
                 InBox(box, m->GetPositionX(), m->GetPositionY(), m->GetPositionZ()))
                 return;
             ++count;

@@ -66,7 +66,7 @@ void DcPetStance::Tick(Player* player)
     std::vector<Creature*> units;
     for (Unit* u : player->m_Controlled)
         if (Creature* c = u ? u->ToCreature() : nullptr)
-            if (c->IsAlive() && c->IsInWorld() && !c->IsTotem() && c->GetMapId() == player->GetMapId())
+            if (c->IsAlive() && c->IsInWorld() && !c->IsTotem() && c->FindMap() == player->FindMap())
                 units.push_back(c);
 
     bool const ownerFighting = player->IsInCombat();

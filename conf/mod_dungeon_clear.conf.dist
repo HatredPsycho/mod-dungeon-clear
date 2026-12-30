@@ -215,6 +215,22 @@ DungeonClear.IgnoreChests = 1
 DungeonClear.EmergencyRez = 0
 
 #
+#    DungeonClear.RezzerReturn
+#        Five-man dungeons: when nobody alive can resurrect but one of the dead
+#        bots could, that bot comes back to life at the entrance and joins the
+#        party again, as a player would, then raises the others. Only once the
+#        fight is over (the survivors get three minutes to win it), at most once
+#        every three minutes, and never a player's own character run as a bot.
+#        Limit: it walks back past whatever was left alive on the way, or is
+#        brought to the party as any member left behind; the others must be up
+#        within PostCombatRezTimeoutSecs of its return, or the run is disabled.
+#
+#        Default: 0
+#
+
+DungeonClear.RezzerReturn = 0
+
+#
 #    DungeonClear.AllowedDifficulties
 #        Dungeon difficulties players may start a clear in, comma separated:
 #        normal, heroic, mythic (case and spaces ignored). All three by
@@ -247,6 +263,22 @@ DungeonClear.AllowedDifficulties = "normal,heroic,mythic"
 DungeonClear.DoorBlockedTimeout = 5
 
 #
+#    DungeonClear.EventDoorWaitSeconds
+#        Two doors open only through an event: the courtyard of Shadowfang Keep
+#        (free the prisoner) and the Seal of Khaz'Mul in Uldaman (use the
+#        Keystone). When the party stands in front of one and the event never
+#        started, the tank says it will open the way, waits this many seconds,
+#        then does it. A player who wants to do it says "dc pause" in the
+#        meantime: the run goes on by itself once the door is open, and resuming
+#        before that makes the tank offer again. Bots alone do not wait.
+#        0 = the tank never opens them for a player, the run pauses.
+#
+#        Default: 30
+#
+
+DungeonClear.EventDoorWaitSeconds = 30
+
+#
 #    DungeonClear.RestHealthPct
 #        Health % the party tops up to between pulls while clearing, overriding
 #        mod-playerbots' Playerbots.AlmostFullHealth for the run. Bots eat up to
@@ -273,6 +305,20 @@ DungeonClear.RestHealthPct = 0
 #
 
 DungeonClear.RestManaPct = 0
+
+#
+#    DungeonClear.DpsManaWaitSec
+#        Longest wait, in seconds, between two packs when nobody lacks anything but
+#        the damage dealers' mana. The tank and the healer are always waited for, and
+#        everyone is before a boss. Not used with SmartRest. 30 is a good value.
+#        `dc pull fast` hardly waits for it at all, whatever this says, and charges
+#        every pack: for a party that outgears the dungeon.
+#            0 = wait for the damage dealers as for the others (120 seconds at most)
+#
+#        Default: 0
+#
+
+DungeonClear.DpsManaWaitSec = 0
 
 #
 #    DungeonClear.SmartRest
@@ -374,7 +420,9 @@ DungeonClear.PostCombatRezTimeoutSecs = 90
 #        for StrandedRecoveryNoProgressSecs while a BOT member is stuck beyond
 #        PartyMaxSpread of the tank teleports that member to the tank (bots only;
 #        a human is never relocated). Combat re-arms the clock (a fight is
-#        progress) so a long boss fight never trips it.
+#        progress) so a long boss fight never trips it. In a dungeon, a bot
+#        left on another floor with no way to the tank while the tank fights a
+#        boss is brought over after 15 seconds.
 #            0 = off (a stuck member stalls the run until you intervene)
 #            1 = on
 #
@@ -453,6 +501,135 @@ DungeonClear.UnreachableCombatPurgeSecs = 60
 #
 
 DungeonClear.WaitAtBoss = 0
+
+#
+#    DungeonClear.SkipRareBosses
+#        Leave the rare bosses out of the run: Bruegal Ironknuckle, the Blind
+#        Hunter, Skul, Tsu'zee... Mythic lists about twenty-five of them, all
+#        optional. Read when the run starts; the tank says which ones it leaves
+#        out, and `dc go <boss>` still goes for one.
+#            0 = every boss of the list (default)
+#            1 = without the rare ones
+#
+#        Default: 0
+#
+
+DungeonClear.SkipRareBosses = 0
+
+#
+#    DungeonClear.SummonGrilek
+#        Zul'Gurub: the tank lights the Brazier of Madness, which calls Gri'lek and
+#        needs no item, and the raid kills him between Thekal and Mandokir. He is
+#        optional, and hard in level 60 raid gear: turn it on if your raid is
+#        geared for it.
+#            0 = he is not part of the run (default)
+#            1 = kill him
+#
+#        Default: 0
+#
+
+DungeonClear.SummonGrilek = 0
+
+#
+#    DungeonClear.SummonZelemar
+#        Ragefire Chasm: the tank touches the Blood Filled Orb, which calls Zelemar
+#        the Wrathful and needs no item, and the party kills him after Jergosh. He is
+#        optional.
+#            0 = he is not part of the run
+#            1 = kill him (default)
+#
+#        Default: 1
+#
+
+DungeonClear.SummonZelemar = 1
+
+#
+#    DungeonClear.UnreachableBossTimeout
+#        How long (seconds) the tank stands before a boss it cannot reach (not
+#        spawned, no route to it) before it goes on to the next one. It says so
+#        in party chat at half time: `dc pause` keeps it there, and
+#        `.dc go <boss>` comes back later. Never past the last boss of the dungeon, nor
+#        an event or a door the player has to deal with, nor a boss with a shut
+#        door nearby that nobody opens by hand (his death may open it). One
+#        boss at a time: no second one is left before something gets done. Only
+#        when a player is in the dungeon with the bots.
+#        While the run stands still, the reason is also said again every minute.
+#            0 = off (the run waits for `dc skip`, without these reminders)
+#
+#        Default: 60
+#
+
+DungeonClear.UnreachableBossTimeout = 60
+
+#
+#    DungeonClear.BossImpasseTries
+#        How many fights in a row a boss may leave without having lost any
+#        health before the tank stops, says why in party chat and pauses the
+#        run. Resume tries again; `dc skip` leaves the boss. The run never
+#        goes on by itself. Only fights that start from where the boss is
+#        pulled count, and one is forgotten after ten minutes. At an
+#        objective, a fight that ends without a kill counts, and so does an
+#        event that starts over with the same enemies back on their feet.
+#        A group of bots alone ends its run instead of pausing.
+#            0 = no such limit
+#
+#        Default: 5
+#
+
+DungeonClear.BossImpasseTries = 5
+
+#
+#    DungeonClear.BossImpasseSeconds
+#        How long (seconds) the tank stands at a boss without a fight before it
+#        stops in the same way: a boss that something still hides or protects,
+#        or a pull that never starts. Resting, looting, resurrections, events
+#        and waits for a player do not count.
+#            0 = no such limit
+#
+#        Default: 180
+#
+
+DungeonClear.BossImpasseSeconds = 180
+
+#
+#    DungeonClear.BossImpasseFightMinutes
+#        How long (minutes) a fight with a boss may go on without any enemy in
+#        it dying or dropping below its lowest health so far, before the run
+#        stops the same way. A slow fight is never stopped: one point of
+#        health less, or one enemy dead, starts the clock again.
+#            0 = no such limit
+#
+#        Default: 10
+#
+
+DungeonClear.BossImpasseFightMinutes = 10
+
+#
+#    DungeonClear.BossImpasseGiveUpMinutes
+#        How long (minutes) a run paused by one of the limits above waits
+#        for a player to answer before Dungeon Clear turns itself off. The
+#        bots stay in the group, and `dc on` takes the run up again. The
+#        reason is said again after 1, 3 and 7 minutes, whatever
+#        DungeonClear.UnreachableBossTimeout is. The addon's Pause button
+#        is an answer: the run then waits for as long as a player is here.
+#            0 = wait for ever
+#
+#        Default: 10
+#
+
+DungeonClear.BossImpasseGiveUpMinutes = 10
+
+#
+#    DungeonClear.BossImpasseGraceSeconds
+#        How long (seconds) such a paused run is kept when its last player
+#        loses the connection. When a player asked for the pause, it is kept
+#        for ten minutes at least, even with 0 here. A player who leaves the
+#        group ends it at once.
+#
+#        Default: 120
+#
+
+DungeonClear.BossImpasseGraceSeconds = 120
 
 #
 #    DungeonClear.PartyMaxSpread
@@ -1224,6 +1401,38 @@ DungeonClear.PullCommitRangeCap = 34.0
 DungeonClear.PullDynamicMaxLeeroyMobs = 5
 
 #
+#    DungeonClear.PullCrowdHoldRatio
+#        A pack in a crowded room is fought at the camp. When the estimate above
+#        is at least this many times PullDynamicMaxLeeroyMobs, the tank and the
+#        party stay at the camp instead of walking into the room after the
+#        casters that keep their distance, which wakes the next packs. They let go
+#        once no enemy has been brought lower for 8 seconds: health that an enemy
+#        healed back and lost again does not count. Never more than 5 minutes.
+#
+#        Default: 0 (off) on normal difficulty, 4 on heroic and mythic (both read
+#        the .Heroic line below)
+#
+
+DungeonClear.PullCrowdHoldRatio = 0
+
+#
+#    DungeonClear.PullCampRooms
+#        Scholomance, the Blood Steward of Kirtonos' hall: every pack is taken
+#        back to a camp outside the hall and fought there, even one that attacks
+#        the tank before a pull was planned. The tank no longer walks from caster
+#        to caster into the hall, which woke all of it. Other rooms and other
+#        dungeons are not changed. Bringing back a pack that attacked first
+#        needs the dynamic pull, the default.
+#            0 = no
+#            1 = yes
+#
+#        Default: 0 on normal difficulty, 1 on heroic and mythic (both read the
+#        .Heroic line below)
+#
+
+DungeonClear.PullCampRooms = 0
+
+#
 #    DungeonClear.PullForceAdvanced
 #        Dynamic pull only. With 1, EVERY pack is pulled with the careful
 #        Advanced pull-to-camp maneuver regardless of how small the estimate
@@ -1325,6 +1534,19 @@ DungeonClear.PullPatrolWait = 1
 #
 
 DungeonClear.PullPatrolWaitSec = 8.0
+
+#
+#    DungeonClear.PullPatrolForecastSec
+#        Dynamic mode only. How many seconds ahead the tank follows the patrols'
+#        routes before it charges a pack: when one would walk into the fight and
+#        make it too big to charge, the tank stays out and lets it come, then sizes
+#        the pack up again. At most this long plus 8 seconds, once a pack. 20 is a
+#        good value. 0 = off.
+#
+#        Default: 0
+#
+
+DungeonClear.PullPatrolForecastSec = 0
 
 #
 #    DungeonClear.PullChaseLeash
@@ -1513,6 +1735,12 @@ DungeonClear.SpectateSpeed = 2.5
 #    tank pulls.
 # DungeonClear.PullDynamicMaxLeeroyMobs.Heroic = 2
 
+#    Fight a crowded room's packs at the camp (see PullCrowdHoldRatio above).
+# DungeonClear.PullCrowdHoldRatio.Heroic = 4
+
+#    Fight the Blood Steward's hall from a camp outside (see PullCampRooms above).
+# DungeonClear.PullCampRooms.Heroic = 1
+
 #    Pad every mob's proximity reach further, so a neighbour that is merely NEAR
 #    the fight is counted by the estimate instead of joining it uncounted. A
 #    lvl-72 elite has ~24yd of real reach, so 20 counts neighbours to ~44yd of
@@ -1639,6 +1867,26 @@ DungeonClear.SpectateSpeed = 2.5
 #    raid can stand in front of a boss doing nothing. Lower it if that is still
 #    longer than you want to watch.
 # DungeonClear.RaidMusterTotalTimeoutSecs = 60
+
+#    Blackwing Lair, the Suppression Room: the raid crosses in one ball instead
+#    of clearing whelps that respawn every 30 seconds. 0 clears it as any other
+#    leg.
+# DungeonClear.SuppressionTransit = 1
+#    Before the crossing, that share of the raid gathers within the radius
+#    (yards), for so long at most (milliseconds).
+# DungeonClear.TransitGatherRadius = 20
+# DungeonClear.TransitGatherQuorum = 0.85
+# DungeonClear.TransitGatherTimeoutMs = 60000
+#    During it: how far (yards) a bot may be from the tank before it stops
+#    fighting and closes up, how near an elite has to be to be fought, and how
+#    near an armed Suppression Device has to be to be disarmed on the way.
+# DungeonClear.TransitPackLeash = 25
+# DungeonClear.TransitEliteHoldRadius = 20
+# DungeonClear.TransitDisarmHoldRadius = 15
+
+#    Walk out of a pulse that cannot be fought (the Destroyed Sentinel of the
+#    Arcatraz) instead of standing in it. 0 leaves the bots where they are.
+# DungeonClear.HazardVacate = 1
 
 #    Many more corpses to walk between and drink for after a bad fight — the
 #    5-man budget ends winnable raid recoveries early.
@@ -2080,7 +2328,8 @@ DungeonClear.DungeonQueueFill.MaxConcurrent = 3
 #    DungeonClear.DungeonQueueFill.SetupTimeoutSec
 #        Bound on everything up to the bots being in the queue: waiting for
 #        the player's own queue to settle, claiming pool characters, logging
-#        them in, provisioning and sanitising them.
+#        them in, provisioning and sanitising them. Each of these steps has
+#        that long; all together, with the bots drawn again, six times that.
 #
 #        On timeout the fill is released and the player keeps their place in
 #        the real queue — a fill that cannot happen degrades to ordinary
@@ -2153,6 +2402,57 @@ DungeonClear.DungeonQueueFill.AutoClear = 0
 #
 
 DungeonClear.DungeonQueueFill.LogoutOnRelease = 1
+
+#
+#    DungeonClear.DungeonQueueFill.WorldBots
+#        Where the fill looks for bots before the addclass reserve.
+#        0 = the reserve only.
+#        1 = first free bots already online in the queuing player's guild, then
+#            in the guild named by DungeonQueueFill.PreferGuild.
+#        2 = as 1, then any free bot of the player's faction already online.
+#        A bot taken from the world comes as it is: its level, talents, gear,
+#        guild and position are never changed. A bot that does not fit the
+#        dungeon (level outside its range, no spec for the missing role, in a
+#        group, an instance, a fight or a queue, or busy for the bot module)
+#        is passed over, and the role goes to the reserve. A member of an
+#        active arena team is borrowed only when the reserve has nobody
+#        for the role: its team does not play meanwhile. It is not logged
+#        out when the player leaves: it walks back into its own life.
+#        What it is given, on every realm, Squid World and self-found mode
+#        included: the dungeon's entry requirements it lacks (the attunement
+#        quests marked done, achievements, key items: they last), and full
+#        health; a death knight that never finished its starting chain has
+#        it credited, as every filled bot does. Its level, talents, gear and
+#        guild are never changed.
+#        Known limit: the queue matches the bots one by one, so a world bot
+#        may be matched into ANOTHER player's group. It then stays there
+#        (pulling it out would break that player's dungeon) and its loan
+#        runs until it expires, two hours at most.
+#
+#        Default: 0
+#
+
+DungeonClear.DungeonQueueFill.WorldBots = 0
+
+#
+#    DungeonClear.DungeonQueueFill.PreferGuild
+#        The name of a guild whose online bots are asked after the player's
+#        own guild (WorldBots 1 or 2). Empty: none.
+#
+#        Default: ""
+#
+
+DungeonClear.DungeonQueueFill.PreferGuild = ""
+
+#
+#    DungeonClear.DungeonQueueFill.WorldBotCooldown
+#        Seconds a world bot rests after a fill lent it, before another fill
+#        may take it, so a busy queue does not empty a guild.
+#
+#        Default: 600
+#
+
+DungeonClear.DungeonQueueFill.WorldBotCooldown = 600
 
 ###############################################################################
 #

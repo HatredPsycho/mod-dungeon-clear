@@ -544,3 +544,52 @@ namespace
         EXPECT_EQ(Kind::Unresolvable, Plan(req).kind);
     }
 }
+
+// A battleground that pops at one a side has nearly every seat left: that is a
+// match to go on filling, not one somebody else filled first.
+TEST(DcBgQueueFillSeatsTest, AMatchPoppedAtOneASideIsStillOpen)
+{
+    EXPECT_EQ(OpenSeats(10, 2), 18u);
+    EXPECT_EQ(OpenSeats(10, 1), 19u);
+    EXPECT_EQ(OpenSeats(40, 2), 78u);
+}
+
+TEST(DcBgQueueFillSeatsTest, AFullMatchHasNoSeat)
+{
+    EXPECT_EQ(OpenSeats(10, 20), 0u);
+    EXPECT_EQ(OpenSeats(10, 21), 0u);
+    EXPECT_EQ(OpenSeats(0, 0), 0u);
+}
+
+// A minimum of one a side leaves one bot for the match to wait on, and the far
+// side's comes first.
+TEST(DcBgQueueFillSeatsTest, AMinimumOfOneStillPlansAFullMatch)
+{
+    Result const r = Plan(SoloAt80(Template{"one a side", 1, 10}));
+    ASSERT_EQ(r.kind, Kind::Ok);
+    ASSERT_EQ(r.slots.size(), 19u);
+    EXPECT_TRUE(r.slots.front().startCritical);
+    EXPECT_EQ(r.slots.front().team, kTeamHorde);
+    EXPECT_EQ(std::count_if(r.slots.begin(), r.slots.end(), [](Slot const& s) { return s.startCritical; }), 1);
+}
+
+// Winter Veil swaps two maps for seasonal ones; the bots play them with the
+// original's strategy, so the fill has to look for that one.
+TEST(DcBgQueueFillSeatsTest, AWinterMapStandsForItsOriginal)
+{
+    EXPECT_EQ(OriginalBattleground(34), 3u);  // Arathi Basin
+    EXPECT_EQ(OriginalBattleground(35), 2u);  // Warsong Gulch
+    for (std::uint32_t type : {1u, 2u, 3u, 7u, 9u, 30u, 32u, 33u, 36u})
+        EXPECT_EQ(OriginalBattleground(type), type);
+}
+
+// The player was matched before the plan was made: nothing left to reach, the
+// seats the match already holds subtracted.
+TEST(DcBgQueueFillSeatsTest, ARunningMatchIsPlannedUpToItsSize)
+{
+    Request req = SoloAt80(Template{"running", 0, 10});
+    req.sides[kTeamHorde].humansQueued = 1;
+    Result const r = Plan(req);
+    ASSERT_EQ(r.kind, Kind::Ok);
+    EXPECT_EQ(r.slots.size(), 18u);
+}

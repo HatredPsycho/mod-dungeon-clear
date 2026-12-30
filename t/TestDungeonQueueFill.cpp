@@ -734,6 +734,72 @@ TEST(DcDungeonQueueFillPlanner, PickCoaCandidateFailsWhenEveryClassIsUnable)
     EXPECT_EQ(PickCoaCandidate({}, {}, {}, state), -1);
 }
 
+// Nine classes in twenty-one heal. Right after a start none is known yet: the slot
+// goes on until it draws one, however many classes it has to rule out first.
+TEST(DcDungeonQueueFillPlanner, ACoaSlotGoesOnUntilAClassPlaysTheRole)
+{
+    std::vector<std::uint8_t> classes;
+    for (std::uint8_t c = 12; c < 33; ++c)
+        classes.push_back(c);
+    std::size_t mostRefused = 0;
+    for (std::uint32_t seed = 1; seed <= 200; ++seed)
+    {
+        std::set<std::uint8_t> unable;
+        std::uint8_t redraws = 0;
+        std::uint32_t state = seed;
+        std::ptrdiff_t i = PickCoaCandidate(classes, unable, {}, state);
+        while (i >= 0 && classes[i] >= 21)
+        {
+            unable.insert(classes[i]);
+            ASSERT_TRUE(TakeCoaRedraw(redraws, /*classRefused*/ true));
+            i = PickCoaCandidate(classes, unable, {}, state);
+        }
+        ASSERT_GE(i, 0);
+        mostRefused = std::max(mostRefused, unable.size());
+    }
+    EXPECT_GT(mostRefused, std::size_t(COA_REDRAWS_MAX));
+}
+
+// A character refused for itself, its class open: a few tries, no more.
+TEST(DcDungeonQueueFillPlanner, ACoaSlotHasAFewTriesWhenTheClassIsNotAtFault)
+{
+    std::uint8_t redraws = 0;
+    for (std::uint8_t n = 0; n < COA_REDRAWS_MAX; ++n)
+        EXPECT_TRUE(TakeCoaRedraw(redraws, /*classRefused*/ false));
+    EXPECT_FALSE(TakeCoaRedraw(redraws, /*classRefused*/ false));
+    EXPECT_TRUE(TakeCoaRedraw(redraws, /*classRefused*/ true));
+}
+
+TEST(DcDungeonQueueFillPlanner, SetupIsBoundedRedrawsIncluded)
+{
+    EXPECT_FALSE(SetupTookTooLong(0, 60000));
+    // The queue refuses the first bot and every one drawn after it: not cut short.
+    EXPECT_FALSE(SetupTookTooLong((1 + COA_REDRAWS_MAX) * 60000, 60000));
+    EXPECT_FALSE(SetupTookTooLong(359999, 60000));
+    EXPECT_TRUE(SetupTookTooLong(360000, 60000));
+}
+
+TEST(DcDungeonQueueFillPlanner, BotsWaitForAnOfflinePlayerOfAFormedGroup)
+{
+    EXPECT_TRUE(WaitsForPlayer(/*formed*/ true, /*stillMember*/ true, 0));
+    EXPECT_TRUE(WaitsForPlayer(true, true, PLAYER_AWAY_MS - 1));
+    EXPECT_FALSE(WaitsForPlayer(true, true, PLAYER_AWAY_MS));
+    // Put out of the group, or the group is gone: nobody comes back to it.
+    EXPECT_FALSE(WaitsForPlayer(true, /*stillMember*/ false, 0));
+    // Still in the queue: released at once.
+    EXPECT_FALSE(WaitsForPlayer(/*formed*/ false, false, 0));
+    EXPECT_FALSE(WaitsForPlayer(false, true, 0));
+}
+
+TEST(DcDungeonQueueFillPlanner, TheRunIsHeldOnceWhileNobodyIsOnline)
+{
+    EXPECT_TRUE(HoldsTheRun(/*anyPlayerOnline*/ false, /*alreadyHeld*/ false));
+    EXPECT_FALSE(HoldsTheRun(false, true));
+    // Another player of the group is still there: the run is theirs.
+    EXPECT_FALSE(HoldsTheRun(true, false));
+    EXPECT_FALSE(HoldsTheRun(true, true));
+}
+
 TEST(DcDungeonQueueFillPlanner, PickCoaCandidateReplaysFromItsSeed)
 {
     std::vector<std::uint8_t> const classes = {12, 13, 14, 15, 16, 17};
@@ -776,4 +842,97 @@ TEST(DcDungeonQueueFillPlanner, ThresholdOfOneMeansNoOneElseOnline)
     // The queueing player counts, so a threshold of 1 never opens.
     EXPECT_FALSE(FillOpen(false, 1, 1));
     EXPECT_TRUE(FillOpen(false, 2, 1));
+}
+
+// The failure notice tells the player why, in plain words, and keeps the
+// sentence they knew when there is no reason to give.
+TEST(DcDungeonQueueFillPlanner, FailureNoticeCarriesThePlayerReason)
+{
+    EXPECT_EQ(FailureNotice(NoProposalIn(120)),
+              "|cffff8000[Dungeon Finder]|r Could not fill your group this time "
+              "(no group proposal in 120 s) \xe2\x80\x94 you are still queued normally.");
+    EXPECT_EQ(FailureNotice(""),
+              "|cffff8000[Dungeon Finder]|r Could not fill your group this time "
+              "\xe2\x80\x94 you are still queued normally.");
+}
+
+TEST(DcDungeonQueueFillPlanner, NoBotForRoleNamesTheRoleInPlainWords)
+{
+    EXPECT_EQ(NoBotForRole("tank"), "no bot can play tank");
+    EXPECT_EQ(NoBotForRole("heal"), "no bot can play healer");
+    EXPECT_EQ(NoBotForRole("dps"), "no bot can play damage");
+}
+
+// Self-found: the factory keeps a reserve bot's level, so only one already in
+// the dungeon's band may fill; elsewhere any level may, the roll levels it.
+TEST(DcDungeonQueueFillPlanner, SelfFoundReserveMustAlreadyBeInTheBand)
+{
+    EXPECT_FALSE(ReserveLevelFits(true, 1, 18, 23));
+    EXPECT_FALSE(ReserveLevelFits(true, 24, 18, 23));
+    EXPECT_TRUE(ReserveLevelFits(true, 18, 18, 23));
+    EXPECT_TRUE(ReserveLevelFits(true, 23, 18, 23));
+    EXPECT_TRUE(ReserveLevelFits(false, 1, 18, 23));
+    EXPECT_EQ(FailureNotice(NoSelfFoundBotInBand(18, 23)),
+              "|cffff8000[Dungeon Finder]|r Could not fill your group this time (this is a self-found realm and no "
+              "reserve bot is between level 18 and 23) \xe2\x80\x94 you are still queued normally.");
+}
+
+// The core let the player in: his own level is in the band, whatever his client's table says.
+TEST(DcDungeonQueueFillPlanner, ThePlayersOwnLevelIsAlwaysInTheBand)
+{
+    using Band = std::pair<std::uint32_t, std::uint32_t>;
+    EXPECT_EQ(LevelBand({{15, 60}}, 58), Band(15, 60));  // the core's highest level, not the client's 59
+    EXPECT_EQ(LevelBand({{15, 59}}, 60), Band(15, 60));
+    EXPECT_EQ(LevelBand({{18, 23}}, 16), Band(16, 23));  // let in earlier, by the target level
+    EXPECT_EQ(LevelBand({{15, 60}, {18, 23}}, 20), Band(18, 23));
+    EXPECT_EQ(LevelBand({{40, 50}, {20, 30}}, 35), Band(35, 35));  // no level in common
+    EXPECT_EQ(LevelBand({}, 35), Band(0, 255));
+}
+
+// A self-found bot near the player's level is looked for first, any level of the band last.
+TEST(DcDungeonQueueFillPlanner, TheReserveIsSearchedNearThePlayerFirst)
+{
+    EXPECT_TRUE(WithinReach(55, 60, RESERVE_REACH[0]));
+    EXPECT_FALSE(WithinReach(54, 60, RESERVE_REACH[0]));
+    EXPECT_TRUE(WithinReach(25, 20, RESERVE_REACH[0]));
+    EXPECT_TRUE(WithinReach(50, 60, RESERVE_REACH[1]));
+    EXPECT_TRUE(WithinReach(15, 60, RESERVE_REACH[2]));
+}
+
+// Every class of the role near the player's level, then the planned class farther off.
+TEST(DcDungeonQueueFillPlanner, AnotherClassNearThePlayerBeatsThePlannedOneFarOff)
+{
+    std::vector<std::pair<std::uint8_t, std::uint32_t>> reserve = {{1, 15}, {2, 60}};  // class, level
+    std::vector<std::uint8_t> const classes = {1, 2};  // the planned one first
+    std::uint32_t const player = 60;
+    std::uint32_t taken = 0;
+    int calls = 0;
+    auto const claim = [&](std::uint8_t classId, std::uint32_t reach)
+    {
+        ++calls;
+        for (auto const& [owner, level] : reserve)
+            if (owner == classId && WithinReach(level, player, reach))
+            {
+                taken = level;
+                return true;
+            }
+        return false;
+    };
+    EXPECT_EQ(ClaimNearestClass(classes, true, claim), 1);
+    EXPECT_EQ(taken, 60u);
+
+    // Both near: the planned one.
+    reserve = {{1, 57}, {2, 60}};
+    EXPECT_EQ(ClaimNearestClass(classes, true, claim), 0);
+
+    // Nobody near: the far one still fills the place.
+    reserve = {{1, 15}};
+    EXPECT_EQ(ClaimNearestClass(classes, true, claim), 0);
+    EXPECT_EQ(taken, 15u);
+
+    // The bots are levelled: one pass, in the order of the classes.
+    reserve.clear();
+    calls = 0;
+    EXPECT_EQ(ClaimNearestClass(classes, false, claim), -1);
+    EXPECT_EQ(calls, 2);
 }

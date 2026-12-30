@@ -39,6 +39,7 @@
 #include "Ai/Dungeon/DungeonClear/Util/DcTargeting.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcThrottle.h"
 #include "Ai/Dungeon/DungeonClear/Util/DungeonEventExecutor.h"
+#include "Util/DcSpellCooldownCompat.h"
 
 // The Oculus — the PER-MEMBER half of the ascent: the rider rung.
 //
@@ -267,7 +268,7 @@ bool DungeonClearOculusRiderAction::Execute(Event /*event*/)
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* const m = ref->GetSource();
-            if (!m || m == bot || !m->IsInWorld() || m->GetMapId() != bot->GetMapId())
+            if (!m || m == bot || !m->IsInWorld() || m->FindMap() != bot->FindMap())
                 continue;
             if (PlayerbotAI* const mAI = GET_PLAYERBOT_AI(m))
                 if (mAI->GetMaster() == bot)
@@ -319,7 +320,7 @@ bool DungeonClearOculusRiderAction::Execute(Event /*event*/)
             st.ocBaseGuid.Clear();
         }
         in.hasEssence = bot->HasItemCount(colour.essence, 1);
-        in.essenceOnCooldown = bot->HasSpellCooldown(colour.callSpell);
+        in.essenceOnCooldown = DcCooldown::Has(bot, colour.callSpell, colour.essence);
         in.mountIssuedMs = st.ocMountIssuedMs;
         in.essenceWaitSinceMs = st.ocEssenceWaitSinceMs;
         if (!in.hasEssence && in.island == SITE_R1_GIVERS)

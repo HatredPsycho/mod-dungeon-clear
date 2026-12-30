@@ -55,7 +55,7 @@ public:
 };
 
 // Toggles advanced-pull (LOS pull-to-camp) mode for the run. `dc pull on` /
-// `dc pull off` set it explicitly; a bare `dc pull` flips it. Leader-owned, like
+// `dc pull off` set it explicitly, `dc pull fast` is Off with shorter breaks; a bare `dc pull` flips it. Leader-owned, like
 // pause; turning it off mid-pull also aborts the in-flight maneuver (releasing
 // the party) via a phase reset.
 class DcPullAction : public Action

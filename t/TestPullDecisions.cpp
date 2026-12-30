@@ -145,6 +145,15 @@ TEST(DcPullDecision, PatrolContendedApproachingWalksInAsLeeroy)
     EXPECT_EQ(DecidePull(o), PullVerdict::ApproachAsLeeroy);
 }
 
+TEST(DcPullDecision, PatrolOnItsWayHoldsTheChargeOnly)
+{
+    PullObservation o = Base();
+    o.patrolComing = true;
+    EXPECT_EQ(DecidePull(o), PullVerdict::PatrolWaitHold);
+    o.advanced = true;
+    EXPECT_EQ(DecidePull(o), PullVerdict::Advanced);
+}
+
 TEST(DcPullDecision, PatrolContendedAtCommitHolds)
 {
     PullObservation o = Base();
@@ -406,4 +415,62 @@ TEST(DcPullAnchoredCampFight, ResetDropsTheRoomLatchAndRefusals)
     EXPECT_FALSE(pull.roomCampFight);
     EXPECT_TRUE(pull.laneRefused.empty());
     EXPECT_EQ(pull.laneRefusedLive, 0u);
+}
+
+// The packs of Scholomance's first hall on heroic, ceiling 2 elites (6 thirds).
+TEST(PullCrowdTest, OnlyAPackThatWouldWakeTheRoomIsHeldAtTheCamp)
+{
+    using DcPullDecision::WakesTheRoom;
+    EXPECT_TRUE(WakesTheRoom(24, 6, 4.0f));   // 8 elites expected, 21 came
+    EXPECT_TRUE(WakesTheRoom(66, 6, 4.0f));
+    EXPECT_FALSE(WakesTheRoom(23, 6, 4.0f));
+    EXPECT_FALSE(WakesTheRoom(12, 6, 4.0f));  // the first corridor
+}
+
+TEST(PullCrowdTest, OffOrUnsizedNeverHolds)
+{
+    using DcPullDecision::WakesTheRoom;
+    EXPECT_FALSE(WakesTheRoom(66, 6, 0.0f));
+    EXPECT_FALSE(WakesTheRoom(0, 0, 4.0f));
+    EXPECT_FALSE(WakesTheRoom(66, 0, 4.0f));
+}
+
+TEST(PullCrowdTest, TheHoldLastsWhileAnEnemyGoesLower)
+{
+    DcCrowdHold hold;
+    hold.Observe({{1, 100.0f}, {2, 100.0f}}, 1000);
+    EXPECT_EQ(hold.since, 1000u);
+    hold.Observe({{1, 100.0f}, {2, 90.0f}}, 3000);
+    EXPECT_EQ(hold.since, 3000u);
+    hold.Observe({{1, 100.0f}, {2, 90.0f}}, 5000);
+    EXPECT_EQ(hold.since, 3000u);
+    hold.Observe({{1, 100.0f}, {2, 90.0f}, {3, 100.0f}}, 6000);  // one more came
+    EXPECT_EQ(hold.since, 6000u);
+    hold.Observe({{1, 100.0f}}, 7000);  // the others are gone
+    EXPECT_EQ(hold.since, 6000u);
+}
+
+TEST(PullCrowdTest, AnEnemyHealerDoesNotKeepTheHold)
+{
+    DcCrowdHold hold;
+    hold.Observe({{1, 60.0f}}, 1000);
+    hold.Observe({{1, 95.0f}}, 3000);
+    hold.Observe({{1, 60.0f}}, 5000);
+    hold.Observe({{1, 90.0f}}, 7000);
+    EXPECT_EQ(hold.since, 1000u);
+    hold.Observe({{1, 59.0f}}, 9000);
+    EXPECT_EQ(hold.since, 9000u);
+}
+
+TEST(PullCrowdTest, EnemiesThatKeepComingDoNotHoldForGood)
+{
+    DcCrowdHold hold;
+    std::uint32_t now = 1000;
+    for (std::uint64_t enemy = 1; now < 1000 + DcCrowdHold::MAX_MS; ++enemy, now += 5000)
+    {
+        hold.Observe({{enemy, 100.0f}}, now);
+        EXPECT_EQ(hold.since, now);
+        EXPECT_FALSE(hold.TooLong(now));
+    }
+    EXPECT_TRUE(hold.TooLong(now));
 }

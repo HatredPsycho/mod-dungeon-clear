@@ -26,6 +26,9 @@ public:
     // corpse is gone or whose grid unloaded is only visible there.
     static std::vector<ObjectGuid::LowType> const& SpawnIds(uint32 mapId, uint32 entry);
 
+    // The encounter numbers several bosses of this map and difficulty share, as a mask.
+    static uint32 SharedNumbers(uint32 mapId, Difficulty difficulty);
+
 private:
     static void EnsureBuilt();
     static void Build();
@@ -33,6 +36,7 @@ private:
     static std::unordered_map<uint64, std::vector<DungeonBossInfo>> _store;
     // Keyed MakeKey(mapId, entry): the same packing, an entry in the low word.
     static std::unordered_map<uint64, std::vector<ObjectGuid::LowType>> _spawnIds;
+    static std::unordered_map<uint64, uint32> _sharedNumbers;
     // Built on first Get(), which arrives from bot AI on map-update worker
     // threads: with MapUpdate.Threads > 1, bots in two instances can both be
     // first. call_once runs Build() exactly once and blocks the others until it

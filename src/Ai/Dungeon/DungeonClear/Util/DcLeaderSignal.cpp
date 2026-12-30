@@ -6,11 +6,15 @@
 #include "DcLeaderSignal.h"
 
 #include "DungeonClearUtil.h"   // DC_PULL_* log macros
+#include "DcFarFight.h"
 #include "DungeonClearMath.h"
 #include "DungeonClearTuning.h"
+#include "DcLeaderElection.h"
+#include "DcDeadTankAnswer.h"
 #include "DcZoneLine.h"
 #include "DcPlayerLed.h"
 #include "DcPlayerLedDecision.h"
+#include "Ai/Dungeon/DungeonClear/Action/DcActionShared.h"
 #include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
 #include "Ai/Dungeon/DungeonClear/Util/DungeonEventExecutor.h"
 #include <algorithm>
@@ -35,6 +39,7 @@
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
 #include "Group.h"
+#include "GroupMgr.h"
 #include "ItemTemplate.h"
 #include "LootMgr.h"
 #include "Log.h"
@@ -51,6 +56,7 @@
 #include "Playerbots.h"
 #include "PlayerbotAI.h"
 #include "Chat.h"
+#include "CombatManager.h"
 #include "ServerFacade.h"
 #include "StringFormat.h"
 #include "Timer.h"
@@ -67,6 +73,7 @@
 #include "Ai/Dungeon/DungeonClear/DcValueKeys.h"
 #include "Ai/Dungeon/DungeonClear/DcRunState.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
+#include "TestRun/DcTestRunManager.h"
 
 namespace
 {
@@ -243,7 +250,7 @@ namespace
             Player* member = ref->GetSource();
             if (!member || !member->IsAlive())
                 continue;
-            if (member->GetMapId() != bot->GetMapId())
+            if (member->FindMap() != bot->FindMap())
                 continue;
             if (!member->IsInCombat())
                 continue;
@@ -366,9 +373,12 @@ Player* DcLeaderSignal::FindLeaderTank(Player* reference)
     //     that was never enabled, the enabled tank stopped advancing as a
     //     follower, and the run sat on "Plotting a route" at the entrance
     //     until no_progress (5 of 6 non-ST zero-kill self-found stalls).
-    //   * Raid: the bot flagged Main Tank (MEMBER_FLAG_MAINTANK) wins outright; if
-    //     none is flagged (or the flagged member isn't an eligible tank bot), the
-    //     eligible tank bot with the highest equipped gear score wins, GUID-tiebroken.
+    //   * Raid: the tank that owns the run. Any other one (better geared after a
+    //     drop, raised, or named Main Tank on the way) would lead without being
+    //     enabled, and every bot would leave the clear. With no owner yet, the bot
+    //     flagged Main Tank (MEMBER_FLAG_MAINTANK), then the eligible tank bot
+    //     with the highest equipped gear score, GUID-tiebroken. A Main Tank named
+    //     during the run gets the run itself: see HandOverRuns.
     // Raids carry several tanks across sub-groups and the player expects the one
     // they designated MT to drive; absent an MT, the best-geared tank is the most
     // survivable choice to hold threat for the whole raid.
@@ -390,9 +400,8 @@ Player* DcLeaderSignal::FindLeaderTank(Player* reference)
         }
     }
 
-    Player* leader = nullptr;
-    bool leaderOwnsRun = false;
-    uint32 bestGearScore = 0;
+    std::vector<Player*> members;
+    std::vector<DcLeaderElection::Tank> tanks;
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
@@ -409,37 +418,19 @@ Player* DcLeaderSignal::FindLeaderTank(Player* reference)
         if (!memberAI)
             continue;
 
-        if (!isRaid)
+        DcLeaderElection::Tank tank;
+        tank.guid = member->GetGUID().GetRawValue();
+        tank.ownsRun = DcRun::Of(memberAI).enabled;
+        if (isRaid)
         {
-            // Party: the run owner, then lowest GUID.
-            bool const ownsRun = DcRun::Of(memberAI).enabled;
-            if (!leader || (ownsRun && !leaderOwnsRun) ||
-                (ownsRun == leaderOwnsRun && member->GetGUID() < leader->GetGUID()))
-            {
-                leader = member;
-                leaderOwnsRun = ownsRun;
-            }
-            continue;
+            tank.mainTank = member->GetGUID() == mainTankGuid;
+            tank.gearScore = memberAI->GetEquipGearScore(member);
         }
-
-        // Raid: a flagged, eligible Main Tank bot wins immediately — no other
-        // candidate can outrank an explicit player designation.
-        if (!mainTankGuid.IsEmpty() && member->GetGUID() == mainTankGuid)
-        {
-            leader = member;
-            break;
-        }
-
-        // Otherwise rank by equipped gear score (GUID as the stable tiebreak so
-        // every member still converges on the same leader).
-        uint32 const gearScore = memberAI->GetEquipGearScore(member);
-        if (!leader || gearScore > bestGearScore ||
-            (gearScore == bestGearScore && member->GetGUID() < leader->GetGUID()))
-        {
-            leader = member;
-            bestGearScore = gearScore;
-        }
+        members.push_back(member);
+        tanks.push_back(tank);
     }
+    int const picked = DcLeaderElection::Pick(tanks, isRaid);
+    Player* const leader = picked < 0 ? nullptr : members[picked];
 
     {
         std::lock_guard<std::mutex> lock(g_leaderCacheMutex);
@@ -458,6 +449,126 @@ Player* DcLeaderSignal::FindLeaderTank(Player* reference)
     }
     return leader;
 }
+
+namespace
+{
+    // The tank bot that goes on with a run of `group` in this instance: the elected one, else one to be raised.
+    Player* FindHeir(Group* group, uint32 instanceId, Player*& anyBot)
+    {
+        Player* dead = nullptr;
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        {
+            Player* const member = ref->GetSource();
+            if (!member || !member->IsInWorld() || member->GetInstanceId() != instanceId || !GET_PLAYERBOT_AI(member))
+                continue;
+            anyBot = member;
+            if (!PlayerbotAI::IsTank(member))
+                continue;
+            if (member->IsAlive())
+                return DcLeaderSignal::FindLeaderTank(member);
+            dead = member;
+        }
+        return dead;
+    }
+
+    // The tank that started the run is no longer of its group. True when it was, and the run is settled.
+    bool SettleRunOfLeaver(Player* owner, PlayerbotAI* ownerAI)
+    {
+        DcRunState& run = DcRun::Of(ownerAI);
+        ObjectGuid const now = owner->GetGroup() ? owner->GetGroup()->GetGUID() : ObjectGuid::Empty;
+        if (!run.enabled || run.runGroup == now)
+            return false;
+        Group* const group = run.runGroup ? sGroupMgr->GetGroupByGUID(run.runGroup.GetCounter()) : nullptr;
+        if (!group)
+        {
+            run.runGroup = now;  // alone until now, or the group is no more: the run is still this tank's
+            return false;
+        }
+
+        Player* anyBot = nullptr;
+        Player* const heir = FindHeir(group, run.runInstance, anyBot);
+        PlayerbotAI* const heirAI = heir ? GET_PLAYERBOT_AI(heir) : nullptr;
+        if (heirAI && DcRun::Of(heirAI).enabled)
+        {
+            run.runGroup = now;  // that group has a run of its own
+            return false;
+        }
+        if (DcLeaderElection::OwnerLeft(run.runGroup.GetRawValue(), now.GetRawValue(), heirAI != nullptr) ==
+            DcLeaderElection::Left::HandOver)
+        {
+            uint64 const key = run.runGroup.GetRawValue();
+            DcActionShared::HandOverRun(ownerAI, heirAI);
+            std::lock_guard<std::mutex> lock(g_leaderCacheMutex);
+            g_leaderCache.erase({key, LeaderCacheMapKey(heir)});
+            return true;
+        }
+        if (anyBot)
+            DcStatusPublisher::SendAddonMessage(GET_PLAYERBOT_AI(anyBot),
+                                                "CHAT\t" + owner->GetName() +
+                                                    " has left the group: the clear has no tank bot any more.");
+        // Whoever still stands there, a player alone or the tank itself: the creatures the run holds back are
+        // released through them.
+        auto const inside = [&run](Player* p) { return p->IsInWorld() && p->GetInstanceId() == run.runInstance; };
+        Player* there = anyBot;
+        for (GroupReference* ref = group->GetFirstMember(); ref && !there; ref = ref->next())
+            if (Player* const member = ref->GetSource(); member && inside(member))
+                there = member;
+        if (!there && inside(owner))
+            there = owner;
+        // Not DisableDungeonClear: it would tell the group the tank is in now.
+        DcActionShared::EndRun(ownerAI, group, there, "the tank left the group");
+        DcTestRunManager::Instance().OnRunDisabled(owner, "the tank left the group");
+        return true;
+    }
+}
+
+void DcLeaderSignal::HandOverRuns()
+{
+    for (ObjectGuid const guid : DcStatusPublisher::ActiveTanks())
+    {
+        // Connected, not in the world: a tank removed from its group may be on its way out already.
+        Player* const connected = ObjectAccessor::FindConnectedPlayer(guid);
+        if (PlayerbotAI* const ai = connected ? GET_PLAYERBOT_AI(connected) : nullptr)
+            if (SettleRunOfLeaver(connected, ai))
+                continue;
+
+        Player* const owner = ObjectAccessor::FindPlayer(guid);
+        Group* const group = owner ? owner->GetGroup() : nullptr;
+        PlayerbotAI* const ownerAI = owner ? GET_PLAYERBOT_AI(owner) : nullptr;
+        if (!group || !group->isRaidGroup() || !ownerAI || !owner->IsAlive())
+            continue;
+
+        Player* mainTank = nullptr;
+        for (Group::MemberSlot const& slot : group->GetMemberSlots())
+            if (slot.flags & MEMBER_FLAG_MAINTANK)
+            {
+                mainTank = ObjectAccessor::FindPlayer(slot.guid);
+                break;
+            }
+        PlayerbotAI* const mainTankAI = mainTank ? GET_PLAYERBOT_AI(mainTank) : nullptr;
+        if (mainTank == owner || !mainTankAI || !mainTank->IsAlive() || mainTank->IsBeingTeleported() ||
+            mainTank->FindMap() != owner->FindMap() || !PlayerbotAI::IsTank(mainTank))
+            continue;
+
+        AiObjectContext* const ctx = ownerAI->GetAiObjectContext();
+        DcRunState const& run = DcRun::Of(ctx);
+        bool busy = run.paused ||
+                    ctx->GetValue<DcPullContext&>(DcKey::PullContext)->Get().phase != DcPullPhase::Idle;
+        for (GroupReference* ref = group->GetFirstMember(); ref && !busy; ref = ref->next())
+            if (Player* const member = ref->GetSource(); member && member->FindMap() == owner->FindMap())
+                busy = member->IsInCombat();
+
+        std::vector<DcLeaderElection::Tank> const tanks = {
+            {owner->GetGUID().GetRawValue(), run.enabled, false, 0},
+            {mainTank->GetGUID().GetRawValue(), DcRun::Of(mainTankAI).enabled, true, 0}};
+        if (DcLeaderElection::HandOverTo(tanks, true, busy) != 1)
+            continue;
+        DcActionShared::HandOverRun(ownerAI, mainTankAI);
+        std::lock_guard<std::mutex> lock(g_leaderCacheMutex);
+        g_leaderCache.erase({group->GetGUID().GetRawValue(), LeaderCacheMapKey(owner)});
+    }
+}
+
 bool DcLeaderSignal::IsDungeonClearLeader(Player* bot)
 {
     return bot && FindLeaderTank(bot) == bot;
@@ -499,6 +610,79 @@ Player* DcLeaderSignal::FindRunOwner(Player* bot)
     return nullptr;
 }
 
+Player* DcLeaderSignal::FindCommandTank(Player* reference)
+{
+    Player* const owner = FindRunOwner(reference);
+    return owner ? owner : FindLeaderTank(reference);
+}
+
+namespace
+{
+    // The bots of `bot`'s group on its map (`bot` may be a player). `players` keeps the
+    // same order.
+    std::vector<DcDeadTankAnswer::Member> GroupBotsHere(Player* bot, std::vector<Player*>& players)
+    {
+        std::vector<DcDeadTankAnswer::Member> bots;
+        PlayerbotAI* const botAI = bot ? GET_PLAYERBOT_AI(bot) : nullptr;
+        Group* const group = bot ? bot->GetGroup() : nullptr;
+        if (!group || !bot->GetMap() || !bot->GetMap()->IsDungeon())
+            return bots;
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        {
+            Player* const m = ref->GetSource();
+            if (!m || !m->IsInWorld() || m->GetMap() != bot->GetMap())
+                continue;
+            PlayerbotAI* const ai = GET_PLAYERBOT_AI(m);
+            if (!ai)
+                continue;
+            players.push_back(m);
+            bots.push_back({m->GetGUID().GetRawValue(), PlayerbotAI::IsTank(m), m->IsAlive(),
+                            botAI && ai->GetMaster() == botAI->GetMaster()});
+        }
+        return bots;
+    }
+}
+
+Player* DcLeaderSignal::DeadTankToName(Player* bot)
+{
+    std::vector<Player*> players;
+    std::vector<DcDeadTankAnswer::Member> const bots = GroupBotsHere(bot, players);
+    PlayerbotAI* const botAI = bots.empty() ? nullptr : GET_PLAYERBOT_AI(bot);
+    Player* const master = botAI ? botAI->GetMaster() : nullptr;
+    if (!master || GET_PLAYERBOT_AI(master))
+        return nullptr;  // nobody to read it
+    std::size_t const at = DcDeadTankAnswer::TankToName(bots, bot->GetGUID().GetRawValue());
+    return at == DcDeadTankAnswer::NOBODY ? nullptr : players[at];
+}
+
+bool DcLeaderSignal::AreAllBotsDead(Player* bot)
+{
+    std::vector<Player*> players;
+    return DcDeadTankAnswer::AllDead(GroupBotsHere(bot, players));
+}
+
+std::string DcLeaderSignal::WhyNoCommandTank(Player* reference)
+{
+    Map* const map = reference ? reference->GetMap() : nullptr;
+    if (map && map->IsScriptedPrivateInstance())
+        return "Not available in this instance.";
+    if (AreAllBotsDead(reference))
+        return ALL_BOTS_DEAD;
+    if (Group* const group = reference ? reference->GetGroup() : nullptr)
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        {
+            Player* const member = ref->GetSource();
+            if (!member || !GET_PLAYERBOT_AI(member) || !PlayerbotAI::IsTank(member))
+                continue;
+            // Another map may be updating on another thread: its name only.
+            if (!member->IsInWorld() || member->GetMap() != map)
+                return "Your tank " + member->GetName() + " is not in this instance with you.";
+            if (!member->IsAlive())
+                return "Your tank " + member->GetName() + " is dead: raise them first.";
+        }
+    return "No tank bot found in your group.";
+}
+
 Player* DcLeaderSignal::FindTerminalDriver(Player* bot)
 {
     Player* owner = FindRunOwner(bot);
@@ -530,7 +714,7 @@ Player* DcLeaderSignal::FindTerminalDriver(Player* bot)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || member->GetMapId() != owner->GetMapId())
+        if (!member || member->FindMap() != owner->FindMap())
             continue;
         if (!GET_PLAYERBOT_AI(member))
             continue;  // a real player has no AI to run the rung
@@ -851,15 +1035,21 @@ bool DcLeaderSignal::IsLeaderScriptedPullActive(Player* bot)
     return LeaderScriptedPull(bot) != nullptr;
 }
 
+Player* DcLeaderSignal::CampRoomDragTank(Player* bot)
+{
+    DcPullContext const* const pull = LeaderScriptedPull(bot);
+    return pull && pull->RoomDrag() ? FindLeaderTank(bot) : nullptr;
+}
+
 bool DcLeaderSignal::IsLeaderScriptedCampFight(Player* bot)
 {
     DcPullContext const* const pull = LeaderScriptedPull(bot);
-    return pull && pull->phase == DcPullPhase::Engage;
+    return pull && pull->CampFightOn();
 }
 bool DcLeaderSignal::IsLeaderRoomCampFight(Player* bot)
 {
     DcPullContext const* const pull = LeaderScriptedPull(bot);
-    return pull && pull->roomCampFight && pull->phase == DcPullPhase::Engage;
+    return pull && pull->roomCampFight && pull->CampFightOn();
 }
 bool DcLeaderSignal::IsLeaderFightAssistWanted(Player* bot)
 {
@@ -1155,7 +1345,110 @@ bool DcLeaderSignal::IsLeaderShouldAssistFight(Player* bot)
     // one-tick combat gap can't bounce the tank between assisting and advancing.
     uint32 const latchMs =
         uint32(DcSettings::GetFloat(leader, "PartyCombatLatch") * 1000.0f);
-    return IsPartyEngagedLatched(leader, latchMs);
+    return IsPartyEngagedLatched(leader, latchMs) || FarFightTarget(leader);
+}
+
+bool DcLeaderSignal::IsFightNearTank(Player* leader)
+{
+    return IsPartyEngagedLatched(
+        leader, uint32(DcSettings::GetFloat(leader, "PartyCombatLatch") * 1000.0f));
+}
+
+namespace
+{
+    DcFarFight::Member FarMember(Player* leader, Player* member)
+    {
+        return {GET_PLAYERBOT_AI(member) != nullptr, member->IsInCombat(),
+                leader->GetExactDist2d(member)};
+    }
+
+    // `enemy` must be in the world, on the member's map.
+    DcFarFight::Foe FarFoe(Player* leader, Player* member, Unit* enemy)
+    {
+        return {enemy->IsAlive(), enemy->ToCreature() != nullptr, enemy->GetVictim() == member,
+                enemy->GetCombatManager().IsInEvadeMode(), leader->IsValidAttackTarget(enemy),
+                member->GetExactDist(enemy)};
+    }
+}
+
+bool DcLeaderSignal::IsOnAGroupBot(Player* leader, Unit* enemy)
+{
+    if (!leader || !enemy || !enemy->IsInWorld() || enemy->FindMap() != leader->FindMap())
+        return false;
+    Unit* const victim = enemy->GetVictim();
+    Player* const member = victim ? victim->ToPlayer() : nullptr;
+    return member && member != leader && member->IsAlive() && leader->IsInSameGroupWith(member) &&
+           DcFarFight::IsOn(FarMember(leader, member), FarFoe(leader, member, enemy),
+                            DC_FIGHT_HOLDER_RADIUS);
+}
+
+bool DcLeaderSignal::IsAGroupBotAttacked(Player* leader)
+{
+    Group* group = leader ? leader->GetGroup() : nullptr;
+    Map* const map = leader ? leader->FindMap() : nullptr;
+    if (!group || !map ||
+        !DcFarFight::TankMayAnswer(map->IsRaid() || group->isRaidGroup(),
+                                   leader->GetVictim() || !leader->getAttackers().empty(),
+                                   /*fightNearTank*/ false))
+        return false;
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (!member || member == leader || !member->IsAlive() || member->FindMap() != map)
+            continue;
+        for (Unit* const enemy : member->getAttackers())
+            if (IsOnAGroupBot(leader, enemy))
+                return true;
+    }
+    return false;
+}
+
+Unit* DcLeaderSignal::FarFightTarget(Player* leader)
+{
+    Group* group = leader ? leader->GetGroup() : nullptr;
+    Map* const map = leader ? leader->FindMap() : nullptr;
+    if (!group || !map ||
+        !DcFarFight::TankMayAnswer(map->IsRaid() || group->isRaidGroup(),
+                                   leader->GetVictim() || !leader->getAttackers().empty(),
+                                   IsFightNearTank(leader)))
+        return nullptr;
+
+    float const spread = DcSettings::GetFloat(leader, "PartyMaxSpread");
+    Unit* best = nullptr;
+    float bestDist = 0.0f;
+    Unit* beyond = nullptr;
+    float beyondDist = 0.0f;
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (!member || member == leader || !member->IsAlive() || member->FindMap() != map)
+            continue;
+        for (Unit* const enemy : member->getAttackers())
+        {
+            if (!enemy || !enemy->IsInWorld() || enemy->FindMap() != map)
+                continue;
+            DcFarFight::Member const m = FarMember(leader, member);
+            DcFarFight::Foe const f = FarFoe(leader, member, enemy);
+            if (!DcFarFight::Calls(m, f, DC_FIGHT_HOLDER_RADIUS, spread, DC_LEADER_ASSIST_LONG_CALL_RANGE))
+                continue;
+            bool const inRange =
+                DcFarFight::Calls(m, f, DC_FIGHT_HOLDER_RADIUS, spread, DC_LEADER_ASSIST_FAR_RANGE);
+            Unit*& pick = inRange ? best : beyond;
+            float& pickDist = inRange ? bestDist : beyondDist;
+            float const dist = leader->GetExactDist2d(enemy);
+            if (pick && dist >= pickDist)
+                continue;
+            pick = enemy;
+            pickDist = dist;
+        }
+    }
+    if (best || !beyond)
+        return best;
+    PlayerbotAI* const leaderAI = GET_PLAYERBOT_AI(leader);
+    return leaderAI && DcRun::Of(leaderAI).farFightCall.Due(getMSTime(), DC_LEADER_ASSIST_LONG_CALL_MS,
+                                                            DC_LEADER_ASSIST_STAND_FORGET_MS)
+               ? beyond
+               : nullptr;
 }
 bool DcLeaderSignal::IsLeaderDynamicScouting(Player* bot)
 {

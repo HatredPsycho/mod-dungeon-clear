@@ -101,6 +101,8 @@ namespace DcTestDungeonRegistry
             { "dm-north",        "Dire Maul: North",              429,   255.25f,   -16.06f,   -2.59f, 4.700f, 60, "North" },
             { "scholo",          "Scholomance",                   289,   196.37f,   127.05f,  134.91f, 6.090f, 60, "" },
             { "strat",           "Stratholme",                    329,  3593.15f, -3646.56f,  138.50f, 5.330f, 60, "" },
+            // The Cataclysm dungeon CoA opened at 60 (instance_coa_blackrock_caverns); its lfg_dungeon_template target.
+            { "brc",             "Blackrock Caverns",             645,   209.90f,  1133.02f,  205.57f, 4.677f, 60, "" },
             // --- The Burning Crusade --------------------------------------
             { "ramparts",        "Hellfire Ramparts",             543, -1355.24f,  1641.12f,   68.25f, 0.669f, 62, "", 70 },
             { "blood-furnace",   "The Blood Furnace",             542,    -4.00f,    14.64f,  -44.80f, 4.887f, 63, "", 70 },
@@ -145,6 +147,8 @@ namespace DcTestDungeonRegistry
             { "bwl",             "Blackwing Lair",                469, -7673.03f, -1106.08f,  396.65f, 0.178f, 60, "" },
             // Zul'Gurub, from the same table (areatrigger 3928).
             { "zg",              "Zul'Gurub",                     309, -11916.10f, -1230.53f,  92.53f, 4.719f, 60, "" },
+            // The Ruins of Ahn'Qiraj, 20 players (areatrigger 4008).
+            { "aq20",            "Ruins of Ahn'Qiraj",            509, -8429.74f,  1512.14f,   31.91f, 2.580f, 60, "" },
             // Onyxia's Lair (areatrigger 2848) and the Temple of Ahn'Qiraj (4010), same table.
             { "ony",             "Onyxia's Lair",                 249,    29.16f,   -71.34f,   -8.18f, 4.580f, 60, "" },
             { "aq40",            "Temple of Ahn'Qiraj",           531, -8231.33f,  2010.60f,  129.33f, 0.930f, 60, "" },

@@ -2,13 +2,13 @@
 #
 # Lives in THIS module repo so module PRs/pushes trigger it. mod-dungeon-clear is
 # a playerbots extension and the dungeon_clear_tests target links the full core
-# `game` lib, so CI must assemble a complete tree: clone the playerbots core fork,
+# `game` lib, so CI must assemble a complete tree: clone the playerbots core,
 # drop in mod-playerbots, drop in this module, then build just the test target.
 #
 # >>> CONFIRM THESE before first run <<< set them to whatever YOU build against.
 # The defaults are the standard playerbots core + module.
 env:
-  CORE_REPO: mod-playerbots/azerothcore-wotlk   # playerbots core fork
+  CORE_REPO: mod-playerbots/azerothcore-wotlk   # playerbots core
   CORE_REF: Playerbot
   PLAYERBOTS_REPO: mod-playerbots/mod-playerbots
   PLAYERBOTS_REF: master
@@ -64,6 +64,9 @@ jobs:
 
       - name: Config-read lint
         run: python3 modules/mod-dungeon-clear/tools/check_config_reads.py
+
+      - name: Chat text lint
+        run: python3 modules/mod-dungeon-clear/tools/check_chat_text.py
 
       # Every build we run is clang-on-glibc, so MSVC-only breakage (M_PI and
       # friends) ships undetected. windows-smoke.yml compiles for real; this is

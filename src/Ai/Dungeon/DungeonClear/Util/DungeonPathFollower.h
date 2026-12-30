@@ -86,6 +86,21 @@ public:
     {
         return pointZ - botZ >= FELL_THROUGH_DZ;
     }
+    // The same question for a point the bot did not just walk over. A forced rebuild
+    // resets the cursor to the first point of the cached route until the new route
+    // is ready, so that point can be hundreds of yards away: a tank legitimately 48yd
+    // lower down in Dire Maul East was put back at the entrance, 360yd from its
+    // fighting party. A fall leaves the bot below the point it was walking to, not
+    // across the map.
+    static constexpr float FELL_THROUGH_REACH = 45.0f;
+    static constexpr bool FellThroughFloorNear(float botX, float botY, float botZ,
+                                               float pointX, float pointY, float pointZ)
+    {
+        float const dx = pointX - botX;
+        float const dy = pointY - botY;
+        return FellThroughFloor(botZ, pointZ) &&
+               dx * dx + dy * dy <= FELL_THROUGH_REACH * FELL_THROUGH_REACH;
+    }
 
     // Perpendicular-distance threshold for off-path detection.
     static constexpr float OFF_PATH_THRESHOLD = 6.0f;

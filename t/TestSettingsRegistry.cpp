@@ -51,6 +51,15 @@ TEST(DcSettingsRegistryTest, SentinelMeansNoHeroicLayer)
     EXPECT_EQ(heroic.heroicVal, 4);
 }
 
+TEST(DcSettingsRegistryTest, RoomClearTimeoutIsTheDocumentedOne)
+{
+    // conf.dist says 30: a server without the line must behave the same.
+    auto const row = std::find_if(std::begin(kDcSettings), std::end(kDcSettings),
+                                  [](DcSettingDef const& d) { return std::string_view(d.key) == "RoomClearTimeout"; });
+    ASSERT_NE(row, std::end(kDcSettings));
+    EXPECT_EQ(row->defVal, 30);
+}
+
 TEST(DcSettingsRegistryTest, HeroicDefaultsSitInsideTheRowsOwnRange)
 {
     // A heroic default outside [minVal, maxVal] would be a value the addon could
@@ -188,6 +197,8 @@ TEST(DcSettingsRegistryTest, HeroicProfileIsExactlyThePullSafetySet)
         "PullPetReleaseDelay",
         "PullCommitRangeFloor",
         "PullDynamicMaxLeeroyMobs",
+        "PullCrowdHoldRatio",
+        "PullCampRooms",
         "PullCombatSpread",
         "PullDynamicPartyLag",
         "PullPatrolWaitSec",

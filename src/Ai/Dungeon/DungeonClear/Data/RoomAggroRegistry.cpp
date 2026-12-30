@@ -197,8 +197,8 @@ namespace
         //     proximity; nothing but a stray AoE brings them into the fight, and at
         //     level 1 with HealthModifier 1 that same AoE kills them outright. They
         //     were never part of the room-joins-the-fight problem, and clearing them
-        //     meant 86 individual engage cycles strung across a 70yd room against a
-        //     180s RoomClearTimeout. Leaving them alone is free.
+        //     meant 86 individual engage cycles strung across a 70yd room against
+        //     RoomClearTimeout. Leaving them alone is free.
         // (2) 29834 Drakkari Frenzy, x8 within 73yd but at z 104-110 — down in the
         //     MOAT, ~20yd below the boss platform (the column under the Slad'ran
         //     altar has water at 110.14 and ground at 103.22, no 129 surface). These
@@ -315,6 +315,26 @@ namespace
         // pull camp off his aggro edge with room for a 20-man spread.
         { 409, 12264, 50.0f, { 11667, 12100, 11666, 12076 }, false, 0.0f, 0.0f,
           /*pullOutRadius*/ 20.0f, /*skirtRadius*/ 40.0f },
+
+        // Molten Core - Gehennas. His two Flamewakers (8 and 10yd) come with him.
+        // The raid walks in from the south-east, through two Molten Giants at 69 and
+        // 75yd. Past him, to the west, stand a Firelord at 23yd, a Lava Annihilator
+        // at 42, a Molten Destroyer and its Giant at 49 and 56, a Firelord wandering
+        // around 60 and a Lava Annihilator wandering around 73
+        // (acore_world.creature). With no row the raid opened on him at once and
+        // the fight drifted west: in one bench run five of those six joined it
+        // within a minute.
+        //
+        // Radius 78 takes in both wanderers at the end of their 5yd walk, and stops
+        // short of the Firelords at 85 and 89.
+        // pullOutRadius 20 keeps the 23yd Firelord as room trash, and
+        // bossSideLastRadius pulls him last, once nothing else stands near the
+        // boss. The forced advanced pull drags each pack to a camp 40yd off him.
+        // The Lava Surger and the Core Hounds patrol through and are not waited for.
+        { 409, 12259, 78.0f, { 11668, 11665, 11659, 11658 }, false, 0.0f, 0.0f,
+          /*pullOutRadius*/ 20.0f, /*skirtRadius*/ 40.0f,
+          /*hasCampBox*/ false, 0.0f, 0.0f, 0.0f, 0.0f,
+          /*detourReachable*/ false, /*bossSideLastRadius*/ 30.0f },
     };
 }
 

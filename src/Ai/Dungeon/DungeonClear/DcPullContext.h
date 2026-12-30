@@ -10,6 +10,7 @@
 
 #include "ObjectGuid.h"
 #include "Position.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcCrowdHold.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcLabTap.h"
 
 // Advanced-pull (LOS pull-to-camp) sub-phase. The leader's private control state
@@ -59,6 +60,10 @@ struct DcPullContext
     // --- maneuver geometry ------------------------------------------------
     Position    camp;                            // party hold / drag-back point;
                                                  // (0,0,0) = unset
+    float       roomLegSlowest = 0.0f;           // camp room only: the slowest run
+                                                 // speed (yd/s) read on the drag-back
+                                                 // under way, which sizes its budget.
+                                                 // 0 = none read yet.
     std::vector<Position> breadcrumbs;           // recently-walked trail used to
                                                  // place the camp behind the tank
     float       returnLegStartDist = 0.0f;       // bot->camp distance stamped when
@@ -136,6 +141,18 @@ struct DcPullContext
                                                  // and woke Moroes
                                                  // (tr-20260927-210901-8). See
                                                  // AnchoredCampFight.
+    bool        crowdPull = false;               // roomCampFight was latched
+                                                 // because the pack stands in a
+                                                 // crowded room (PullCrowdHoldRatio),
+                                                 // not for a camp box: this one lets
+                                                 // go of the camp once the fight
+                                                 // stands still.
+    bool        campRoom = false;                // crowdPull was latched for a
+                                                 // room of CampRoomRegistry: a slow
+                                                 // does not end the drag, and a drag
+                                                 // that gets stuck keeps the hold
+                                                 // where it stopped.
+    DcCrowdHold crowdHold;                       // whether that fight still gets on.
     float       scriptedReturnBest = 0.0f;       // closest the tank has been to the
                                                  // camp on the CURRENT scripted
                                                  // drag-back. A ratchet: the drag
@@ -165,6 +182,14 @@ struct DcPullContext
                                                  // path keeps carrying the bot away
                                                  // is visible (CampRecallRanAway).
                                                  // 0 = parked / no recall.
+    float       campHoldStallAnchor = 0.0f;      // FOLLOWER-owned: distance to the
+    uint32      campHoldStallSinceMs = 0;        // slot at the recall's last real
+                                                 // progress, and when. See
+                                                 // CampRecallStalled. 0 = fresh.
+    bool        campHoldStalled = false;         // FOLLOWER-owned: the recall got
+                                                 // nowhere between pulls and was
+                                                 // stood down; drops when the tank
+                                                 // tags or the camp moves.
     bool        campHoldRunaway = false;         // FOLLOWER-owned: the recall ran
                                                  // away and was stood down — hold
                                                  // where we are, do not re-issue.
@@ -317,6 +342,8 @@ struct DcPullContext
     uint32      avoidSinceMs   = 0;              // getMSTime() of the last tick that
                                                  // closed real distance; 0 = not
                                                  // borrowing
+    uint32      avoidSeenMs    = 0;              // getMSTime() of the last tick a
+                                                 // pack was on the line; 0 = none
     float       avoidBestDist  = 0.0f;           // closest the tank has been to
                                                  // avoidLegTarget on this detour
     bool        avoidGaveUp    = false;          // the borrow expired for THIS pack:
@@ -423,6 +450,8 @@ struct DcPullContext
     DcPullDecisionCode decision = DcPullDecisionCode::None;  // standing pull verdict
     ObjectGuid  decisionTarget;                  // pack the verdict applies to
     uint32      decisionSince  = 0;              // last re-classification timestamp
+    uint32      forecastSince   = 0;             // getMSTime() this pack was first held
+                                                 // for a patrol on its way; 0 = never
     uint32      patrolWaitSince = 0;             // getMSTime() the current pull first
                                                  // read patrol-contended (a lone
                                                  // patroller is the only thing over
@@ -503,6 +532,7 @@ struct DcPullContext
         decisionTarget  = ObjectGuid::Empty;
         decisionSince   = 0;
         patrolWaitSince = 0;
+        forecastSince   = 0;
         targetLostSince = 0;
     }
 
@@ -596,6 +626,29 @@ struct DcPullContext
     // a boxed room (roomCampFight). The tank's camp leash in Engage, the follower
     // hold that survives Engage and the assist stand-downs all key on this.
     bool AnchoredCampFight() const { return scriptedStage >= 0 || roomCampFight; }
+
+    // The tank is on its way out of a camp room with the pack.
+    bool RoomDrag() const { return campRoom && phase == DcPullPhase::Returning; }
+
+    // The camp fight is on: at the camp, or, for a camp room, from the moment a tank
+    // that is slowed on its way back released the party. The party then fights what
+    // comes, and does not run into the room to meet the tank.
+    bool CampFightOn() const
+    {
+        return phase == DcPullPhase::Engage || (RoomDrag() && partyReleased);
+    }
+
+    // The fight will not happen at the camp after all (the tank is held, or the
+    // pack cannot follow): a crowded room's hold lets go. A camp box keeps its own.
+    void DropCrowdHold()
+    {
+        if (!crowdPull)
+            return;
+        crowdPull = false;
+        campRoom = false;
+        roomCampFight = false;
+        crowdHold = {};
+    }
 
     // Move the camp AND stamp pull-machinery ownership in one step: a camp write
     // can never forget the freshness stamp that keeps Advance's scout camp-

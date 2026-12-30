@@ -5,6 +5,7 @@
 
 #include "TestRun/DcTestComp.h"
 
+#include <algorithm>
 #include <map>
 #include <set>
 
@@ -33,8 +34,12 @@ namespace DcTestComp
         // so dropping them leaves the pre-Wrath candidate list byte-identical
         // to what it was before the class was added and every recorded seed
         // still replays its original comp.
+        std::uint32_t gNoTankClasses = 0;  // bit per class id, see SetNoTankClasses
+
         bool Eligible(Slot const& slot, Roster roster)
         {
+            if (std::string_view(slot.role) == "tank" && NoTankClass(slot.classId))
+                return false;
             return roster == Roster::WithDeathKnights || slot.classId != kDeathKnightClassId;
         }
 
@@ -186,5 +191,32 @@ namespace DcTestComp
             if (Eligible(pool[i], roster))
                 out.push_back(pool[i]);
         return out;
+    }
+
+    void SetNoTankClasses(std::string_view list)
+    {
+        std::uint32_t mask = 0;
+        std::uint32_t value = 0;
+        bool digits = false;
+        for (std::size_t i = 0; i <= list.size(); ++i)
+        {
+            char const c = i < list.size() ? list[i] : ',';
+            if (c >= '0' && c <= '9')
+            {
+                value = std::min<std::uint32_t>(value * 10 + std::uint32_t(c - '0'), 1000);
+                digits = true;
+                continue;
+            }
+            if (digits && value < 32)
+                mask |= 1u << value;
+            value = 0;
+            digits = false;
+        }
+        gNoTankClasses = mask;
+    }
+
+    bool NoTankClass(std::uint8_t classId)
+    {
+        return classId < 32 && (gNoTankClasses & (1u << classId)) != 0;
     }
 }

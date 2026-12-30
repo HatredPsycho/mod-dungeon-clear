@@ -34,6 +34,7 @@
 #include "SharedDefines.h"
 #include "Ai/Dungeon/DungeonClear/DcApproachState.h"
 #include "Ai/Dungeon/DungeonClear/Data/BossPullbackRegistry.h"
+#include "Ai/Dungeon/DungeonClear/Data/CampRoomRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Data/DcEventDoorRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Data/ScriptedPullRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Data/DungeonBossInfo.h"
@@ -50,6 +51,7 @@
 #include "Ai/Dungeon/DungeonClear/Util/DcMovement.h"
 #include "Ai/Dungeon/DungeonClear/Util/NavmeshSnap.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPathWorker.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcPullDecision.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTankForm.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcSocialQuarantine.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTargeting.h"
@@ -253,7 +255,14 @@ namespace
             boss->EngageWithTarget(bot);
             // ...and this makes his AI actually pick the tank up and come, rather
             // than merely holding threat while standing still.
-            if (boss->AI())
+            //
+            // Not when his script has switched combat movement off. AttackStart
+            // then only plants him (ScriptedAI::AttackStartNoMove -> MoveIdle),
+            // which cancels whatever path JustEngagedWith just started. Jeklik is
+            // that boss: her engage flies her down from the cave, and MoveIdle
+            // left her passive up there, never reaching the path end that turns
+            // her aggressive (ten minutes at her ledge in a live run).
+            if (boss->AI() && boss->IsCombatMovementAllowed())
                 boss->AI()->AttackStart(bot);
         }
 
@@ -585,6 +594,12 @@ namespace
         pull.Transition(p, getMSTime());
     }
 
+    bool DcCampInRoom(Player* bot, Position const& camp)
+    {
+        return CampRoomRegistry::Holds(bot->GetMapId(), camp.GetPositionX(), camp.GetPositionY(),
+                                       camp.GetPositionZ());
+    }
+
     // Latch DcPullContext::roomCampFight for the pull in flight. Runs at the top of
     // both leader drivers and once more right before the drag hands to Engage, so the
     // flag is up before the camp fight whose gates read it — the maneuver trigger
@@ -595,6 +610,7 @@ namespace
     {
         if (pull.phase == DcPullPhase::Idle)
         {
+            pull.DropCrowdHold();
             pull.roomCampFight = false;
             return;
         }
@@ -602,7 +618,39 @@ namespace
             pull.scriptedStage >= 0 || !pull.HasCamp())
             return;
         if (!DcTargeting::ActiveRoomCampBox(bot, ctx))
+        {
+            // A pack in a crowded room is fought at the camp too. Its casters stay
+            // where they were tagged, and a tank walking from one to the next wakes
+            // the room pack by pack (Scholomance heroic, first hall: 21 elites).
+            // The rooms of CampRoomRegistry are held whatever the estimate says: there
+            // is none for a pack that bit before a pull was planned.
+            bool const campRoom = !pull.bossPullback &&
+                (DcTargeting::CampRoomFoe(bot) ||
+                 (!pull.pullTarget.IsEmpty() &&
+                  DcTargeting::IsOfCampRoom(bot, ObjectAccessor::GetUnit(*bot, pull.pullTarget))));
+            if (pull.bossPullback || (!campRoom &&
+                !DcPullDecision::WakesTheRoom(pull.predictedThirds, pull.predictedCeiling,
+                                              DcSettings::GetFloat(bot, "PullCrowdHoldRatio"))))
+                return;
+            pull.roomCampFight = true;
+            pull.crowdPull = true;
+            pull.campRoom = campRoom;
+            pull.crowdHold = {};
+            if (campRoom)
+            {
+                DC_PULL_INFO("[DC:{}] camp room: this hall is fought from outside -> the fight "
+                             "stays at the camp ({:.1f},{:.1f},{:.1f}), {} the hall, {:.1f}yd away",
+                             bot->GetName(), pull.camp.GetPositionX(), pull.camp.GetPositionY(),
+                             pull.camp.GetPositionZ(),
+                             DcCampInRoom(bot, pull.camp) ? "INSIDE" : "outside",
+                             bot->GetExactDist(&pull.camp));
+                return;
+            }
+            DC_PULL_INFO("[DC:{}] crowded room: {} thirds expected against a ceiling of {} -> the "
+                         "fight stays at the camp", bot->GetName(), pull.predictedThirds,
+                         pull.predictedCeiling);
             return;
+        }
         pull.roomCampFight = true;
         DC_PULL_INFO("[DC:{}] room-clear camp fight: anchored to camp ({:.1f},{:.1f},"
                      "{:.1f}) — tank leash {:.0f}yd, party leash {:.0f}yd",
@@ -957,6 +1005,7 @@ bool DungeonClearPullAction::Execute(Event /*event*/)
                     {
                         pull.avoidLegTarget = trash->GetGUID();
                         pull.avoidSinceMs = 0;
+                        pull.avoidSeenMs = 0;
                         pull.avoidBestDist = 0.0f;
                         pull.avoidGaveUp = false;
                     }
@@ -970,12 +1019,9 @@ bool DungeonClearPullAction::Execute(Event /*event*/)
                     std::optional<Position> const avoid =
                         DcEngageGeometry::EnRoutePackAvoidPoint(bot, context, trash);
                     if (!avoid)
-                    {
-                        // Line is clear — stop borrowing and let the clock rearm from
-                        // scratch on the next obstacle.
-                        pull.avoidSinceMs = 0;
-                        return false;
-                    }
+                        return false;  // line is clear: the walk is Advance's
+                    DungeonClearMath::NoteAvoidObstacle(now, DC_PULL_AVOID_STALL_MS,
+                                                        pull.avoidSeenMs, pull.avoidSinceMs);
                     if (!DungeonClearMath::ShouldKeepAvoidDetour(
                             now, toTrash, DC_PULL_AVOID_STALL_MS,
                             DC_PULL_AVOID_PROGRESS_YD, pull.avoidSinceMs,
@@ -2072,9 +2118,28 @@ namespace
 
             // sameTarget compares against the OLD latch before we re-stamp it.
             bool const sameTarget = aliveIdle && pull.fizzleTarget == pull.pullTarget;
-            bool const handoff = DungeonClearMath::ShouldHandoffFizzledPull(
+            // A force-aggro boss is never handed off: the walk-in engage cannot
+            // start the fight the force exists to start (Jeklik is passive and
+            // out of line of sight on her ledge), so the hand-off only stalls the
+            // run. Its pull fizzles when trash flags the tank while it forms —
+            // the camp fight is then with the trash and the boss never hears of
+            // it (bats did it twice in a live run). Re-forming retries the force.
+            BossPullback const* const forceRow = aliveIdle
+                ? BossPullbackRegistry::Find(bot->GetMapId(), pulled->GetEntry())
+                : nullptr;
+            bool const forced = forceRow && forceRow->forceAggroRange > 0.0f;
+            if (forced)
+            {
+                DC_PULL_INFO("[DC:{}] pull-back: {} still idle after the camp fight "
+                             "({:.0f}% hp, {:.1f}yd) -> forcing it again on the next "
+                             "pull", bot->GetName(), pull.pullTarget.ToString(),
+                             pulled->GetHealthPct(), bot->GetExactDist(pulled));
+                pull.fizzleTarget = ObjectGuid::Empty;
+                pull.fizzleCount = 0;
+            }
+            bool const handoff = !forced && DungeonClearMath::ShouldHandoffFizzledPull(
                 aliveIdle, sameTarget, DC_PULL_FIZZLE_MAX, pull.fizzleCount);
-            if (aliveIdle)
+            if (aliveIdle && !forced)
             {
                 if (!sameTarget)
                     pull.fizzleTarget = pull.pullTarget;
@@ -2121,6 +2186,7 @@ namespace
             // what advances the plan: the next Idle tick re-derives the due stage,
             // finds this pack's volume empty, and arms the following one.
             AbandonScriptedStage(pull);
+            pull.DropCrowdHold();
             pull.roomCampFight = false;
 
             DcSetPullPhase(context, DcPullPhase::Idle);
@@ -2173,7 +2239,7 @@ namespace
                 Player* member = ref->GetSource();
                 if (!member || member == bot || member->isDead())
                     continue;
-                if (member->GetMapId() != bot->GetMapId())
+                if (member->FindMap() != bot->FindMap())
                     continue;
                 engaged(member);
             }
@@ -2182,6 +2248,26 @@ namespace
         if (hpSum)
             *hpSum = sum;
         return any;
+    }
+
+    // Everything alive that attacks the party, each mob once, with its health.
+    std::vector<std::pair<uint64, float>> AttackersHealth(Player* bot)
+    {
+        GuidSet seen;
+        std::vector<std::pair<uint64, float>> attackers;
+        auto add = [&](Player const* p)
+        {
+            for (Unit* a : p->getAttackers())
+                if (a && a->IsAlive() && seen.insert(a->GetGUID()).second)
+                    attackers.emplace_back(a->GetGUID().GetRawValue(), a->GetHealthPct());
+        };
+        add(bot);
+        if (Group* group = bot->GetGroup())
+            for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+                if (Player* member = ref->GetSource();
+                    member && member != bot && member->IsAlive() && member->FindMap() == bot->FindMap())
+                    add(member);
+        return attackers;
     }
 
     // The NEAREST live member of this stage's pack standing outside `leash` of the
@@ -2230,7 +2316,7 @@ namespace
                 Player* member = ref->GetSource();
                 if (!member || member == bot || member->isDead())
                     continue;
-                if (member->GetMapId() != bot->GetMapId())
+                if (member->FindMap() != bot->FindMap())
                     continue;
                 scan(member);
             }
@@ -2437,10 +2523,26 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
     // A boxed room-clear's camp fight takes the same leash (roomCampFight): its
     // pack is tagged at range and a Phantom Guest formation holds 20-30yd off the
     // camp casting, so released-to-stock-combat means chased toward Moroes' dais.
+    // A crowded room's hold is worth keeping while the pack is dying. Once nothing
+    // has gone lower for a while, what is left stands out of reach and will not come.
+    if (pull.crowdPull && phase == DcPullPhase::Engage)
+    {
+        pull.crowdHold.Observe(AttackersHealth(bot), now);
+        bool const tooLong = pull.crowdHold.TooLong(now);
+        if (tooLong || ScriptedPullStandoffStalled(pull.crowdHold.since, now))
+        {
+            DC_PULL_INFO("[DC:{}] crowded room: the fight at the camp {} -> going to what is left",
+                         bot->GetName(), tooLong ? "never ends" : "stands still");
+            pull.DropCrowdHold();
+            pull.scriptedRecall = false;
+            pull.scriptedRecallBest = 0.0f;
+        }
+    }
+
     if (pull.AnchoredCampFight() && phase == DcPullPhase::Engage)
     {
         char const* const leashTag =
-            pull.scriptedStage >= 0 ? "scripted-pull" : "room-clear";
+            pull.scriptedStage >= 0 ? "scripted-pull" : pull.crowdPull ? "crowded room" : "room-clear";
         float const toCamp = bot->GetExactDist(&camp);
         // A TANK STANDING IN FIRE IS ALLOWED TO BE OFF THE CAMP. The leash and a
         // ground-effect step-out are both right and they want different places, so
@@ -2588,6 +2690,9 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
                     bot->GetExactDist2d(a) < bot->GetExactDist2d(aggressor))
                     aggressor = a;
             }
+            // Nobody may be on the tank yet: a camp room's pack then answers for itself.
+            if (!aggressor)
+                aggressor = DcTargeting::CampRoomFoe(bot);
             if (aggressor)
             {
                 // Same fizzle bookkeeping as a planned pull: if this aggressor
@@ -2664,6 +2769,7 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
         // gate (below) requires at least half of THIS leg covered, and the debounce
         // must start fresh for the new drag.
         pull.returnLegStartDist = bot->GetExactDist(&camp);
+        pull.roomLegSlowest = 0.0f;
         pull.plantTicks = 0;
         // Fresh leg, fresh streak: the pack-cannot-follow debounce must measure THIS
         // drag, never a stale reading carried in from a previous one.
@@ -2718,6 +2824,9 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
     // the authored camp rather than in the room; what changes is that the healer
     // unpins and the DPS engage during the seconds the tank cannot move. A slow on a
     // scripted stage still changes nothing at all.
+    //
+    // A camp room's drag survives a slow as well as a stun, and either one releases
+    // the party: where the tank stands is the room that must not be fought in.
     if (DcSettings::GetBool(bot, "PullCcAssist"))
     {
         bool const scripted = pull.scriptedStage >= 0;
@@ -2730,7 +2839,7 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
         bool const ccAbort = DungeonClearMath::ShouldAbortPullForCc(
             ccReason != nullptr, pull.ccSince, now, graceMs, ccSinceOut);
         pull.ccSince = ccSinceOut;
-        if (ccAbort && scripted)
+        if (ccAbort && (scripted || pull.campRoom))
         {
             // One-shot per maneuver: SafetyRelease is idempotent, but leaving the
             // latch armed would re-log it every grace period for the whole stun.
@@ -2738,10 +2847,11 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
             if (!pull.partyReleased)
             {
                 pull.SafetyRelease(now);
-                DC_PULL_INFO("[DC:{}] scripted-pull: tank {} mid-drag (held >{} ms) "
+                DC_PULL_INFO("[DC:{}] {}: tank {} mid-drag (held >{} ms) "
                              "at {:.1f}yd from camp — the drag has stopped, so it is "
                              "not a drag -> releasing the party to it, pull kept",
-                             bot->GetName(), ccReason, graceMs,
+                             bot->GetName(), scripted ? "scripted-pull" : "camp room",
+                             ccReason, graceMs,
                              bot->GetExactDist(&camp));
             }
         }
@@ -2758,6 +2868,7 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
             // (unconditionally, since the bot may not be "moving" under CC).
             DcMovement::StopBot(bot, DcMovement::Stop::HardPin);
 
+            pull.DropCrowdHold();
             DcSetPullPhase(context, DcPullPhase::Engage);
 
             // Start combat right here. Flipping to Engage already releases the
@@ -3000,6 +3111,7 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
             uint32 const plantedFor = now > pull.packPlantedSince
                 ? now - pull.packPlantedSince : 0u;
 
+            pull.DropCrowdHold();
             DcSetPullPhase(context, DcPullPhase::Engage);
             DC_PULL_INFO("[DC:{}] advanced-pull: {} has no combat movement (held "
                          "{} ms) — it cannot be dragged, so the drag is abandoned at "
@@ -3027,13 +3139,29 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
                 ? nullptr : ObjectAccessor::GetUnit(*bot, pull.pullTarget))
             legBudgetDist += pulled->GetExactDist(&camp);
     }
-    if (legElapsed > DcPullLegTimeoutMs(pull, legBudgetDist))
+    uint32 legBudgetMs = DcPullLegTimeoutMs(pull, legBudgetDist);
+    if (pull.campRoom)
     {
-        // Return leg wedged — fight where we are rather than freeze.
+        // The hall's casters slow the tank: give it the time its slowest speed needs.
+        float const speed = bot->GetSpeed(MOVE_RUN);
+        if (pull.roomLegSlowest <= 0.0f || speed < pull.roomLegSlowest)
+            pull.roomLegSlowest = speed;
+        legBudgetMs = std::max(legBudgetMs, DcPullDecision::RoomLegBudgetMs(legBudgetDist, pull.roomLegSlowest));
+    }
+    if (legElapsed > legBudgetMs)
+    {
+        // Return leg wedged — fight where we are rather than freeze. In a camp room
+        // the hold stays, around this spot: going on into the room wakes the rest.
+        if (pull.campRoom)
+            pull.PublishCamp(bot->GetPosition(), now);
+        else
+            pull.DropCrowdHold();
         DcSetPullPhase(context, DcPullPhase::Engage);
         DC_PULL_INFO("[DC:{}] advanced-pull: return leg wedged at {:.1f}yd from camp "
-                     "after {} ms -> fighting in place",
-                     bot->GetName(), dist, legElapsed);
+                     "after {} ms -> fighting in place{}",
+                     bot->GetName(), dist, legElapsed,
+                     !pull.campRoom ? "" : DcCampInRoom(bot, camp) ? ", INSIDE the hall"
+                                                                   : ", outside the hall");
         return false;
     }
 
@@ -3058,8 +3186,9 @@ bool DungeonClearPullManeuverAction::Execute(Event /*event*/)
     // only ground in reach that the rest of the room cannot see; planting "wherever
     // the pack glues on" would drop a six-mob fight in the doorway or, worse, back
     // inside the room next to the pack that has not been pulled yet.
+    // And for a pack of a crowded room: short of the camp is still in the room.
     if (DcSettings::GetBool(bot, "PullPlantEnable") && !pull.bossPullback &&
-        pull.scriptedStage < 0)
+        pull.scriptedStage < 0 && !pull.crowdPull)
     {
         float const glueRadius = DcSettings::GetFloat(bot, "PullPlantGlueRadius");
         std::vector<float> attackerDists;

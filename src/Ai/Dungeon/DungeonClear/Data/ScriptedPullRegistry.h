@@ -566,6 +566,34 @@ inline constexpr bool CampRecallRanAway(float closestEver, float now)
     return closestEver > 0.0f && now > closestEver + DC_CAMP_RECALL_RUNAWAY;
 }
 
+// --- a follower recall that stopped getting closer ------------------------------
+// The runaway above catches a recall that walks the bot AWAY. A recall that walks it
+// nowhere is the other half: the slot is not reachable from where the bot stands,
+// every tick re-issues the same move, the bot stays put, and the hold still owns
+// the tick. Between pulls that tick is the one the bot would drink in, so the party
+// waits on its mana while the hold makes sure it never gets any.
+//
+// Live (Road to De Other Side, a level 43 group): a healer stood 9yd from its camp
+// slot for 1m17s, "hold at camp" winning every tick over "drink", and the tank
+// waiting on it for low mana the whole time.
+//
+// So between pulls a recall that has not closed DC_CAMP_RECALL_PROGRESS yards in
+// DC_CAMP_RECALL_STALL_MS is stood down like a runaway. `anchor` is the distance at
+// the last progress and `sinceMs` its time; both start at 0 for a fresh recall.
+inline constexpr float DC_CAMP_RECALL_PROGRESS = 1.0f;
+inline constexpr uint32 DC_CAMP_RECALL_STALL_MS = 10 * 1000;
+
+inline bool CampRecallStalled(float& anchor, uint32& sinceMs, float now, uint32 nowMs)
+{
+    if (sinceMs == 0 || anchor <= 0.0f || now <= anchor - DC_CAMP_RECALL_PROGRESS)
+    {
+        anchor = now;
+        sinceMs = nowMs ? nowMs : 1;
+        return false;
+    }
+    return nowMs - sinceMs >= DC_CAMP_RECALL_STALL_MS;
+}
+
 // --- the camp fight's only clock -----------------------------------------
 // Every OTHER leg of a scripted pull carries a watchdog; Engage carried none. It
 // retires on one predicate — "is any member of this pack still on the party's

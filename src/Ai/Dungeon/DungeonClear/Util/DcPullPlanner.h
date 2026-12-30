@@ -99,10 +99,20 @@ public:
     // Returns nullopt only when there is no usable position at all (no bot/target).
     // The chosen point's clearance is written to `clearanceOut` (FLT_MAX when no
     // other pack exists) and how far back it sits to `dragOut`, for the plan log.
+    // The pack of a camp room (CampRoomRegistry) gets a camp outside that room when
+    // one is within PullRangedMaxDrag, else the usual one. `outsideRoom` is that first
+    // search, for the function's own use.
     static std::optional<Position> ComputeSafeCamp(PlayerbotAI* botAI, Unit* target,
                                                    float setback, float safeRadius,
                                                    float maxDrag,
-                                                   float& clearanceOut, float& dragOut);
+                                                   float& clearanceOut, float& dragOut,
+                                                   bool outsideRoom = false);
+
+    // ComputeHealApproach for a target the camp has no view of: as far back from it,
+    // on the camp's side, as the target can be seen from; close behind it when it can
+    // be seen from none of the tries.
+    static Position ComputeHealApproachInSight(Player* bot, Unit* healTarget,
+                                               Position const& camp, float healRange);
 
     // Room-clear straight pull (RoomAggroRegistry): where the tank should stand to
     // tag `target`, and the camp straight back along the same line, chosen so the

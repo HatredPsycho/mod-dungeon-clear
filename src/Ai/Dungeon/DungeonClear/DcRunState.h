@@ -10,15 +10,22 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
 #include "ObjectGuid.h"
 #include "Timer.h"
 
+#include "Ai/Dungeon/DungeonClear/Util/DcBlockNotice.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcBossImpasse.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcChessConductor.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcDoorOffer.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcFarFight.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunProgress.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunWing.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcShutDoor.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcThrottle.h"
 
 // The authoritative, leader-owned state of one dungeon-clear RUN — the run's
@@ -81,6 +88,12 @@ struct DcRunState
     // one honest fact of the run session, cleared with it by Reset().
     bool        raidRun = false;
 
+    // Whose run it is and where, stamped by `dc on`: the group and the instance.
+    // The tank that leaves either one does not take the run along
+    // (DcLeaderSignal::HandOverRuns, EndRunLeftBehind).
+    ObjectGuid  runGroup;
+    uint32      runInstance = 0;
+
     // Short human phrase describing WHY the run is paused, for the status panel to
     // tell a manual `dc pause` apart from a door auto-pause. Set at each pause site
     // the moment `paused` flips true; read only while paused. Empty falls back to a
@@ -93,6 +106,9 @@ struct DcRunState
     // ONLY by the door auto-pause site — a manual `dc pause` leaves it empty so an
     // unrelated door can never auto-resume a hand-held pause.
     ObjectGuid  pausedDoor;
+
+    // The event door the tank has offered to open, and whether a player said no.
+    DcDoorOffer doorOffer;
 
     // Boss entry of a manual boss override (0 = no override; normal auto progression).
     // Set by DcGoAction, cleared by dc on / dc off / dc skip.
@@ -175,6 +191,9 @@ struct DcRunState
     // DcRezDecision.h); 0 = the spell is castable. Cleared the moment the block
     // lifts, so a boss mid-reset gets a fresh wait rather than a stale verdict.
     uint32 rezBlockedSinceMs    = 0;
+    // getMSTime() the raid stopped fighting on without its dead owner, whom the instance
+    // lets nobody raise (DcRezDecision::OwnerDownSince); 0 = not so.
+    uint32 rezOwnerDownSinceMs  = 0;
     // The death-loop bound (DC_REZ_LOOP_*). Deaths are counted per recovery
     // episode (first death -> everyone up again); an episode that reopens within
     // DC_REZ_LOOP_REOPEN_MS of closing keeps the count. ZG, tr-20261030-183848-75:
@@ -218,12 +237,62 @@ struct DcRunState
     uint32 musterRebuffIssuedMs = 0;  // getMSTime() the rebuff round was issued
     bool   musterRestOverride = false;
 
+    // No new pull while an enemy is on a bot (leader-owned). See DcFarFight::PullWait.
+    DcFarFight::PullWait partyFightWait;
+    // How long a bot has been attacked out of the tank's ordinary range (leader-owned).
+    DcFarFight::LongCall farFightCall;
+
+    // Mobs a stuck tank leaves alone behind a shut door, already in the log.
+    DcShutDoor::Said shutDoorSaid;
+
     // === between-pulls rest wait (leader-owned) ===================================
     // getMSTime() the party, gathered and out of combat, started waiting on an
     // HP/mana floor alone (0 = not waiting), and whether that wait has been given
     // up on. See DungeonClearMath::RestWaitExpired.
     uint32 restWaitSinceMs = 0;
+    uint32 restWaitSeenMs = 0;   // last tick that waited on it
     bool   restWaitReleased = false;
+    bool   fastPulls = false;      // `dc pull fast`: every pack is charged, and that wait is DC_FAST_DPS_MANA_MS
+    bool   dpsManaWaived = false;  // going on although damage dealers lack mana (DpsManaWaitSec)
+
+    uint32 rezzerReturnMs = 0;   // last time a dead rezzer came back from the entrance
+    uint32 rezzerHauledForMs = 0;  // the recovery (rezPendingSinceMs) its rezzer was brought back to the tank in
+    float  rezzerX = 0.0f, rezzerY = 0.0f, rezzerZ = 0.0f;  // where the rezzer on its way was last seen to get on
+    uint32 rezzerMovedMs = 0;      // ...and when; 0 = never
+
+    // === choices kept after a wipe ================================================
+    // The instance in which a run ended on a death, and the pull setting it
+    // had: `dc on` there takes up the skipped bosses and the pull mode again. 0
+    // after `dc off` or a finished run. Survives Reset().
+    uint32 keptInstance = 0;
+    uint32 keptPullSetting = 0;
+    bool   keptFastPulls = false;
+
+    // === standing still (leader-owned) ============================================
+    // Whether the current stall may be left behind by going on to the next boss
+    // (set with the stall reason), and since when it lasts. See DcBlockWatch.
+    bool   stallCanMoveOn = false;
+    std::vector<DcBlockNotice::Said> stallsSaid;
+    DcBlockNotice::Clock blockNotice;
+    DcBlockNotice::GiveUps giveUps;
+    // The boss or objective the run stopped at because nothing came of it (0 = none),
+    // what the players were told, since when, and how often they were reminded. Only
+    // means anything while paused. See DcBossImpasseWatch.
+    uint32 impasseAt = 0;
+    std::string impasseName;
+    std::string impasseSaid;
+    uint32 impasseSinceMs = 0;
+    uint32 impasseReminders = 0;
+    uint32 impasseAwaySinceMs = 0;  // no player online since (0 = one is)
+    DcBossImpasse::Clock bossImpasse;
+    DcBossImpasse::FightClock bossFight;
+    uint32 bossImpasseMs = 0;  // last sample
+    // A player of the group asked for this pause, or to stay in one the run took by
+    // itself: it lasts as long as a player is there. Not set by a game master who
+    // pauses a party of bots.
+    bool heldByPlayer = false;
+    std::unordered_set<uint32> givenUp;  // the skipped bosses nobody asked to skip, for the run log;
+                                         // kept with the skipped ones. Survives Reset()
 
     // === Sunken Temple — back to the Avatar before the Shade (leader-owned) =======
     // How many times the muster before the Shade of Eranikus found him still
@@ -253,6 +322,16 @@ struct DcRunState
     // for. See Util/DcCombatPurge.h.
     DcRunProgress::Mark progress;
     DcRunProgress::Mark purgeProgress;
+
+    // When the tank was last seen in a fight with a boss of the run, and since when each member
+    // has been on another floor during it (DcStrandedRecovery::TickBossFight).
+    uint32 bossFightSeenMs = 0;
+    std::unordered_map<ObjectGuid, uint32> otherFloorSinceMs;
+
+    // === final-loot hold (leader-owned) ===========================================
+    // getMSTime() the all-cleared trigger first held the run end for pending boss
+    // loot (0 = not holding). Capped by DcLootPolicy::kFinalLootWaitMs.
+    uint32 finalLootHoldSinceMs = 0;
 
     // === Blackwing Lair — Razorgore's orb and egg run (leader-owned) =============
     // The one encounter DC orchestrates from INSIDE a raid fight (see
@@ -462,6 +541,13 @@ struct DcRunState
     // tank (0 = it is not closing up). The latch is the hysteresis: begun past
     // LEASH, the walk runs until CLOSE_TO, not until the bot crosses LEASH again.
     uint32 lyceumCloseUpMs = 0;
+
+    // --- Road to De Other Side: the Chimeric Embryo's waves (map 937) ---------
+    //
+    // When this bot started walking inside the poison circle (0 = it is not).
+    // The latch is the hysteresis: begun past DcEmbryoWaves::HOLD, the walk runs
+    // until ARRIVE, not until the bot crosses HOLD again.
+    uint32 embryoRingMs = 0;
 
     // --- The Culling of Stratholme: the ten waves (map 595) ------------------
     //
@@ -851,10 +937,18 @@ struct DcRunState
         uint32 const seq = eventProgressSeq;
         std::vector<DcTestExtra> extras = std::move(testExtras);
         DcRunWing::Latch wing = std::move(runWing);
+        uint32 const instance = keptInstance;
+        uint32 const pullSetting = keptPullSetting;
+        bool const fast = keptFastPulls;
+        std::unordered_set<uint32> gaveUp = std::move(givenUp);
         *this = DcRunState{};
         eventProgressSeq = seq;
         testExtras = std::move(extras);
         runWing = std::move(wing);
+        keptInstance = instance;
+        keptPullSetting = pullSetting;
+        keptFastPulls = fast;
+        givenUp = std::move(gaveUp);
     }
 
     // Pause-cluster teardown — the resume path (manual `dc pause` resume AND the
@@ -867,6 +961,15 @@ struct DcRunState
         paused = false;
         pauseReason.clear();
         pausedDoor.Clear();
+        impasseAt = 0;
+        impasseName.clear();
+        impasseSaid.clear();
+        impasseSinceMs = 0;
+        impasseReminders = 0;
+        impasseAwaySinceMs = 0;
+        heldByPlayer = false;
+        bossFight = {};
+        bossImpasse = {};
     }
 };
 

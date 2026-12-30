@@ -54,6 +54,7 @@ public:
         bool reachable{false};
         bool complete{false};            // true iff the last segment endpoint is within arriveRadius of the target
         bool startFarFromPoly{false};    // bot itself is off the navmesh — recovery candidate
+        bool meshCut{false};             // the navmesh does not join the bot's ground to the target's (DcCutMesh)
         std::vector<PathSegment> segments;
         std::string failureReason;       // populated when reachable == false; empty otherwise
     };

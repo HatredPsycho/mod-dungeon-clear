@@ -353,6 +353,36 @@ TEST(DcRezDecisionTest, TimeoutExpiryDisables)
     EXPECT_EQ(r.reason, Reason::TimedOut);
 }
 
+TEST(DcRezDecisionTest, RaidTimeoutStandsDownInsteadOfDisabling)
+{
+    auto party = BaseParty();
+    party[2].isDead = true;
+    Inputs in = BaseInputs();
+    in.standDownOnTimeout = true;
+    in.pendingSinceMs = 1000;
+    in.nowMs = 1000 + in.timeoutMs;
+    Result const r = Decide(in, party);
+    EXPECT_EQ(r.outcome, Outcome::None);
+    EXPECT_EQ(r.reason, Reason::StalledStandDown);
+    EXPECT_EQ(r.rezzerIdx, -1);
+
+    // Before the budget runs out the raid still holds for the raise.
+    in.nowMs = 1000 + in.timeoutMs - 1;
+    EXPECT_EQ(Decide(in, party).outcome, Outcome::Hold);
+}
+
+TEST(DcRezDecisionTest, RaidWipeStillWipesWithTimeoutStandDown)
+{
+    auto party = BaseParty();
+    for (auto& m : party)
+        m.isDead = true;
+    Inputs in = BaseInputs();
+    in.standDownOnTimeout = true;
+    in.pendingSinceMs = 1000;
+    in.nowMs = 1000 + in.timeoutMs;
+    EXPECT_EQ(Decide(in, party).reason, Reason::Wipe);
+}
+
 TEST(DcRezDecisionTest, JustUnderTimeoutStillHolds)
 {
     auto party = BaseParty();
@@ -510,7 +540,9 @@ TEST(DcRezDecisionTest, BlockedWithNoWaitConfiguredStandsDownImmediately)
 TEST(DcRezDecisionTest, RaidOwnerDownUnderALongBlockRegroups)
 {
     auto party = BaseParty();
-    party[0].isDead = true;
+    for (Member& m : party)
+        m.isDead = true;
+    party.back().isDead = false;
     party[0].drivesRun = true;
     Inputs in = BaseInputs();
     in.nowMs = 1000000;  // a block older than BaseInputs' 100 s clock (uint32: no underflow)
@@ -518,11 +550,97 @@ TEST(DcRezDecisionTest, RaidOwnerDownUnderALongBlockRegroups)
     in.partyEngaged = true;  // survivors still swinging at the adds
     in.rezBlocked = true;
     in.blockedSinceMs = in.nowMs - 120000;
+    in.ownerDownSinceMs = in.nowMs - 120000;
     in.blockedHoldMaxMs = 20000;
     in.ownerBlockedRegroupMs = 120000;
     Result const r = Decide(in, party);
     EXPECT_EQ(r.outcome, Outcome::Regroup);
     EXPECT_EQ(r.reason, Reason::Wipe);
+}
+
+// Zul'Gurub: the tank died on High Priestess Arlokk and 18 of 20 fought on. They were
+// taken to the entrance out of a fight they could still win.
+TEST(DcRezDecisionTest, RaidOwnerDownLeavesARaidThatStillFightsAlone)
+{
+    auto party = BaseParty();
+    party[0].isDead = true;
+    party[0].drivesRun = true;
+    Inputs in = BaseInputs();
+    in.nowMs = 1000000;
+    in.regroupOnWipe = true;
+    in.partyEngaged = true;
+    in.rezBlocked = true;
+    in.blockedSinceMs = in.nowMs - 300000;
+    in.ownerDownSinceMs = in.nowMs - 300000;
+    in.blockedHoldMaxMs = 20000;
+    in.ownerBlockedRegroupMs = 120000;
+    EXPECT_EQ(Decide(in, party).outcome, Outcome::None);
+
+    // Nobody fights any more and the instance still refuses: the entrance.
+    in.partyEngaged = false;
+    EXPECT_EQ(Decide(in, party).outcome, Outcome::Regroup);
+}
+
+// The same fight tick by tick. Arlokk vanishes, nobody has anything to fight, and the raid
+// is not taken away: two minutes without a fight are asked for, in one piece.
+TEST(DcRezDecisionTest, RaidOwnerDownAsksForTwoQuietMinutes)
+{
+    std::vector<Member> raid(20);
+    for (Member& m : raid)
+        m.isBot = true;
+    raid[0].isDead = raid[1].isDead = true;
+    raid[0].drivesRun = true;
+    Inputs in = BaseInputs();
+    in.regroupOnWipe = true;
+    in.rezBlocked = true;
+    in.blockedSinceMs = 1000;
+    in.blockedHoldMaxMs = 20000;
+    in.ownerBlockedRegroupMs = 120000;
+    auto const at = [&](std::uint32_t now, bool engaged)
+    {
+        in.nowMs = now;
+        in.partyEngaged = engaged;
+        in.ownerDownSinceMs = DcRezDecision::OwnerDownSince(in.ownerDownSinceMs, now, true,
+                                                            DcRezDecision::RaidFightsOn(raid, engaged));
+        return Decide(in, raid).outcome;
+    };
+    // 18 of 20 fight, long past the window.
+    EXPECT_EQ(at(400000, true), Outcome::None);
+    // She vanishes for a minute, then comes back.
+    EXPECT_EQ(at(400100, false), Outcome::None);
+    EXPECT_EQ(at(457000, false), Outcome::None);
+    EXPECT_EQ(at(457100, true), Outcome::None);
+    // The fight is over and the instance still refuses.
+    EXPECT_EQ(at(500000, false), Outcome::None);
+    EXPECT_EQ(at(619999, false), Outcome::None);
+    EXPECT_EQ(at(620000, false), Outcome::Regroup);
+}
+
+// Ten of twenty left is no longer more than half: the clock runs even while they fight.
+TEST(DcRezDecisionTest, RaidOwnerDownWithHalfTheRaidLeftRegroups)
+{
+    std::vector<Member> raid(20);
+    for (std::size_t i = 0; i < 10; ++i)
+        raid[i].isDead = true;
+    raid[0].drivesRun = true;
+    EXPECT_FALSE(DcRezDecision::RaidFightsOn(raid, true));
+    Inputs in = BaseInputs();
+    in.nowMs = 1000000;
+    in.regroupOnWipe = true;
+    in.partyEngaged = true;
+    in.rezBlocked = true;
+    in.blockedSinceMs = in.nowMs - 300000;
+    in.ownerBlockedRegroupMs = 120000;
+    in.ownerDownSinceMs = in.nowMs - 119999;
+    EXPECT_NE(Decide(in, raid).outcome, Outcome::Regroup);
+    in.ownerDownSinceMs = in.nowMs - 120000;
+    EXPECT_EQ(Decide(in, raid).outcome, Outcome::Regroup);
+    raid[9].isDead = false;
+    EXPECT_TRUE(DcRezDecision::RaidFightsOn(raid, true));
+    EXPECT_NE(Decide(in, raid).outcome, Outcome::Regroup);
+
+    // The owner is up again, or the instance allows the spell: no clock.
+    EXPECT_EQ(DcRezDecision::OwnerDownSince(5000, 9000, false, false), 0u);
 }
 
 TEST(DcRezDecisionTest, RaidOwnerDownStandsDownBeforeTheOwnerWindow)
@@ -535,6 +653,7 @@ TEST(DcRezDecisionTest, RaidOwnerDownStandsDownBeforeTheOwnerWindow)
     in.regroupOnWipe = true;
     in.rezBlocked = true;
     in.blockedSinceMs = in.nowMs - 60000;
+    in.ownerDownSinceMs = in.nowMs - 60000;
     in.blockedHoldMaxMs = 20000;
     in.ownerBlockedRegroupMs = 120000;
     Result const r = Decide(in, party);
@@ -552,6 +671,7 @@ TEST(DcRezDecisionTest, RaidDeadNonOwnerUnderALongBlockNeverRegroups)
     in.regroupOnWipe = true;
     in.rezBlocked = true;
     in.blockedSinceMs = in.nowMs - 300000;
+    in.ownerDownSinceMs = in.nowMs - 300000;
     in.blockedHoldMaxMs = 20000;
     in.ownerBlockedRegroupMs = 120000;
     Result const r = Decide(in, party);
@@ -753,4 +873,114 @@ TEST(DcRezDecisionTest, WalkInStopsInsideTheSpellsOwnRange)
     EXPECT_LT(CastRange(20.0f, 15.0f), 17.0f);          // the -45 standoff now walks
     EXPECT_FLOAT_EQ(CastRange(20.0f, 0.0f), 20.0f);    // unknown range: unchanged
     EXPECT_FLOAT_EQ(CastRange(20.0f, 4.0f), 3.0f);     // never below the floor
+}
+
+// ---- the rezzer that comes back from the entrance --------------------------------
+
+TEST(DcRezDecisionTest, TheReturnerIsADeadBotThatCanResurrect)
+{
+    Member healer, paladinTank, shaman, warrior, player;
+    healer.isDead = healer.canRezClass = healer.isBot = healer.isHealerRole = true;
+    paladinTank.isDead = paladinTank.canRezClass = paladinTank.isBot = paladinTank.drivesRun = true;
+    shaman.isDead = shaman.canRezClass = shaman.isBot = true;
+    warrior.isDead = warrior.isBot = true;
+    player.isDead = player.canRezClass = player.isHealerRole = true;
+
+    EXPECT_EQ(DcRezDecision::PickReturner({ warrior, paladinTank, shaman, healer }, 1000, 0), 3);
+    EXPECT_EQ(DcRezDecision::PickReturner({ warrior, paladinTank, shaman }, 1000, 0), 2);
+    EXPECT_EQ(DcRezDecision::PickReturner({ warrior, paladinTank }, 1000, 0), 1);
+    // A player releases on their own.
+    EXPECT_EQ(DcRezDecision::PickReturner({ warrior, player }, 1000, 0), -1);
+    healer.isDead = false;
+    EXPECT_EQ(DcRezDecision::PickReturner({ healer, warrior }, 1000, 0), -1);
+}
+
+TEST(DcRezDecisionTest, TheReturnerDoesNotComeBackInALoop)
+{
+    Member healer;
+    healer.isDead = healer.canRezClass = healer.isBot = healer.isHealerRole = true;
+    std::uint32_t const again = DcRezDecision::kReturnAgainMs;
+    EXPECT_EQ(DcRezDecision::PickReturner({ healer }, 5000 + again - 1, 5000), -1);
+    EXPECT_EQ(DcRezDecision::PickReturner({ healer }, 5000 + again, 5000), 0);
+}
+
+TEST(DcRezDecisionTest, EachRaisedMemberRestartsTheClock)
+{
+    using DcRezDecision::RestartsClock;
+    EXPECT_TRUE(RestartsClock(2, 1, false));   // one of two is up: a whole budget for the other
+    EXPECT_FALSE(RestartsClock(1, 0, false));  // nobody left: the episode ends elsewhere
+    EXPECT_FALSE(RestartsClock(1, 1, false));
+    EXPECT_FALSE(RestartsClock(1, 2, false));  // another death is no progress
+    EXPECT_FALSE(RestartsClock(9, 8, true));   // raids keep their own clocks
+}
+
+// Every bot is dead: one of them speaks for the run only when a player still
+// stands who cannot raise them.
+TEST(DcRezDecisionTest, OnlyAPlayerIsLeftStanding)
+{
+    using DcRezDecision::LeftWithoutRezzer;
+    auto party = BaseParty();
+    for (std::size_t i = 0; i < 4; ++i)
+        party[i].isDead = true;
+    EXPECT_TRUE(LeftWithoutRezzer(party));
+
+    // The verdict it then reads: a short hold, then the run ends.
+    Inputs in = BaseInputs();
+    in.noRezzerQuietGraceMs = 12000;
+    EXPECT_EQ(Decide(in, party).reason, Reason::NoRezzerInFight);
+    in.noRezzerQuietSinceMs = in.nowMs - 12000;
+    EXPECT_EQ(Decide(in, party).outcome, Outcome::Disable);
+    EXPECT_EQ(Decide(in, party).reason, Reason::NoRezzer);
+
+    party[4].canRezClass = true;  // a player healer takes their time
+    EXPECT_FALSE(LeftWithoutRezzer(party));
+
+    party[4].isDead = true;       // nobody stands
+    EXPECT_FALSE(LeftWithoutRezzer(party));
+    EXPECT_FALSE(LeftWithoutRezzer({}));
+}
+
+// The player fights on alone for five minutes, with a gap between two swings now
+// and then: the run is not ended before the fight is over.
+TEST(DcRezDecisionTest, APlayerFightingAloneIsNotCutShort)
+{
+    using DcRezDecision::HoldSince;
+    auto party = BaseParty();
+    for (std::size_t i = 0; i < 4; ++i)
+        party[i].isDead = true;
+
+    Inputs in = BaseInputs();
+    in.noRezzerQuietGraceMs = 12000;
+    in.noRezzerHoldMaxMs = 60000;
+    std::uint32_t const start = in.nowMs, fightEnd = start + 300000;
+    std::uint32_t since = start - 59000;  // the healer died well before the last bot
+    std::uint32_t quiet = 0;
+    auto const tick = [&](std::uint32_t now, bool engaged, bool flagged)
+    {
+        in.nowMs = now;
+        in.partyEngaged = engaged;
+        in.anySurvivorCombatFlagged = flagged;
+        in.noRezzerSinceMs = since = HoldSince(since, now, true, engaged);
+        in.noRezzerQuietSinceMs = quiet;
+        Outcome const outcome = Decide(in, party).outcome;
+        quiet = engaged || flagged ? 0 : quiet ? quiet : now;
+        return outcome;
+    };
+    for (std::uint32_t now = start; now < fightEnd; now += 1000)
+        EXPECT_EQ(tick(now, (now / 1000) % 10 != 3, true), Outcome::Hold) << now;
+
+    // Over: the usual silence, then the run ends.
+    EXPECT_EQ(tick(fightEnd, false, false), Outcome::Hold);
+    EXPECT_EQ(tick(fightEnd + 11000, false, false), Outcome::Hold);
+    EXPECT_EQ(tick(fightEnd + 12000, false, false), Outcome::Disable);
+
+    // A flag that never clears after the fight still meets the ceiling.
+    quiet = 0;
+    since = fightEnd;
+    EXPECT_EQ(tick(fightEnd + 59000, false, true), Outcome::Hold);
+    EXPECT_EQ(tick(fightEnd + 60000, false, true), Outcome::Disable);
+
+    // A living bot keeps the ceiling it had.
+    EXPECT_EQ(HoldSince(1000, 90000, false, true), 1000u);
+    EXPECT_EQ(HoldSince(0, 90000, true, true), 0u);
 }

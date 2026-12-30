@@ -4,6 +4,7 @@
  */
 
 #include "DungeonClearActions.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcPlayerbotCompat.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 
 #include <algorithm>
@@ -271,7 +272,7 @@ namespace
         Unit* u = ObjectAccessor::GetUnit(*bot, stickyGuid);
         if (!u || !u->IsInWorld() || !u->IsAlive())
             return nullptr;
-        if (u->GetMapId() != bot->GetMapId())
+        if (u->FindMap() != bot->FindMap())
             return nullptr;
         if (!bot->IsHostileTo(u))
             return nullptr;
@@ -757,6 +758,9 @@ bool DungeonClearEngageTrashAction::Execute(Event /*event*/)
     GuidVector const& candidates = farTargets.empty() ? possibleTargets : farTargets;
 
     Unit* fresh = nullptr;
+    // The long-path corridor `fresh` was scanned on, when it was: the band the
+    // trigger fires on. Kept so the sticky can be tested against the same band.
+    ChunkedPathfinder::Result const* bandPath = nullptr;
     if (DC_USE_CORRIDOR_SCAN)
     {
         // Walk the cached long-path polyline. The polyline spans the full
@@ -767,6 +771,7 @@ bool DungeonClearEngageTrashAction::Execute(Event /*event*/)
             AI_VALUE(ChunkedPathfinder::Result&, DcKey::LongPath);
         if (path.reachable && !path.segments.empty())
         {
+            bandPath = &path;
             fresh = DcTargeting::FindBlockingTrashOnPath(
                 bot, path.segments, DC_CORRIDOR_LOOKAHEAD, DC_CORRIDOR_WIDTH, candidates,
                 AI_VALUE(DungeonFollowerState&, DcKey::FollowerState));
@@ -816,19 +821,36 @@ bool DungeonClearEngageTrashAction::Execute(Event /*event*/)
 
     if (!target)
     {
-        // A quiet sticky the scan has left far behind is stale: the trigger is
-        // firing for `fresh`, so walking to the sticky instead drags the tank away
-        // from the very pack that keeps the trigger live (DungeonClearMath::
-        // ShouldDropTrashSticky, tr-20260927-201144-5).
+        // A quiet sticky the scan has left behind is stale: the trigger is firing
+        // for `fresh`, so walking to the sticky instead drags the tank away from
+        // the very pack that keeps the trigger live (DungeonClearMath::
+        // ShouldDropTrashSticky, tr-20260927-201144-5). "Left behind" is first
+        // asked of the band itself: the same corridor scan, with the sticky as its
+        // only candidate. It picks the nearest in-band mob, so a sticky it passes
+        // over for a farther `fresh` is outside the band, and distance alone
+        // cannot see that (a mob on the floor below a ramp can be nearer than the
+        // pack ahead on the ramp). With no
+        // corridor (cone fallback) membership is unknown: the margin decides.
+        bool stickyInBand = true;
+        if (sticky && fresh && fresh != sticky && !sticky->IsInCombat() && bandPath)
+        {
+            GuidVector const only{sticky->GetGUID()};
+            stickyInBand = DcTargeting::FindBlockingTrashOnPath(
+                               bot, bandPath->segments, DC_CORRIDOR_LOOKAHEAD,
+                               DC_CORRIDOR_WIDTH, only,
+                               AI_VALUE(DungeonFollowerState&, DcKey::FollowerState)) == sticky;
+        }
         if (sticky && fresh &&
             DungeonClearMath::ShouldDropTrashSticky(
-                true, fresh == sticky, sticky->IsInCombat(), bot->GetDistance(sticky),
-                bot->GetDistance(fresh), DC_TRASH_STICKY_RETARGET_MARGIN))
+                true, fresh == sticky, sticky->IsInCombat(), stickyInBand,
+                bot->GetDistance(sticky), bot->GetDistance(fresh),
+                DC_TRASH_STICKY_RETARGET_MARGIN))
         {
             LOG_DEBUG("playerbots.dungeonclear",
-                      "[DC:{}] engage trash: dropping stale sticky {} ({:.1f}yd) for the "
+                      "[DC:{}] engage trash: dropping stale sticky {} ({:.1f}yd, {}) for the "
                       "fresh pick {} ({:.1f}yd)",
                       bot->GetName(), sticky->GetGUID().ToString(), bot->GetDistance(sticky),
+                      stickyInBand ? "far behind" : "out of band",
                       fresh->GetGUID().ToString(), bot->GetDistance(fresh));
             sticky = nullptr;
         }
@@ -1022,7 +1044,7 @@ bool DungeonClearEngageTrashAction::Execute(Event /*event*/)
     return engaged;
 }
 
-bool DungeonClearEngageBossAction::Execute(Event event)
+bool DungeonClearEngageBossAction::Execute(Event /*event*/)
 {
     // Pause guard — same already-queued-action race as DungeonClearAdvanceAction.
     if (DcRun::Of(context).paused)
@@ -1066,7 +1088,8 @@ bool DungeonClearEngageBossAction::Execute(Event event)
         if (DcTargeting::HasPendingSummonEvent(bot, context, next->entry))
             return false;
         StallDungeonClear(botAI,
-            "Can't reach " + next->name + ": not spawned on this map. Use 'dc skip' to move to the next boss.");
+            "Can't reach " + next->name + ": not spawned on this map. Use 'dc skip' to move to the next boss.",
+            StallExit::NextBoss);
         return false;
     }
 
@@ -1113,7 +1136,7 @@ bool DungeonClearEngageBossAction::Execute(Event event)
             DcStatusPublisher::SendAddonMessage(
                 botAI, "CHAT\tWaiting at " + next->name +
                            " \xE2\x80\x94 hit Resume when your party is ready.");
-            botAI->DoSpecificAction("dc status", event, true);
+            RefreshStatus(botAI);
             return true;
         }
     }
@@ -1229,19 +1252,55 @@ bool DungeonClearEngageBossAction::Execute(Event event)
 
             StallDungeonClear(botAI,
                 "Can't pull " + next->name + " back to safe ground (the drag kept "
-                "failing). Use 'dc skip' to move to the next boss.");
+                "failing). Use 'dc skip' to move to the next boss.",
+                StallExit::NextBoss);
             return true;
         }
 
-        LOG_DEBUG("playerbots.dungeonclear",
-                  "[DC:{}] {} is a pull-back boss and the pull pipeline is not "
-                  "holding it this tick — waiting on the anchor rather than walking "
-                  "in (boss {:.1f}yd away)",
-                  bot->GetName(), next->name, bot->GetExactDist(boss));
+        if (!DcRun::Of(context).Throttled(DcThrottle::PullbackWaitLog, 10000))
+        {
+            Unit* const kept = ObjectAccessor::GetUnit(*bot, pull.decisionTarget);
+            LOG_INFO("playerbots.dungeonclear",
+                     "[DC:{}] {} is a pull-back boss and no pull runs: waiting on the anchor rather than "
+                     "walking in (boss {:.1f}yd away, attackable {}; pull phase {}, decision {}, target {} "
+                     "fighting {}; between pulls ready {}, room clear {})",
+                     bot->GetName(), next->name, bot->GetExactDist(boss), bot->IsValidAttackTarget(boss),
+                     static_cast<uint32>(pull.phase), static_cast<uint32>(pull.decision),
+                     kept ? kept->GetEntry() : 0, kept && kept->IsInCombat(),
+                     DcTickMemoAccess::BetweenPullsReady(bot, context, false),
+                     DcTargeting::IsRoomClearActive(bot, context));
+        }
         return true;
     }
 
     DcApproachState& appr = context->GetValue<DcApproachState&>(DcKey::ApproachState)->Get();
+    if (appr.bossWalkRefusedTarget == boss->GetGUID() && appr.bossRoute.Runs(getMSTime()) &&
+        !bot->IsWithinLOSInMap(boss))
+    {
+        appr.bossWalkRefusedLastMs = getMSTime();  // still refused, only not asked again yet
+        return false;
+    }
+    // A walk that is refused, or that ends on him still unseen, falls through to the
+    // ordinary engage below.
+    float const meleeReach = bot->GetCombatReach() + boss->GetCombatReach() + 1.0f;
+    if (DungeonClearMath::ShouldStepIntoSight(botAI->IsMelee(bot), bot->IsWithinLOSInMap(boss),
+                                              bot->GetExactDist(boss), meleeReach))
+    {
+        bool const moved = DcMoveTo(boss->GetMapId(), boss->GetPositionX(), boss->GetPositionY(),
+                                    boss->GetPositionZ(), /*idle*/ false, /*react*/ false,
+                                    /*normal_only*/ false, /*exact_waypoint*/ false,
+                                    MovementPriority::MOVEMENT_NORMAL);
+        if (moved || bot->isMoving() || DcMoveDeferred(MovementPriority::MOVEMENT_NORMAL))
+        {
+            ClearStall(context);
+            if (!DcRun::Of(context).Throttled(DcThrottle::BossStepIntoSightLog, 10000))
+                LOG_INFO("playerbots.dungeonclear",
+                         "[DC:{}] engage boss: {} is {:.1f}yd away but out of sight -> stepping in",
+                         bot->GetName(), next->name, bot->GetExactDist(boss));
+            return true;
+        }
+    }
+
     if (!EngageDirect(static_cast<Unit*>(boss)))
     {
         // The walk-in was refused (stock finds no route to the boss's own spot) and
@@ -1253,11 +1312,16 @@ bool DungeonClearEngageBossAction::Execute(Event event)
         if (appr.bossWalkRefusedTarget != boss->GetGUID() || appr.bossWalkRefusedMs == 0 ||
             now - appr.bossWalkRefusedLastMs > DC_BOSS_STANDOFF_TAG_GRACE_MS)
         {
+            if (appr.bossWalkRefusedTarget != boss->GetGUID())
+                appr.bossRoute = {};
             appr.bossWalkRefusedTarget = boss->GetGUID();
             appr.bossWalkRefusedMs = now;
         }
         appr.bossWalkRefusedLastMs = now;
         float const dist = bot->GetExactDist(boss);
+        if (lastRefusal && !DcRun::Of(context).Throttled(DcThrottle::BossWalkRefusedLog, 10000))
+            LOG_INFO("playerbots.dungeonclear", "[DC:{}] walk to {} refused at {:.0f}yd (in sight {}): {}",
+                     bot->GetName(), next->name, dist, bot->IsWithinLOSInMap(boss), lastRefusal);
         if (!DungeonClearMath::ShouldTagBossFromStandoff(
                 /*walkRefused*/ true, bot->isMoving(), bot->IsWithinLOSInMap(boss), dist,
                 DC_BOSS_STANDOFF_TAG_RANGE, appr.bossWalkRefusedMs, now,
@@ -1390,6 +1454,10 @@ bool DungeonClearRoomPreClearHoldAction::Execute(Event /*event*/)
 
 bool DungeonClearClearStalledAction::Execute(Event /*event*/)
 {
+    // Queued before the door was looked at: a trigger cannot un-queue an action.
+    if (DoorOfferHoldsTheTank(bot, context))
+        return false;
+
     // The stall's own pull is over (DungeonClearMath::StallPullIsDone): clear the
     // stall and hand the tick back to Advance, which re-stalls within
     // DC_STUCK_LIMIT refused moves if the way really is shut. Waiting for Advance
@@ -1417,13 +1485,9 @@ bool DungeonClearClearStalledAction::Execute(Event /*event*/)
     Unit* target = DcTargeting::FindNearestReachableHostile(bot);
     if (!target)
     {
-        // We're stalled with nothing left to kill. Leave the stall reason in
-        // place so `dc status` reports it; the player can `dc skip` or `dc off`.
-        std::optional<DungeonBossInfo> next = AI_VALUE(std::optional<DungeonBossInfo>, DcKey::NextDungeonBoss);
-        std::string const target_name = next.has_value() ? next->name : "the next boss";
-        StallDungeonClear(botAI,
-            "Stuck near " + target_name + " and no reachable mobs left to clear. "
-            "Use 'dc skip' to move on or 'dc off' to stop.");
+        // Stalled with nothing left to kill. The reason stays as Advance set it (the
+        // trigger only fires on one): it says more than "stuck", and whether the
+        // stall is the player's to lift.
         context->GetValue<ObjectGuid>(DcKey::FallbackTarget)->Set(ObjectGuid::Empty);
         return false;
     }
@@ -1505,7 +1569,7 @@ namespace
             Player* member = ref->GetSource();
             if (!member || member == leader)
                 continue;
-            if (member->GetMapId() != leader->GetMapId())
+            if (member->FindMap() != leader->FindMap())
                 continue;
             apply(member);
         }
@@ -1955,6 +2019,7 @@ DungeonClearEngageActionBase::EventRest DungeonClearEngageActionBase::EventRestD
     if (ready || bot->IsInCombat())
     {
         run.restWaitSinceMs = 0;
+        run.restWaitSeenMs = 0;
         run.restWaitReleased = false;
         return ready ? EventRest::None : EventRest::Hold;
     }
@@ -1990,7 +2055,7 @@ bool DungeonClearEngageActionBase::HoldForPackLeash(DungeonEvent const& ev)
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* m = ref->GetSource();
-            if (!m || m == bot || !m->IsInWorld() || !m->IsAlive() || m->GetMapId() != bot->GetMapId() ||
+            if (!m || m == bot || !m->IsInWorld() || !m->IsAlive() || m->FindMap() != bot->FindMap() ||
                 m->GetInstanceId() != bot->GetInstanceId())
                 continue;
             ++living;
@@ -2745,6 +2810,19 @@ bool DcRunEventAction::Execute(Event /*event*/)
                     return EngageDirect(target);
                 }
             }
+
+            // The gate of the at-boss pull, loot included. Not ready: the tick goes to
+            // Advance, which loots, rests and names who is waited for. After
+            // DC_REST_WAIT_MAX_MS on health and mana alone the gate opens and logs it.
+            if (DungeonEventExecutor::HoldsForParty(step, prog, getMSTime(), [&]
+                {
+                    return DcTickMemoAccess::BetweenPullsReady(bot, context, /*requireNoLoot*/ true);
+                }))
+            {
+                LOG_DEBUG("playerbots.dungeonclear", "[DC:{}] event '{}' step {}: waiting for the party",
+                          bot->GetName(), ev->name, idx);
+                return false;
+            }
         }
     }
 
@@ -2909,7 +2987,7 @@ bool DungeonClearDisableOnDeathAction::Execute(Event /*event*/)
             bool fighting = false;
             for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
                 if (Player* m = ref->GetSource(); m && m->IsInWorld() && m->IsAlive() &&
-                                                    m->GetMapId() == bot->GetMapId())
+                                                    DcPartyState::SameInstance(m, bot))
                 {
                     fighting = fighting || m->IsInCombat();
                     if (!alive)
@@ -2921,12 +2999,13 @@ bool DungeonClearDisableOnDeathAction::Execute(Event /*event*/)
                 return true;
             if (alive)
             {
+                bool revived = false;
                 for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
                 {
                     Player* m = ref->GetSource();
-                    if (!m || m->IsAlive() || !GET_PLAYERBOT_AI(m))
+                    if (!m || m->IsAlive() || DcPlayerbotCompat::IsHumanControlled(m))
                         continue;
-                    if (m->GetMapId() != alive->GetMapId())
+                    if (m->FindMap() != alive->FindMap())
                         m->TeleportTo(alive->GetMapId(), alive->GetPositionX(), alive->GetPositionY(),
                                       alive->GetPositionZ(), alive->GetOrientation());
                     else
@@ -2938,25 +3017,33 @@ bool DungeonClearDisableOnDeathAction::Execute(Event /*event*/)
                     LOG_INFO("playerbots.dungeonclear",
                              "[DC:{}] emergency-rez: no one could resurrect {} - revived beside {} after the fight",
                              bot->GetName(), m->GetName(), alive->GetName());
+                    revived = true;
                 }
-                return true;
+                // Only a player is down: they raise themselves, and the run ends
+                // below with the reason instead of holding here for good.
+                if (revived)
+                    return true;
             }
         }
     }
+
+    if (plan.verdict.outcome == DcRezDecision::Outcome::Disable &&
+        plan.verdict.reason == DcRezDecision::Reason::NoRezzer && DcRezRecovery::ReturnLoneRezzer(bot))
+        return true;
 
     std::string reason;
     switch (plan.verdict.reason)
     {
         case DcRezDecision::Reason::Wipe:
-            reason = "The party wiped \xe2\x80\x94 dungeon clear disabled. Type 'dc on' when ready to resume.";
+            reason = "The party wiped \xe2\x80\x94 dungeon clear disabled. Raise the dead, then type 'dc on' to resume.";
             break;
         case DcRezDecision::Reason::NoRezzer:
             reason = deadName + " died and no one left alive can resurrect \xe2\x80\x94 dungeon clear "
-                     "disabled. Type 'dc on' when ready to resume.";
+                     "disabled. Raise the dead, then type 'dc on' to resume.";
             break;
         case DcRezDecision::Reason::TimedOut:
             reason = "Couldn't get " + deadName + " resurrected in time \xe2\x80\x94 dungeon clear "
-                     "disabled. Type 'dc on' when ready to resume.";
+                     "disabled. Raise the dead, then type 'dc on' to resume.";
             break;
         case DcRezDecision::Reason::DeathLoop:
             reason = "The party keeps dying again after each resurrection (" + deadName +
@@ -2969,16 +3056,33 @@ bool DungeonClearDisableOnDeathAction::Execute(Event /*event*/)
         default:
             // Feature off (Reason::Disabled) or a race resolved the deaths
             // between trigger and action — the classic message.
-            reason = deadName + " died \xe2\x80\x94 dungeon clear disabled. Type 'dc on' when ready to resume.";
+            reason = deadName + " died \xe2\x80\x94 dungeon clear disabled. Raise the dead, then type 'dc on' to resume.";
             break;
     }
 
-    // Real-run log: this end is the party's death, and a full wipe counts.
     PlayerbotAI* const ownerAI = RunOwnerAI(bot, botAI);
+    // A player who cannot resurrect has a way back too, over an entirely dead party.
+    if (plan.verdict.reason != DcRezDecision::Reason::DeathLoop &&
+        !ownerAI->GetRealPlayersInGroup().empty() && DcLeaderSignal::AreAllBotsDead(bot))
+        reason = "Every bot is dead \xe2\x80\x94 dungeon clear disabled. Raise them, or say 'release': they come back "
+                 "to life at the entrance. Then type 'dc on' to resume.";
+
+    // Real-run log: this end is the party's death, and a full wipe counts.
     if (plan.verdict.reason == DcRezDecision::Reason::Wipe)
         DcRealRunTracker::NoteWipe(ownerAI->GetBot());
     DcRealRunTracker::NoteDeathEnd(ownerAI->GetBot());
+    // After a wipe the player says `dc on` again: keep what they had chosen. Not
+    // for bots alone, whose bench sets its own choices before each run.
+    AiObjectContext* const ownerContext = ownerAI->GetAiObjectContext();
+    uint32 const pullSetting = ownerContext->GetValue<uint32>(DcKey::PullSetting)->Get();
+    bool const fastPulls = DcRun::Of(ownerContext).fastPulls;
     DisableDungeonClear(ownerAI, reason);
+    if (!ownerAI->GetRealPlayersInGroup().empty())
+    {
+        DcRun::Of(ownerContext).keptInstance = ownerAI->GetBot()->GetInstanceId();
+        DcRun::Of(ownerContext).keptPullSetting = pullSetting;
+        DcRun::Of(ownerContext).keptFastPulls = fastPulls;
+    }
     return true;
 }
 
@@ -3015,7 +3119,7 @@ bool DungeonClearRecoverStrandedAction::Execute(Event /*event*/)
     return true;
 }
 
-bool DungeonClearDoorBlockedAction::Execute(Event event)
+bool DungeonClearDoorBlockedAction::Execute(Event /*event*/)
 {
     std::optional<DungeonBossInfo> next = AI_VALUE(std::optional<DungeonBossInfo>, DcKey::NextDungeonBoss);
     std::string const target = next.has_value() ? next->name : "the next boss";
@@ -3080,8 +3184,8 @@ bool DungeonClearDoorBlockedAction::Execute(Event event)
         // misses them when the pull dragged him off. Once he is dead, do what his
         // script meant to do.
         // Shadowfang Keep: the Courtyard Door is opened by the freed prisoner
-        // (Ashcrombe / Adamant, a conditional event). On the NUC it stayed shut on
-        // 8 runs of 20 overnight (24-25/10) with the event never firing. In an
+        // (Ashcrombe / Adamant, a conditional event). It stayed shut on
+        // 8 test runs of 20 with the event never firing. In an
         // all-bot party (test runs: nobody else will free him), once Rethilgore is
         // dead, open it as the prisoner would. With a player in the party the
         // pause stands: the player frees the prisoner.
@@ -3093,15 +3197,44 @@ bool DungeonClearDoorBlockedAction::Execute(Event event)
                         return false;
             return true;
         };
+        // With a player in the party: say it, leave them the time to refuse with
+        // "dc pause", then open. Nothing when the door is theirs to open.
+        std::string offerText;
+        auto const mayOpenEventDoor = [&]() -> std::optional<bool>
+        {
+            if (allBotParty())
+                return true;
+            uint32 const seconds = DcSettings::GetUInt(bot, "EventDoorWaitSeconds");
+            switch (DcRun::Of(context).doorOffer.Ask(door->GetGUID().GetRawValue(), getMSTime(),
+                                                     seconds * IN_MILLISECONDS, next ? next->entry : 0))
+            {
+                case DcDoorOffer::Answer::Open:
+                    return true;
+                case DcDoorOffer::Answer::Wait:
+                    offerText = "The door to " + target + " opens with an event nobody has started. I open it in " +
+                                std::to_string(seconds) +
+                                " seconds. To do it yourself, say \"dc pause\": I go on once it is open.";
+                    return false;
+                default:
+                    return std::nullopt;
+            }
+        };
+        auto const waitForAnswer = [&]()
+        {
+            StallDungeonClearForDoor(botAI, offerText);
+            return true;
+        };
 
         if (door && door->GetEntry() == 18895 && DcEngageGeometry::IsDoorClosed(door) &&
             !DcTargeting::FindLiveCreatureOnMap(bot, 3914))
         {
-            if (allBotParty())
+            if (std::optional<bool> const open = mayOpenEventDoor())
             {
+                if (!*open)
+                    return waitForAnswer();
                 door->SetGoState(GO_STATE_ACTIVE);
                 LOG_INFO("playerbots.dungeonclear",
-                         "[DC:{}] door-blocked: all-bot party, Rethilgore dead, prisoner event not fired -> "
+                         "[DC:{}] door-blocked: Rethilgore dead, prisoner event not fired -> "
                          "opening the Courtyard Door {}",
                          bot->GetName(), door->GetGUID().ToString());
                 return true;
@@ -3114,14 +3247,19 @@ bool DungeonClearDoorBlockedAction::Execute(Event event)
         // side (north of the door) is ever cut off from him; open it again.
         if (door && door->GetEntry() == 18895 && DcEngageGeometry::IsDoorClosed(door) &&
             next.has_value() && next->entry == 3914 &&
-            bot->GetPositionY() > door->GetPositionY() && allBotParty())
+            bot->GetPositionY() > door->GetPositionY())
         {
-            door->SetGoState(GO_STATE_ACTIVE);
-            LOG_INFO("playerbots.dungeonclear",
-                     "[DC:{}] door-blocked: all-bot party shut in the courtyard with Rethilgore "
-                     "alive behind the Courtyard Door {} -> reopening it",
-                     bot->GetName(), door->GetGUID().ToString());
-            return true;
+            if (std::optional<bool> const open = mayOpenEventDoor())
+            {
+                if (!*open)
+                    return waitForAnswer();
+                door->SetGoState(GO_STATE_ACTIVE);
+                LOG_INFO("playerbots.dungeonclear",
+                         "[DC:{}] door-blocked: party shut in the courtyard with Rethilgore "
+                         "alive behind the Courtyard Door {} -> reopening it",
+                         bot->GetName(), door->GetGUID().ToString());
+                return true;
+            }
         }
 
         if (door && (door->GetEntry() == 175372 || door->GetEntry() == 175377) &&
@@ -3152,25 +3290,31 @@ bool DungeonClearDoorBlockedAction::Execute(Event event)
 
         // Uldaman: the Seal of Khaz'Mul opens 27s after the Keystone (124371) is
         // used; the same SmartAI unseals Ironaya. The "Unseal Ironaya" event does
-        // that click. On the NUC (25/10, 18 of 29 runs, e.g. tr-20261025-142357-86)
-        // the run reached the seal with the Keystone never used. In an all-bot
-        // party, use it as a player would and wait for the seal.
+        // that click. In 18 of 29 test runs
+        // the run reached the seal with the Keystone never used. Use it as a
+        // player would and wait for the seal.
         if (door && door->GetEntry() == 124372 && DcEngageGeometry::IsDoorClosed(door) &&
-            DcTargeting::FindLiveCreatureOnMap(bot, 7228) && allBotParty())
+            DcTargeting::FindLiveCreatureOnMap(bot, 7228))
         {
             if (GameObject* keystone = bot->FindNearestGameObject(124371, 100.0f))
             {
                 bool const used = keystone->GetGoState() != GO_STATE_READY;
-                if (!used && !keystone->HasGameObjectFlag(GO_FLAG_NOT_SELECTABLE))
+                std::optional<bool> const open =
+                    used || keystone->HasGameObjectFlag(GO_FLAG_NOT_SELECTABLE) ? std::nullopt : mayOpenEventDoor();
+                if (open && !*open)
+                    return waitForAnswer();
+                if (open)
                 {
                     keystone->Use(bot);
                     LOG_INFO("playerbots.dungeonclear",
-                             "[DC:{}] door-blocked: all-bot party at the Seal of Khaz'Mul, Keystone unused -> "
+                             "[DC:{}] door-blocked: at the Seal of Khaz'Mul, Keystone unused -> "
                              "using it (state now {})",
                              bot->GetName(), static_cast<uint32>(keystone->GetGoState()));
                 }
                 if (keystone->GetGoState() != GO_STATE_READY)
                 {
+                    DcRun::Of(context).doorOffer.Opening(door->GetGUID().GetRawValue(), getMSTime(),
+                                                       next ? next->entry : 0);
                     StallDungeonClearForDoor(botAI, waitReason);
                     return true;
                 }
@@ -3181,7 +3325,7 @@ bool DungeonClearDoorBlockedAction::Execute(Event event)
         // Lair, which opens on his death. Fenrus' death sets his counter and his
         // SmartAI then attacks the closest player within 60yd; with nobody that
         // close he stays put, the route to him ends at the shut door and the run
-        // paused (NUC 25/10, e.g. tr-20261025-145829-108). Start what his script
+        // paused. Start what his script
         // would have.
         if (door && door->GetEntry() == 18971 && DcEngageGeometry::IsDoorClosed(door) &&
             !DcTargeting::FindLiveCreatureOnMap(bot, 4274))
@@ -3276,7 +3420,7 @@ bool DungeonClearDoorBlockedAction::Execute(Event event)
             // reach — Use() has no range check of its own.
             if (!timedOut && !bot->IsWithinDistInMap(door, DC_DOOR_USE_RANGE))
             {
-                LOG_INFO("playerbots.dungeonclear",
+                LOG_DEBUG("playerbots.dungeonclear",
                          "[DC:{}] door-blocked: entitled to open {} '{}' but "
                          "{:.1f}yd away (> {:.0f}yd) -> holding, not clicking",
                          bot->GetName(), door->GetGUID().ToString(),
@@ -3343,7 +3487,7 @@ bool DungeonClearDoorBlockedAction::Execute(Event event)
                      door ? door->GetGUID().ToString() : "(none)");
             DcStatusPublisher::SendAddonMessage(
                 botAI, "CHAT\t" + (timedOut ? timeoutReason : pauseReason));
-            botAI->DoSpecificAction("dc status", event, true);
+            RefreshStatus(botAI);
         }
         return true;
     };
@@ -3409,6 +3553,12 @@ bool DungeonClearDoorBlockedAction::Execute(Event event)
         EnsureLongPath(bot, context, appr, effectiveTarget);
     }
 
+    // Waiting at the door it offered to open: it stays where it is and keeps the offer
+    // going. The route just rebuilt may not know the door, and walks through it.
+    if (door->GetGUID().GetRawValue() == DcRun::Of(context).doorOffer.door &&
+        bot->IsWithinDistInMap(door, DC_DOOR_USE_RANGE) && DcActionShared::OfferedDoorStillBlocks(bot, context))
+        return parkAndStall(/*atDoor*/ true);
+
     ChunkedPathfinder::Result const& path =
         AI_VALUE(ChunkedPathfinder::Result&, DcKey::LongPath);
     if (!path.reachable || path.segments.empty())
@@ -3473,6 +3623,8 @@ bool DungeonClearDoorBlockedAction::Execute(Event event)
         DriveGlideToEnd(path, follower, appr, appr.doorWalkInWatch, bot->GetMapId(),
                         "door walk-in");
     char const* outcomeName = "?";
+    if (outcome == GlideOutcome::Moved || outcome == GlideOutcome::Riding)
+        DcRun::Of(context).doorOffer.WalkingUp(door->GetGUID().GetRawValue(), getMSTime(), distAlongToDoor);
     switch (outcome)
     {
         case GlideOutcome::Moved:
@@ -3535,4 +3687,9 @@ bool DungeonClearDoorBlockedAction::Execute(Event event)
     }
 
     return parkAndStall(atDoor);
+}
+
+bool DcActionShared::CanOpenDoorByHand(Player* bot, GameObject* door)
+{
+    return BotCanOpenDoorLikePlayer(bot, door);
 }

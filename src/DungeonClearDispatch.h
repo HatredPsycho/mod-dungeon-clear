@@ -22,7 +22,7 @@ namespace DungeonClearDispatch
 {
     // Dispatch "dc <sub>" to the issuer's group's elected leader tank — the
     // single bot that owns the run for the whole party or raid (see
-    // DcLeaderSignal::FindLeaderTank). All DC state lives on the leader, so
+    // DcLeaderSignal::FindCommandTank). All DC state lives on the leader, so
     // every subcommand (on/off/skip/pause/status/bosses/go) goes there alone;
     // followers react to the leader's flags on their own. Returns the number of
     // bots that handled it (0 or 1); 0 means "no tank bot found in the group".
@@ -42,7 +42,10 @@ namespace DungeonClearDispatch
             return 1;
         }
 
-        Player* leader = DcLeaderSignal::FindLeaderTank(issuer);
+        // A new run needs a living tank; every other command goes to the run's
+        // owner, who may be a corpse.
+        Player* leader = action == "dc on" ? DcLeaderSignal::FindLeaderTank(issuer)
+                                           : DcLeaderSignal::FindCommandTank(issuer);
         if (!leader)
             return 0;
 

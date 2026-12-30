@@ -42,7 +42,7 @@ namespace
         {
             Player* member = ref->GetSource();
             if (member && member != bot && member->IsAlive() &&
-                member->GetMapId() == bot->GetMapId() && member->IsInCombat())
+                member->FindMap() == bot->FindMap() && member->IsInCombat())
                 ++count;
         }
         return count;
@@ -206,7 +206,7 @@ void DcFirstContact::OnCreatureEngage(Creature* creature, Unit* target)
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* m = ref->GetSource();
-            if (!m || !m->IsAlive() || m->GetMapId() != creature->GetMapId())
+            if (!m || !m->IsAlive() || m->FindMap() != creature->FindMap())
                 continue;
             float const d = creature->GetExactDist(m);
             if (!nearest || d < nearestDist)

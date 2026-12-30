@@ -35,7 +35,9 @@ namespace DcTestRun
 
     std::string StripResumeHint(std::string reason)
     {
-        std::size_t cut = reason.find("Type 'dc on'");
+        std::size_t cut = reason.find("Raise the dead, then type 'dc on'");
+        if (cut == std::string::npos)
+            cut = reason.find("Type 'dc on'");
         if (cut == std::string::npos)
             return reason;
 

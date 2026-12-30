@@ -4,6 +4,7 @@
  */
 
 #include "DcPullPlanner.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcStatueBreath.h"
 
 #include "Ai/Dungeon/DungeonClear/Util/DcFormation.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
@@ -13,6 +14,7 @@
 #include "DcBreadcrumb.h"
 #include "DcCombatFlag.h"
 #include "DcHazard.h"
+#include "DcPatrolForecast.h"
 #include "DcZoneLine.h"
 #include "DungeonClearMath.h"
 #include "DungeonClearTuning.h"
@@ -48,6 +50,7 @@
 #include "Map.h"
 #include "ModelIgnoreFlags.h"
 #include "MotionMaster.h"
+#include "WaypointMgr.h"
 #include "ObjectAccessor.h"
 #include "Pet.h"
 #include "PathGenerator.h"
@@ -60,6 +63,7 @@
 #include "Timer.h"
 #include "World.h"
 #include "Ai/Dungeon/DungeonClear/Data/DungeonBossInfo.h"
+#include "Ai/Dungeon/DungeonClear/Data/CampRoomRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Data/RoomAggroRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Data/RouteSweepRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Util/ChunkedPathfinder.h"
@@ -169,7 +173,7 @@ Position DcPullPlanner::ComputeCampSlot(Player* bot, Position const& camp)
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* member = ref->GetSource();
-            if (!member || member->GetMapId() != bot->GetMapId())
+            if (!member || member->FindMap() != bot->FindMap())
                 continue;
             if (PlayerbotAI::IsHeal(member))
                 ++healerCount;
@@ -261,6 +265,19 @@ Position DcPullPlanner::ComputeHealApproach(Player* bot, Unit* healTarget,
     G3D::Vector3 const end = gen.GetActualEndPosition();
     return Position(end.x, end.y, end.z, camp.GetOrientation());
 }
+Position DcPullPlanner::ComputeHealApproachInSight(Player* bot, Unit* healTarget,
+                                                   Position const& camp, float healRange)
+{
+    Position spot = camp;
+    for (float const share : {1.0f, 0.6f, 0.3f})
+    {
+        spot = ComputeHealApproach(bot, healTarget, camp, healRange * share);
+        if (!healTarget || healTarget->IsWithinLOS(spot.GetPositionX(), spot.GetPositionY(),
+                                                   spot.GetPositionZ() + 2.0f))
+            break;
+    }
+    return spot;
+}
 bool DcPullPlanner::ClassifyPullAdvanced(PlayerbotAI* botAI, Unit* target,
                                         DcPullClassification* out)
 {
@@ -301,7 +318,7 @@ bool DcPullPlanner::ClassifyPullAdvanced(PlayerbotAI* botAI, Unit* target,
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* m = ref->GetSource();
-            if (!m || !m->IsAlive() || m->GetMapId() != bot->GetMapId())
+            if (!m || !m->IsAlive() || m->FindMap() != bot->FindMap())
                 continue;
             if (m->GetLevel() < lowMember->GetLevel())
                 lowMember = m;
@@ -616,6 +633,84 @@ bool DcPullPlanner::ClassifyPullAdvanced(PlayerbotAI* botAI, Unit* target,
     }
     return advanced;
 }
+namespace
+{
+    // The weight, in thirds of an elite, of the patrols that will come within reach of `target` in the next
+    // `horizonMs`. One already there is in the estimate.
+    uint32 PatrolsComing(Player* bot, Unit* target, uint32 horizonMs, Creature*& first)
+    {
+        constexpr float SEARCH = 100.0f;
+        first = nullptr;
+        float const spread = DcSettings::GetFloat(bot, "PullCombatSpread");
+        std::list<Creature*> around;
+        Acore::AnyUnitInObjectRangeCheck check(target, SEARCH);
+        Acore::CreatureListSearcher<Acore::AnyUnitInObjectRangeCheck> searcher(target, around, check);
+        Cell::VisitObjects(target, searcher, SEARCH);
+
+        Creature* const pulled = target->ToCreature();
+        CreatureGroup const* const pulledGroup = pulled ? pulled->GetFormation() : nullptr;
+        uint32 weight = 0;
+        for (Creature* patrol : around)
+        {
+            if (!patrol || patrol == target || !patrol->IsAlive() || patrol->IsInCombat() || patrol->IsCritter() ||
+                !bot->IsHostileTo(patrol) || patrol->HasReactState(REACT_PASSIVE) ||
+                patrol->GetMotionMaster()->GetCurrentMovementGeneratorType() != WAYPOINT_MOTION_TYPE ||
+                DcEngageGeometry::IsDisplayedDead(patrol))
+                continue;
+            CreatureGroup const* const group = patrol->GetFormation();
+            if (group && group == pulledGroup)
+                continue;
+            float const reach = patrol->GetAggroRange(bot) + patrol->GetCombatReach() + spread;
+            auto const inReach = [&](DcPatrolForecast::Point const& at)
+            {
+                return std::fabs(at.z - target->GetPositionZ()) <= DC_Z_LEVEL_TOLERANCE &&
+                       target->GetExactDist2d(at.x, at.y) <= reach &&
+                       target->GetMap()->isInLineOfSight(at.x, at.y, at.z + 2.0f, target->GetPositionX(),
+                                                         target->GetPositionY(), target->GetPositionZ() + 2.0f,
+                                                         target->GetPhaseMask(), LINEOFSIGHT_CHECK_VMAP,
+                                                         VMAP::ModelIgnoreFlags::Nothing);
+            };
+            DcPatrolForecast::Point const from{patrol->GetPositionX(), patrol->GetPositionY(),
+                                               patrol->GetPositionZ()};
+            if (inReach(from))
+                continue;
+
+            // Only a path of the database: a script's own is not known to end where it began.
+            std::pair<uint32, uint32> const reached = patrol->GetCurrentWaypointInfo();
+            WaypointPath const* const path =
+                patrol->GetWaypointPath() && reached.second == patrol->GetWaypointPath()
+                    ? sWaypointMgr->GetPath(reached.second) : nullptr;
+            if (!path || path->Nodes.empty())
+                continue;
+            std::size_t next = 0;
+            std::vector<DcPatrolForecast::Node> nodes;
+            nodes.reserve(path->Nodes.size());
+            for (WaypointNode const& node : path->Nodes)
+            {
+                float const speed = node.Velocity > 0.0f ? node.Velocity
+                                    : patrol->GetSpeed(node.MoveType == WAYPOINT_MOVE_TYPE_RUN ? MOVE_RUN : MOVE_WALK);
+                nodes.push_back({{node.X, node.Y, node.Z}, speed, node.Delay});
+                if (node.Id == reached.first)
+                    next = nodes.size();
+            }
+            if (!DcPatrolForecast::ArrivesIn(from, nodes, next, horizonMs, inReach))
+                continue;
+
+            if (!first)
+                first = patrol;
+            if (!group)
+            {
+                weight += patrol->isElite() ? 3 : 1;
+                continue;
+            }
+            for (auto const& member : group->GetMembers())
+                if (member.first && member.first->IsAlive())
+                    weight += member.first->isElite() ? 3 : 1;
+        }
+        return weight;
+    }
+}
+
 void DcPullPlanner::UpdateDynamicPullMode(PlayerbotAI* botAI, AiObjectContext* context)
 {
     if (!botAI || !context)
@@ -740,10 +835,20 @@ void DcPullPlanner::UpdateDynamicPullMode(PlayerbotAI* botAI, AiObjectContext* c
                 bot->GetExactDist2d(a) < bot->GetExactDist2d(aggressor))
                 aggressor = a;
         }
+        // A room fought from a camp outside it answers an unplanned aggro the same
+        // way, on any difficulty its setting is on.
+        Creature* const roomFoe = DcTargeting::CampRoomFoe(bot);
+        if (roomFoe)
+        {
+            if (!aggressor)
+                aggressor = roomFoe;
+            for (auto const& [guid, ref] : bot->GetCombatManager().GetPvECombatRefs())
+                bossInFight = bossInFight || isBoss(ref->GetOther(bot));
+        }
         if (DungeonClearMath::ShouldAdvanceUnclassifiedAggro(
                 /*inCombat*/ true, /*phaseIdle*/ true, curBool,
                 pull.decision != DcPullDecisionCode::None,
-                DcEngageGeometry::EnRouteSweepApplies(bot), bossInFight))
+                roomFoe || DcEngageGeometry::EnRouteSweepApplies(bot), bossInFight))
         {
             pull.decisionTarget      = aggressor ? aggressor->GetGUID() : ObjectGuid::Empty;
             pull.decisionTargetEntry = aggressor ? aggressor->GetEntry() : 0u;
@@ -752,9 +857,10 @@ void DcPullPlanner::UpdateDynamicPullMode(PlayerbotAI* botAI, AiObjectContext* c
             ++pull.decisionSeq;
             pull.predictedThirds = 0;
             pull.predictedCount  = 0;
-            DC_PULL_INFO("[DC:{}] dynamic: unclassified aggro on a sweep map — {} (entry {}) "
+            DC_PULL_INFO("[DC:{}] dynamic: unclassified aggro {} — {} (entry {}) "
                          "at {:.1f}yd bit the scout leg with no verdict -> ADVANCED, the "
                          "maneuver drags it to a fresh camp", bot->GetName(),
+                         roomFoe ? "in a camp room" : "on a sweep map",
                          aggressor ? aggressor->GetName() : std::string("-"),
                          aggressor ? aggressor->GetEntry() : 0u,
                          aggressor ? bot->GetExactDist2d(aggressor) : 0.0f);
@@ -855,7 +961,9 @@ void DcPullPlanner::UpdateDynamicPullMode(PlayerbotAI* botAI, AiObjectContext* c
         DcEngageGeometry::EnRouteSweepApplies(bot) &&
         DcEngageGeometry::TargetInsideBystanderPack(bot, target);
 
+    // Fourth: a room that is fought from a camp outside it (PullCampRooms).
     bool const forceAdv = DcTargeting::RoomClearForcesAdvanced(bot, context) ||
+                          DcTargeting::IsOfCampRoom(bot, target) ||
                           insideNeighbour ||
                           DcSettings::GetBool(bot, "PullForceAdvanced");
 
@@ -942,13 +1050,33 @@ void DcPullPlanner::UpdateDynamicPullMode(PlayerbotAI* botAI, AiObjectContext* c
             }
         }
 
+        // A patrol that will walk into the fight within PullPatrolForecastSec: the
+        // tank lets it come instead, once a pack, then sizes up what it sees. From
+        // a little before commit range, which a re-check may otherwise jump over.
+        uint32 const horizonMs = uint32(DcSettings::GetFloat(bot, "PullPatrolForecastSec") * 1000.0f);
+        if (horizonMs && !advanced &&
+            DcPatrolForecast::Holds(true, pull.forecastSince, getMSTime(), horizonMs) &&
+            bot->GetExactDist2d(target) <= DcEngageGeometry::PullCommitRange(bot, target, DC_PULL_START_RANGE) + 6.0f)
+        {
+            Creature* patrol = nullptr;
+            uint32 const coming = PatrolsComing(bot, target, horizonMs, patrol);
+            obs.patrolComing = coming && cls.fullCount + coming > cls.ceiling;
+            if (obs.patrolComing && !pull.forecastSince)
+            {
+                pull.forecastSince = std::max<uint32>(1, getMSTime());
+                DC_PULL_INFO("[DC:{}] patrol forecast: {} (entry {}) walks into the fight with pack {} soon -> hold",
+                             bot->GetName(), patrol->GetName(), patrol->GetEntry(), target->GetGUID().ToString());
+            }
+        }
+
         DcPullDecision::PullVerdict const v = DcPullDecision::DecidePull(obs);
         record(obs, v);
         switch (v)
         {
             case DcPullDecision::PullVerdict::PatrolWaitHold:
                 apply(false, DcPullDecisionCode::PatrolHold);  // hold at commit range; pull mode off, no tag
-                DC_PULL_INFO("[DC:{}] dynamic: pack {} patrol-contended (full {} > "
+                if (!obs.patrolComing)
+                    DC_PULL_INFO("[DC:{}] dynamic: pack {} patrol-contended (full {} > "
                              "ceiling {}, reduced {}) -> WAITING for patrol",
                              bot->GetName(), target->GetGUID().ToString(),
                              cls.fullCount, cls.ceiling, cls.reducedCount);
@@ -991,6 +1119,7 @@ void DcPullPlanner::UpdateDynamicPullMode(PlayerbotAI* botAI, AiObjectContext* c
 
     // New pack: size it up fresh and stamp the latch + re-check clock.
     pull.patrolWaitSince = 0;
+    pull.forecastSince = 0;
     DcPullClassification cls;
     bool const advanced = ClassifyPullAdvanced(botAI, target, &cls) || forceAdv;
     pull.decisionTarget = target->GetGUID();
@@ -1012,7 +1141,8 @@ void DcPullPlanner::UpdateDynamicPullMode(PlayerbotAI* botAI, AiObjectContext* c
 std::optional<Position> DcPullPlanner::ComputeSafeCamp(PlayerbotAI* botAI, Unit* target,
                                                           float setback, float safeRadius,
                                                           float maxDrag,
-                                                          float& clearanceOut, float& dragOut)
+                                                          float& clearanceOut, float& dragOut,
+                                                          bool outsideRoom)
 {
     clearanceOut = std::numeric_limits<float>::max();
     dragOut = 0.0f;
@@ -1022,6 +1152,19 @@ std::optional<Position> DcPullPlanner::ComputeSafeCamp(PlayerbotAI* botAI, Unit*
     if (!bot)
         return std::nullopt;
     AiObjectContext* ctx = botAI->GetAiObjectContext();
+
+    auto const inCampRoom = [bot](Position const& p)
+    {
+        return CampRoomRegistry::Holds(bot->GetMapId(), p.GetPositionX(), p.GetPositionY(),
+                                       p.GetPositionZ());
+    };
+    if (!outsideRoom && DcTargeting::IsOfCampRoom(bot, target))
+        if (std::optional<Position> const camp = ComputeSafeCamp(
+                botAI, target, setback, safeRadius,
+                std::max(maxDrag, DcSettings::GetFloat(bot, "PullRangedMaxDrag")),
+                clearanceOut, dragOut, true);
+            camp && !inCampRoom(*camp))
+            return camp;
 
     // Grouping radius: hostiles this close to the pulled target are its own
     // packmates — they come along to camp anyway, so they don't count against
@@ -1093,8 +1236,10 @@ std::optional<Position> DcPullPlanner::ComputeSafeCamp(PlayerbotAI* botAI, Unit*
                                            DcTargeting::ActiveRoomSkirt(bot, ctx)) +
                                   DcSettings::GetFloat(bot, "RoomAggroPartyMargin");
                 }
-    auto campOffLimits = [campBox, sleeper, sleeperKeep](Position const& p) -> bool
+    auto campOffLimits = [&](Position const& p) -> bool
     {
+        if (outsideRoom && inCampRoom(p))
+            return true;
         if (campBox && !RoomAggroRegistry::InCampBox(*campBox, p.GetPositionX(), p.GetPositionY()))
             return true;
         return sleeper && sleeper->GetExactDist2d(&p) < sleeperKeep;
@@ -1350,7 +1495,12 @@ std::optional<Position> DcPullPlanner::ComputeSafeCamp(PlayerbotAI* botAI, Unit*
             // but on the far side of a wall / on another level. Only keep it if a
             // complete generated path reaches it, so the move never straight-lines
             // through the geometry in between — and never across/into a shut door.
-            if (campOffLimits(cand) || !IsNavReachable(bot, cand) ||
+            // Nor a path that is not short: in Shadowfang Keep a camp 21yd away stood
+            // behind the courtyard wall, and the tank walked to it around the castle
+            // with every pack it passed.
+            if (campOffLimits(cand) ||
+                !DcEngageGeometry::IsNavReachableWithin(bot, cand, DC_VACATE_DETOUR_RATIO,
+                                                        DC_VACATE_DETOUR_SLACK) ||
                 CampBlockedByDoor(bot, cand) || CampInHazard(bot, live, cand) ||
                 CampOverZoneLine(bot, cand))
                 continue;
@@ -1630,8 +1780,21 @@ void DcPullPlanner::MaintainScoutCamp(PlayerbotAI* botAI, AiObjectContext* ctx)
         // behind it. ComputeTrailCamp falls back to the tank position itself
         // when no trail exists yet (mode just toggled on, tank hasn't moved).
         std::optional<Position> const seed = ComputeTrailCamp(botAI, setback, maxDrag);
-        camp = seed ? *seed
-                    : Position(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+        Position const first = seed ? *seed
+                                    : Position(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+        // Road's snake statues: a fight ending on the stairs clears the camp with
+        // the tank still in a breath; never seed it there (holding at camp
+        // outranks the vacate). The nearest safe floor instead, else no camp yet.
+        if (DcStatueBreath::IsInBreath(bot, first.GetPositionX(), first.GetPositionY(), first.GetPositionZ()))
+        {
+            std::vector<DcStatueBreath::SafePoint> const safe = DcStatueBreath::SafePoints(
+                bot, first.GetPositionX(), first.GetPositionY(), first.GetPositionZ());
+            if (safe.empty())
+                return;
+            camp = Position(safe.front().x, safe.front().y, safe.front().z);
+        }
+        else
+            camp = first;
     }
 
     // TRAIL the camp forward while merely scouting (phase Idle, out of combat).
@@ -1662,8 +1825,13 @@ void DcPullPlanner::MaintainScoutCamp(PlayerbotAI* botAI, AiObjectContext* ctx)
     if (std::optional<Position> trail = ComputeTrailCamp(botAI, setback, maxDrag))
     {
         Position const tankPos(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
-        if (campUnset ||
-            trail->GetExactDist2d(&tankPos) + 3.0f < camp.GetExactDist2d(&tankPos))
+        // Road's snake statues: never trail the camp into a breath on the stairs;
+        // the party would hold there (StayAtCamp and the pull outrank the vacate).
+        // The camp waits behind until the trail is clear again.
+        bool const trailInBreath = DcStatueBreath::IsInBreath(
+            bot, trail->GetPositionX(), trail->GetPositionY(), trail->GetPositionZ());
+        if (!trailInBreath && (campUnset ||
+            trail->GetExactDist2d(&tankPos) + 3.0f < camp.GetExactDist2d(&tankPos)))
         {
             camp = *trail;
             DC_PULL_TRACE("[DC:{}] scout: trailing camp -> ({:.1f},{:.1f},{:.1f}) "
@@ -1686,7 +1854,7 @@ bool DcPullPlanner::IsPartySetAtCamp(Player* leader, Position const& camp, float
         Player* member = ref->GetSource();
         if (!member || member == leader)
             continue;
-        if (member->GetMapId() != leader->GetMapId())
+        if (member->FindMap() != leader->FindMap())
             continue;
         if (member->isDead())
             continue;  // dead members handled by the party-died trigger

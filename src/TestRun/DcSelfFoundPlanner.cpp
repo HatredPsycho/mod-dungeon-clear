@@ -36,6 +36,7 @@
 #include "StringFormat.h"
 
 #include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
+#include "DungeonQueueFill/DcWorldBotApi.h"
 #include "TestRun/DcTestDriver.h"
 #include "TestRun/DcTestDungeonRegistry.h"
 #include "TestRun/DcTestRunManager.h"
@@ -168,18 +169,22 @@ namespace
             std::swap(v[i - 1], v[urand(0, uint32(i - 1))]);
     }
 
+    // Blackrock Caverns has no classic loot: a self-found party would come out of it with Cataclysm gear.
+    constexpr uint32 MAP_BLACKROCK_CAVERNS = 645;
+
     // The classic 5-man dungeons with the levels a self-found member may have
     // there: the dungeon's range, opened `window` levels lower, except for the
     // dungeons that start below `strictBelow` (RFC, WC, Deadmines): a bot
-    // under their minimum, with the gear it found, only wipes there (Laptop-mini
-    // 29/10: two level 11 parties wiped on RFC's first packs).
+    // under their minimum, with the gear it found, only wipes there (two
+    // level 11 parties wiped on RFC's first packs).
     std::vector<Dungeon> ClassicDungeons(uint32 window, uint32 strictBelow)
     {
         std::vector<Dungeon> out;
         for (DcTestDungeonRegistry::Row const& row : DcTestDungeonRegistry::All())
         {
             if (DcTestDungeonRegistry::IsScenario(row) || DcTestDungeonRegistry::IsRaid(row) ||
-                DcTestDungeonRegistry::ExpansionOf(row) != 0 || !row.recommendedLevel)
+                DcTestDungeonRegistry::ExpansionOf(row) != 0 || !row.recommendedLevel ||
+                row.mapId == MAP_BLACKROCK_CAVERNS)
                 continue;
 
             uint32 lo = row.recommendedLevel > window ? row.recommendedLevel - window : 1;
@@ -207,7 +212,7 @@ namespace
         uint32 instance = 0;   // in a dungeon, raid or battleground
         uint32 lfg = 0;        // Dungeon Finder past the queue (proposal, in a dungeon...)
         uint32 cooldown = 0;   // after a failed run
-        uint32 busy = 0;       // held, in another run, offered to a player by "lfg bot"
+        uint32 busy = 0;       // held, in another run, offered to a player by "lfg bot", in a world activity
         uint32 queued = 0;     // free, but in a BG/LFG queue (taken out at launch)
         uint32 free = 0;
     };
@@ -266,8 +271,10 @@ namespace
             ++census.lfg;
             return false;
         }
+        // A bot on its way to a simulated dungeon still looks free: it would be
+        // logged out in the middle of ours when that one starts.
         if (RandomBotLevelMgr::IsHeld(guid) || DcTestRunManager::Instance().IsReserved(guid) ||
-            CoaLfgOfferedToOther(bot, nullptr))
+            CoaLfgOfferedToOther(bot, nullptr) || WorldBotApi().IsTakenByWorld(guid))
         {
             ++census.busy;
             return false;

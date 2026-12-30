@@ -90,6 +90,7 @@ namespace DcStrandedDecision
         float distToTank = 0.0f;   // tank->GetDistance(member)
         float distToGate = -1.0f;  // member->GetDistance(camp) when the gate is camp-anchored; < 0 = n/a
         bool  inMagma = false;     // standing in lava/slime (MAP_LIQUID_TYPE_MAGMA|SLIME, in contact)
+        bool  walksToBody = false; // on its way to raise somebody: see SparesRezzer
     };
 
     struct Inputs
@@ -133,6 +134,51 @@ namespace DcStrandedDecision
         return gateSpread > 0.0f && distToGate >= 0.0f && distToGate > gateSpread;
     }
 
+    // What the bot elected to raise a dead member is up to. Its steps are measured,
+    // not its distance to the body: the way to another floor often leads away from it.
+    struct RezzerDoing
+    {
+        bool casting = false;
+        bool sitting = false;                  // drinks for the mana of the spell
+        bool atBody = false;                   // near a body and in sight of it
+        std::uint32_t msSinceStep = 0;         // since it last got 5 yards further
+    };
+    constexpr std::uint32_t kRezzerStuckMs = 10000;
+
+    inline bool RezzerBusy(RezzerDoing const& d)
+    {
+        return d.casting || d.sitting || d.atBody || d.msSinceStep < kRezzerStuckMs;
+    }
+
+    // Whether its place and time are taken down anew. By a body they always are: the
+    // seconds it stood there casting are not held against its walk to the next one.
+    inline bool RezzerGotOn(bool everSeen, float distToLast, bool atBody)
+    {
+        return !everSeen || atBody || distToLast >= 5.0f;
+    }
+
+    // The bot elected to raise a dead member is out of range on purpose: it walks to
+    // the body. The party waits for it, so the wait clock is already spent, and every
+    // step past maxSpread brought it back to the tank at once: nine times in a row in
+    // Lower Blackrock Spire, a body one floor above the tank, until the recovery
+    // timed out and ended the run with four members alive.
+    //
+    // It is left alone for the first half of the recovery's budget, and after it for
+    // as long as it is `busy` (see RezzerBusy). Only a rezzer stuck on its way is
+    // brought back, ONCE for each body, and has what is left to walk from the tank.
+    // `hauledForMs` is the recovery (its
+    // pendingSinceMs) it was last brought back in. With the tank dead the strays are
+    // gathered at its body, which only helps: no exception there.
+    inline bool SparesRezzer(bool elected, bool anchorDead, std::uint32_t pendingSinceMs, std::uint32_t nowMs,
+                             std::uint32_t budgetMs, std::uint32_t hauledForMs, bool busy)
+    {
+        if (!elected || anchorDead)
+            return false;
+        if (busy || pendingSinceMs == 0 || hauledForMs == pendingSinceMs)
+            return true;
+        return nowMs - pendingSinceMs < budgetMs / 2;
+    }
+
     // Recover's camp re-anchor: may the TRAIL camp (PullSetback behind the tank on
     // walked ground) take the camp, or must the camp go on the tank itself?
     //
@@ -159,6 +205,53 @@ namespace DcStrandedDecision
         return trailToTank + kRescueFanOut <= gateSpread;
     }
 
+    // The tank fights a boss in a room no walk leads to, and a bot stayed on the floor
+    // above (Scholomance: the tank drops through the floor to Jandice Barov, and the
+    // others stand 14 yards over it for the rest of the run). The two tests above never
+    // see it: it is well inside maxSpread, and every new fight restarts the clock.
+    struct OtherFloor
+    {
+        bool raid = false;        // places its people on several floors on purpose
+        bool bossFight = false;   // the tank fights a boss of the run, a short break included
+        bool isBot = false;       // never a player's character
+        bool isAlive = false;
+        bool onMap = false;
+        bool busy = false;        // rides, falls, or is to raise a dead member
+        float dz = 0.0f;          // height between the member and the tank
+    };
+    constexpr float kOtherFloorDz = 8.0f;
+    constexpr std::uint32_t kOtherFloorMs = 15000;
+    // Such a boss may vanish or reset for a moment: the fight is still on.
+    constexpr std::uint32_t kFightBreakMs = 10000;
+
+    constexpr bool OnOtherFloor(OtherFloor const& m)
+    {
+        return !m.raid && m.bossFight && m.isBot && m.isAlive && m.onMap && !m.busy &&
+               (m.dz >= kOtherFloorDz || m.dz <= -kOtherFloorDz);
+    }
+
+    // Did a member make the drop to a landing? Near it is not enough: the lip of a
+    // short drop is just as near, a floor higher.
+    constexpr bool IsAcross(float distToLanding, float dz, float reach)
+    {
+        return distToLanding <= reach && dz < kOtherFloorDz;
+    }
+
+    // Where the idx-th bot lands around a tank that faces `facing`: straight behind
+    // it, then to one side and the other, never past its shoulders in a party of five.
+    constexpr float BehindAngle(float facing, std::uint32_t idx)
+    {
+        float const side = 0.7f * static_cast<float>((idx + 1) / 2);
+        return facing + 3.14159265f + (idx % 2 ? side : -side);
+    }
+
+    // `sinceMs` is when OnOtherFloor began to hold for this member, 0 = it does not.
+    // True: ask the navmesh now, and bring the member over if no way joins the two.
+    constexpr bool DueFromOtherFloor(std::uint32_t sinceMs, std::uint32_t nowMs, bool inCombat)
+    {
+        return sinceMs != 0 && !inCombat && nowMs - sinceMs >= kOtherFloorMs;
+    }
+
     // The verdict. Returns recover=false (no strays) whenever the feature is off,
     // the party is in combat, the clock is unarmed / disabled, or the no-progress
     // window has not elapsed. See the header comment for the two guards.
@@ -174,8 +267,8 @@ namespace DcStrandedDecision
         // The usual case is a member resurrected where it died: Taragaman's
         // Uppercut throws people into the Ragefire pit, the rez raises them in the
         // lava, they die again before walking out, and the run disables itself on
-        // "keeps dying again after each resurrection" (4 of 20 RFC on the NUC,
-        // 07/11). Lift them onto the tank instead. Never when the tank is in it too:
+        // "keeps dying again after each resurrection" (4 of 20
+        // Ragefire test runs). Lift them onto the tank instead. Never when the tank is in it too:
         // there is no safe ground to land on.
         if (!in.anchorInMagma)
         {
@@ -204,7 +297,7 @@ namespace DcStrandedDecision
         for (std::size_t i = 0; i < members.size(); ++i)
         {
             Member const& m = members[i];
-            if (m.isTank || !m.isBot || !m.isAlive || !m.onMap)
+            if (m.isTank || !m.isBot || !m.isAlive || !m.onMap || m.walksToBody)
                 continue;
             if (IsStranded(m.distToTank, m.distToGate, in.maxSpread, in.gateSpread))
                 r.strandedIdx.push_back(static_cast<int>(i));

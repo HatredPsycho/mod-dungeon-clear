@@ -4,6 +4,9 @@
  */
 
 #include "DungeonClearMultiplier.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcFollowerLifecycle.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcStatueBreath.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcStayReturn.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 
 #include "Action.h"
@@ -414,6 +417,10 @@ float DungeonClearMultiplier::GetValue(Action* action)
     // target BELOW the stock stop is honoured too. 0 = inherit, no cap.
     if (name == "food" || name == "drink")
     {
+        // Never sit down in a snake statue's breath on Road, whoever asks for the
+        // rest (ours or a stock trigger): a rest taken in Venom Trap never ends.
+        if (DcStatueBreath::IsInBreath(bot, 0.0f))
+            return 0.0f;
         // A human leading with the Main Tank bar rests the party himself: no run,
         // so no Smart Rest latch to wait on and no run rest target to cap at.
         Player* tank = AI_VALUE(Player*, DcKey::PartyTank);
@@ -440,6 +447,13 @@ float DungeonClearMultiplier::GetValue(Action* action)
             }
         }
     }
+
+    // A healer held at camp keeps the stock "stay" strategy, and with it the stock
+    // "return to stay position": a stay point the player saved earlier would walk it
+    // off camp in the middle of the pull. Blocked for the hold only; the player's
+    // saved point is untouched and takes effect again on release. See DcStayReturn.
+    if (name == DcStayReturn::kActionName && DcFollowerLifecycle::IsHealerHeld(bot->GetGUID()))
+        return 0.0f;
 
     // The stock anti-stack shuffle ("move out of collision", NonCombatStrategy
     // relevance 2) fights DC's positioning and can livelock a follower: the
@@ -782,7 +796,7 @@ float DungeonClearCombatMultiplier::GetValue(Action* action)
 #endif
 
     Unit* tgt = AI_VALUE(Unit*, DcKey::Stock::CurrentTarget);
-    if (tgt && tgt->IsAlive() && tgt->GetMapId() == bot->GetMapId() &&
+    if (tgt && tgt->IsAlive() && tgt->FindMap() == bot->FindMap() &&
         bot->IsValidAttackTarget(tgt) && !bot->IsWithinLOSInMap(tgt))
         return 0.0f;
 

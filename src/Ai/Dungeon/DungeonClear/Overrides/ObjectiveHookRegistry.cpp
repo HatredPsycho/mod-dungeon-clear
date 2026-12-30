@@ -928,6 +928,8 @@ namespace
             RegisterBlackrockDepthsHooks(t);
             RegisterBlackrockSpireHooks(t);
             RegisterSunkenTempleHooks(t);
+            RegisterZulGurubHooks(t);
+            RegisterRagefireChasmHooks(t);
             RegisterVaultsHooks(t);
             RegisterRoadToDeOtherSideHooks(t);
             return t;

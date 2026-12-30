@@ -43,6 +43,7 @@ namespace DcTestRoster
     Result Parse(std::string const& spec)
     {
         std::vector<std::string> names;
+        std::vector<int> specs;
         std::size_t from = 0;
         while (from <= spec.size())
         {
@@ -56,8 +57,18 @@ namespace DcTestRoster
             if (!piece.empty())
             {
                 std::string name = piece;
+                int wcrSpec = -1;
+                if (std::size_t const colon = name.find(':'); colon != std::string::npos)
+                {
+                    std::string const n = name.substr(colon + 1);
+                    if (n.size() != 1 || n[0] < '0' || n[0] > '2')
+                        return {Kind::BadSpec, {}, "'" + piece + "': the Warcraft Reborn spec after ':' is 0, 1 or 2"};
+                    wcrSpec = n[0] - '0';
+                    name = Trim(name.substr(0, colon));
+                }
                 std::replace(name.begin(), name.end(), '_', ' ');
                 names.push_back(name);
+                specs.push_back(wcrSpec);
             }
             if (comma == std::string::npos)
                 break;
@@ -87,7 +98,7 @@ namespace DcTestRoster
         Result out{Kind::Ok, {}, {}};
         out.members.reserve(names.size());
         for (std::size_t i = 0; i < names.size(); ++i)
-            out.members.push_back({names[i], RoleForIndex(i)});
+            out.members.push_back({names[i], RoleForIndex(i), specs[i]});
         return out;
     }
 }

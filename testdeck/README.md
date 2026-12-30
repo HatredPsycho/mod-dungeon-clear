@@ -129,9 +129,9 @@ python3 -m testdeck check       # every problem this host has, in one list
 which one is wrong:
 
 ```
-  server    C:\WoW\SingleCraft  (worldserver working directory)
-  log_dir   C:\WoW\SingleCraft\logs
-  sidecars  C:\WoW\SingleCraft  (found)
+  server    C:\Server  (worldserver working directory)
+  log_dir   C:\Server\logs
+  sidecars  C:\Server  (found)
 ```
 
 Symptoms as they appear in the browser:

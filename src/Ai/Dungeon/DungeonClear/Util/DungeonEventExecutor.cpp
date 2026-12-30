@@ -10,6 +10,7 @@
 #include <iterator>
 #include <list>
 #include <optional>
+#include <string>
 #include <unordered_set>
 #include <vector>
 
@@ -26,6 +27,11 @@
 #include "Ai/Dungeon/DungeonClear/Util/DcBagRoom.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcBossStandDown.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcFormGate.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcHandsOn.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcPlayerbotCompat.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcStatusPublisher.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcStrandedDecision.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTargeting.h"
 #include "Log.h"
 #include "MotionMaster.h"
@@ -46,6 +52,7 @@
 #include "Ai/Dungeon/DungeonClear/Util/DcCombatFlag.h"
 #include "Ai/Dungeon/DungeonClear/Util/DungeonClearTuning.h"
 #include "Ai/Dungeon/DungeonClear/Util/DungeonPathFollower.h"
+#include "Util/DcSpellCooldownCompat.h"
 
 namespace
 {
@@ -198,11 +205,13 @@ namespace
     // strand on the lip. Once the leader has landed, relocate any party BOT still
     // stuck on the far side to the tank. (A follower jump would hit the same
     // missing mesh; the teleport is the robust fix and is user-sanctioned.)
-    void PullStrandedFollowersAcross(Player* leader, float lx, float ly, float lz)
+    // `facing` >= 0: behind a leader that faces that way (EventStep::landFacing).
+    // Returns how many bots were brought over.
+    uint32 PullStrandedFollowersAcross(Player* leader, float lx, float ly, float lz, float facing = -1.0f)
     {
         Group* group = leader->GetGroup();
         if (!group)
-            return;
+            return 0;
 
         // Past this from the landing => "didn't make the drop". Comfortably wider
         // than the jump span so a follower that DID land is never yanked back.
@@ -216,9 +225,9 @@ namespace
                 continue;
             if (!member->IsInWorld() || !member->IsAlive())
                 continue;
-            if (member->GetMapId() != leader->GetMapId())
+            if (member->FindMap() != leader->FindMap())
                 continue;
-            if (!GET_PLAYERBOT_AI(member))  // only relocate bots, never a human
+            if (DcPlayerbotCompat::IsHumanControlled(member))  // only bots, never a player's own character
                 continue;
             // Never a rider: NearTeleportTo ejects a passenger and leaves the vehicle
             // where it stood. On The Oculus that is a bot dropped into the air above
@@ -226,8 +235,9 @@ namespace
             // DcStrandedRecovery.
             if (member->GetVehicle())
                 continue;
-            if (member->GetExactDist(lx, ly, lz) <= DC_JUMP_STRANDED_DIST)
-                continue;                   // already across
+            if (DcStrandedDecision::IsAcross(member->GetExactDist(lx, ly, lz), member->GetPositionZ() - lz,
+                                             DC_JUMP_STRANDED_DIST))
+                continue;
 
             // Land them ON the landing, fanned out a little so they don't stack on
             // one point. Fan around the explicit (lx,ly,lz) rather than the leader's
@@ -237,7 +247,8 @@ namespace
             // DropInHole the leader is already physically on the landing, so this is
             // the same point.) Drop any stale follow spline first so it can't drag
             // them back toward the lip.
-            float const angle = leader->GetOrientation() + static_cast<float>(idx) * 0.7f;
+            float const angle = facing >= 0.0f ? DcStrandedDecision::BehindAngle(facing, idx)
+                                               : leader->GetOrientation() + static_cast<float>(idx) * 0.7f;
             float const off = 1.5f + 0.5f * static_cast<float>(idx);
             float const tx = lx + std::cos(angle) * off;
             float const ty = ly + std::sin(angle) * off;
@@ -251,6 +262,7 @@ namespace
                       "[dungeon-clear] {} pulled stranded follower {} across the jump gap",
                       leader->GetName(), member->GetName());
         }
+        return idx;
     }
 
     // Drop the combat the party is carrying across a one-way relocation.
@@ -338,7 +350,7 @@ namespace
                 Player* member = ref->GetSource();
                 if (!member || member == leader)
                     continue;
-                if (member->GetMapId() != leader->GetMapId())
+                if (member->FindMap() != leader->FindMap())
                     continue;
                 if (!GET_PLAYERBOT_AI(member))  // never touch a human's combat
                     continue;
@@ -643,6 +655,8 @@ StepResult DungeonEventExecutor::RunStep(Player* bot, AiObjectContext* context,
             GameObject* go = bot->FindNearestGameObject(step.goEntry, search);
             if (!go)
                 return StepResult::Running;  // not in range yet / not spawned
+            if (step.onlyIfSpawned && (!go->isSpawned() || go->HasGameObjectFlag(GO_FLAG_IN_USE)))
+                return StepResult::Done;
             // Idempotent: a lever/door already in a non-READY (activated) state
             // has been used — toggling it again would undo it (re-close the cell
             // gate). Treat as already done so a restart of the step chain is safe.
@@ -965,7 +979,7 @@ StepResult DungeonEventExecutor::RunStep(Player* bot, AiObjectContext* context,
             // yards below the water-SURFACE navmesh sheet the mmaps bake (the deep
             // floor we routed to). Settle the leader exactly on the landing so stock
             // nav resumes cleanly (and the followers fan out around it there).
-            if (std::fabs(bot->GetPositionZ() - step.landZ) > 3.0f)
+            if (std::fabs(bot->GetPositionZ() - step.landZ) > 3.0f && !DcHandsOn::Drives(bot))
                 bot->NearTeleportTo(step.landX, step.landY, step.landZ,
                                     bot->GetOrientation());
             PullStrandedFollowersAcross(bot, step.landX, step.landY, step.landZ);
@@ -987,7 +1001,7 @@ StepResult DungeonEventExecutor::RunStep(Player* bot, AiObjectContext* context,
             // re-teleport the leader.
             if (bot->GetExactDist(step.landX, step.landY, step.landZ) <= radius)
             {
-                PullStrandedFollowersAcross(bot, step.landX, step.landY, step.landZ);
+                PullStrandedFollowersAcross(bot, step.landX, step.landY, step.landZ, step.landFacing);
                 return StepResult::Done;
             }
 
@@ -1061,9 +1075,22 @@ StepResult DungeonEventExecutor::RunStep(Player* bot, AiObjectContext* context,
                 HopTo(bot, step.x, step.y, step.z);
                 return StepResult::Running;
             }
+            // The player is moving his own character: the crossing waits for him to let go of the keys.
+            if (DcHandsOn::Drives(bot))
+            {
+                prog.stepStartMs = nowMs;
+                prog.progressMs = nowMs;
+                if (!DcRun::Of(context).Throttled(DcThrottle::HandsOnNotice, 60000))
+                    DcStatusPublisher::SendAddonMessage(GET_PLAYERBOT_AI(bot),
+                        "CHAT\tThe group crosses here once you leave the controls alone for " +
+                            std::to_string(DcHandsOn::HANDS_ON_MS / IN_MILLISECONDS) + " seconds.");
+                return StepResult::Running;
+            }
             bot->GetMotionMaster()->Clear();
-            bot->NearTeleportTo(step.landX, step.landY, step.landZ, bot->GetOrientation());
-            PullStrandedFollowersAcross(bot, step.landX, step.landY, step.landZ);
+            bot->NearTeleportTo(step.landX, step.landY, step.landZ,
+                                step.landFacing >= 0.0f ? step.landFacing : bot->GetOrientation());
+            uint32 const taken =
+                PullStrandedFollowersAcross(bot, step.landX, step.landY, step.landZ, step.landFacing);
             // Backstop for whatever combat survived the gate above (a follower
             // flagged by something the leader was not, an add that landed on the
             // teleport tick, or the bounded hold expiring). Everything the party
@@ -1103,11 +1130,9 @@ StepResult DungeonEventExecutor::RunStep(Player* bot, AiObjectContext* context,
                 context->GetValue<std::optional<DungeonBossInfo>>(DcKey::NextDungeonBoss)
                     ->Reset();
             }
-            LOG_DEBUG("playerbots.dungeonclear",
-                      "[dungeon-clear] {} TeleportParty: ({:.1f},{:.1f},{:.1f}) -> "
-                      "landing ({:.1f},{:.1f},{:.1f})",
-                      bot->GetName(), step.x, step.y, step.z,
-                      step.landX, step.landY, step.landZ);
+            LOG_INFO("playerbots.dungeonclear",
+                     "[DC:{}] party drop: {} bots taken along from ({:.1f},{:.1f},{:.1f}) to ({:.1f},{:.1f},{:.1f})",
+                     bot->GetName(), taken, step.x, step.y, step.z, step.landX, step.landY, step.landZ);
             return StepResult::Done;
         }
 
@@ -1322,7 +1347,7 @@ StepResult DungeonEventExecutor::RunStep(Player* bot, AiObjectContext* context,
             }
 
             // 3. Grant the item. A bot never ran Chromie's questline, and on this
-            //    fork her gossip's grant (spell 49591, a spell_dbc row) is the only
+            //    core her gossip's grant (spell 49591, a spell_dbc row) is the only
             //    other source — so the step must not depend on it having landed.
             Item* item = bot->GetItemByEntry(step.itemId);
             if (!item)
@@ -1340,7 +1365,7 @@ StepResult DungeonEventExecutor::RunStep(Player* bot, AiObjectContext* context,
             //    crate that simply never counted. Walking 48-81yd between crates
             //    usually covers the wait; this makes that an optimisation rather
             //    than an assumption.
-            if (step.spellId && bot->HasSpellCooldown(step.spellId))
+            if (step.spellId && DcCooldown::Has(bot, step.spellId, step.itemId))
                 return StepResult::Running;
 
             // The item use (an instant cast here, but never assume) is already in

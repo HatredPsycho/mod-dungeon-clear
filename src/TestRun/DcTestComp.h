@@ -149,6 +149,15 @@ namespace DcTestComp
     // reason BuildComp does: a substitution must not smuggle a death knight
     // into a run the draw itself would never have given one to.
     std::vector<Slot> RolePool(std::string_view role, Roster roster);
+
+    // Classes no draw ever makes a tank, on top of `roster`. Warcraft Reborn
+    // bars the death knight's tank tree (AiPlayerbot.CoaWcrNoTankClasses,
+    // default "6"): its Blood tree reads as damage there, so a drawn "blood
+    // pve" tank would leave the party without one. Set from the conf at load
+    // (empty off Reborn, so every other realm draws exactly as before); class
+    // ids separated by commas, spaces or semicolons.
+    void SetNoTankClasses(std::string_view list);
+    bool NoTankClass(std::uint8_t classId);
 }
 
 #endif  // _PLAYERBOT_DCTESTCOMP_H

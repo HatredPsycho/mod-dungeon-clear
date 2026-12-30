@@ -270,6 +270,9 @@ constexpr uint32 DC_FLAGGED_NO_ENGAGE_GRACE_MS = 5000;
 // to the verdict the branch always gave.
 constexpr uint32 DC_NO_REZZER_QUIET_GRACE_MS = 12000;
 constexpr uint32 DC_NO_REZZER_HOLD_MAX_MS    = 60000;
+// The ceiling when a dead bot can come back from the entrance (RezzerReturn): it
+// comes back once the fight is over, so the survivors get the time to win it.
+constexpr uint32 DC_REZZER_RETURN_HOLD_MAX_MS = 180000;
 
 // --- death loop ------------------------------------------------------------
 // A recovery that keeps losing members as fast as it raises them ends the run
@@ -301,8 +304,8 @@ constexpr uint32 DC_REZ_RAID_STALL_MAX_MS = 240000;
 // where it will never lift and every second of holding is spent under fire.
 constexpr uint32 DC_REZ_BLOCKED_HOLD_MAX_MS = 20000;
 
-// Raid only: the run's owner is dead and the instance has refused every resurrect
-// for this long -> entrance regroup (DcRezDecision, owner branch). Long enough for
+// Raid only: the run's owner is dead, the instance refuses every resurrect and the
+// raid has not fought on for this long -> entrance regroup (DcRezDecision, owner branch). Long enough for
 // the survivors to finish a boss that is still winnable (the block lifts with it),
 // short of the 600 s no-progress watchdog. In an MC bench run, the
 // Reflections of Shazzrah kept the encounter IN_PROGRESS for ten minutes.
@@ -373,6 +376,49 @@ constexpr float DC_ENGAGEMENT_RADIUS = 100.0f;
 // assist is tens of yards, and the failure this bounds was measured at 0.0yd.
 constexpr float DC_LEADER_ASSIST_COLOCATED_RANGE = 5.0f;
 
+// ...and how far that same groupmate has to drift back out before the fallback may
+// walk at them again. Without the gap the threshold is a ping-pong: the flagged
+// member FOLLOWS the tank, so the tank yields at 4.9yd, Advance moves it, the member
+// trails to 5.1yd, the fallback claims the tick at MOVEMENT_COMBAT and walks it back
+// — the two moves cancel and the tank stands still. Live runs alternated `closing
+// on party fight (5.6yd)` / `nearest flagged member is 4.2yd away` until the stuck
+// ladder stalled the run. Wide enough to swallow a follower's trailing lag; a real corner is tens of yards.
+constexpr float DC_LEADER_ASSIST_COLOCATED_RELEASE = 15.0f;
+
+// How long (ms) after its last claimed tick the leader-assist rung still calls the
+// tank's movement its own (DungeonClearMath::LeaderAssistOwnsTheWalk). Renewed every
+// tick it walks, so it only has to outlast the gap between two AI ticks.
+constexpr uint32 DC_LEADER_ASSIST_WALK_MS = 2000;
+
+// A bot fighting further away than PartyMaxSpread calls the tank too, but only when
+// an enemy really is on it (DcLeaderSignal::FarFightTarget), and only this far out.
+// The case it answers had two bots fighting 40-44yd behind a tank that waited at a
+// boss. 60yd covers that with some room and is under nine seconds of running; past
+// it the fight is over, one way or the other, before the tank arrives.
+constexpr float DC_LEADER_ASSIST_FAR_RANGE = 60.0f;
+// The same bound on the way there: near in a straight line can be a whole wing of
+// stairs away on foot.
+constexpr float DC_LEADER_ASSIST_FAR_WALK = 90.0f;
+// A fight further out than that is not always over soon: in Deadmines three bots fought
+// Cookie and his pirates 80yd from a tank that stood unhurt at its camp, for minutes,
+// until they were dead. One that has gone on for this long calls the tank as well, from
+// up to this far and over this long a walk.
+constexpr uint32 DC_LEADER_ASSIST_LONG_CALL_MS = 15000;
+constexpr float DC_LEADER_ASSIST_LONG_CALL_RANGE = DC_ENGAGEMENT_RADIUS;
+constexpr float DC_LEADER_ASSIST_LONG_CALL_WALK = 150.0f;
+// How often "is the way there free?" may be asked, whatever the enemy. It costs a
+// path, a grid search and a few rays, and idle packs move little in half a second.
+constexpr uint32 DC_LEADER_ASSIST_FAR_CHECK_MS = 500;
+// A fight near the tank but out of its sight: up to this walk only a sleeping boss
+// holds the tank back, beyond it any sleeper does.
+constexpr float DC_LEADER_ASSIST_NEAR_SHORT_WALK = 40.0f;
+// A route that ends this close to the enemy leads to it: it stands off the mesh.
+constexpr float DC_LEADER_ASSIST_ROUTE_GAP = 10.0f;
+// How long the tank stands by a fight it may not walk to before the clear goes on,
+// and how long without a refusal before that clock starts again.
+constexpr uint32 DC_LEADER_ASSIST_STAND_MS = 30000;
+constexpr uint32 DC_LEADER_ASSIST_STAND_FORGET_MS = 5000;
+
 // Half-width of the capsule around a NO_STOP route leg within which the pull
 // system stands down (DcNoStopZone). Wide enough to cover a raid's natural
 // spread across the corridor and the wobble of a party that has just fought,
@@ -434,6 +480,13 @@ constexpr float DC_Z_LEVEL_TOLERANCE = 5.0f;
 // Longest the gathered party waits between pulls on HP/mana alone
 // (DungeonClearMath::RestWaitExpired). Drinking from empty takes ~30s.
 constexpr uint32 DC_REST_WAIT_MAX_MS = 120000;
+// The part of it spent on damage dealers' mana alone, with `dc pull fast`.
+constexpr uint32 DC_FAST_DPS_MANA_MS = 5000;
+// Apart for this long, the party starts that wait over once it is back together.
+constexpr uint32 DC_REST_WAIT_APART_MS = 10000;
+// The same stall is announced at most this often: it lifts and comes back while
+// the tank tries its way out.
+constexpr uint32 DC_STALL_SAY_AGAIN_MS = 30000;
 
 // Past this on the Advance loot-yield (its DC_LOOT_YIELD_TIMEOUT_MS, 15s, plus
 // a beat) the strict between-pulls gate stops waiting on the tank's own loot.

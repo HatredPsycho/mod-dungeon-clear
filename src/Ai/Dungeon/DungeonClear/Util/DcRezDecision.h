@@ -83,6 +83,13 @@ namespace DcRezDecision
         return m.isDead && m.corpseUnsafe && !m.drivesRun;
     }
 
+    // One of several dead is up again: the next one gets a whole budget, or the walk
+    // to it is cut short by the time the first one took. A raid has its own clocks.
+    inline bool RestartsClock(std::uint32_t deadBefore, std::uint32_t deadNow, bool raid)
+    {
+        return !raid && deadNow != 0 && deadNow < deadBefore;
+    }
+
     struct Inputs
     {
         bool          enabled = true;         // DungeonClear.PostCombatRez
@@ -90,6 +97,11 @@ namespace DcRezDecision
         std::uint32_t pendingSinceMs = 0;     // recovery clock; 0 = not running
         std::uint32_t timeoutMs = 90000;      // PostCombatRezTimeoutSecs * 1000
         bool          partyEngaged = false;  // freezes the timeout
+        // Raid runs: an expired recovery clock stands down (carry on short-handed)
+        // instead of disabling the run. One body nobody raised in time must not end a
+        // raid that still has most of its members standing; the next fight resets
+        // the clock and the recovery is tried again after it.
+        bool          standDownOnTimeout = false;
 
         // --- raid wipe semantics ---------------------------------------------
         // Fraction of same-map members that must be DEAD (with nobody engaged)
@@ -124,8 +136,9 @@ namespace DcRezDecision
         std::uint32_t blockedSinceMs = 0;    // getMSTime() the block was first seen
         std::uint32_t blockedHoldMaxMs = 0;  // hold this long for it to lift; 0 = don't
         // Raid runs only (0 = off): the run's OWNER (drivesRun) is dead and the block
-        // has lasted this long -> Regroup, even with survivors still fighting. See the
-        // owner branch inside the block below.
+        // has lasted this long -> Regroup, unless more than half still fights. See the
+        // owner branch inside the block below. Its clock is OwnerDownSince's.
+        std::uint32_t ownerDownSinceMs = 0;
         std::uint32_t ownerBlockedRegroupMs = 0;
     };
 
@@ -270,6 +283,80 @@ namespace DcRezDecision
         return pairs;
     }
 
+    // Nobody left standing can resurrect, but one of the dead could: the bot that
+    // comes back from the entrance to do it, as a player would after a release.
+    // Healers first; the run's owner last, since the party follows him wherever he
+    // is. -1: none. Not again within `kReturnAgainMs`: a bot that dies on its way
+    // back does not come back in a loop.
+    constexpr std::uint32_t kReturnAgainMs = 180000;
+
+    inline int PickReturner(std::vector<Member> const& members, std::uint32_t nowMs, std::uint32_t lastReturnMs)
+    {
+        if (lastReturnMs != 0 && nowMs - lastReturnMs < kReturnAgainMs)
+            return -1;
+        int best = -1, bestRank = 0;
+        for (std::size_t i = 0; i < members.size(); ++i)
+        {
+            Member const& m = members[i];
+            if (!m.isDead || !m.canRezClass || !m.isBot)
+                continue;
+            int const rank = m.drivesRun ? 1 : m.isHealerRole ? 3 : 2;
+            if (rank > bestRank)
+            {
+                best = static_cast<int>(i);
+                bestRank = rank;
+            }
+        }
+        return best;
+    }
+
+    // Someone still stands and none of them can resurrect: the only case where a
+    // dead bot evaluates the run, when it has no living bot to do it. With nobody
+    // standing, or a player who can raise them, it stays silent and the run waits.
+    inline bool LeftWithoutRezzer(std::vector<Member> const& members)
+    {
+        bool standing = false;
+        for (Member const& m : members)
+        {
+            if (m.isDead)
+                continue;
+            if (m.canRezClass)
+                return false;
+            standing = true;
+        }
+        return standing;
+    }
+
+    // When the ceiling on the no-rezzer hold starts counting. A dead bot speaks for
+    // the run while a player fights on alone, and that fight has no length limit: the
+    // clock restarts for as long as it lasts, so the ceiling only ends a combat flag
+    // left behind by a fight that is over. A living bot keeps the ceiling as it is.
+    inline std::uint32_t HoldSince(std::uint32_t sinceMs, std::uint32_t nowMs, bool driverDead, bool partyEngaged)
+    {
+        return sinceMs != 0 && driverDead && partyEngaged ? nowMs : sinceMs;
+    }
+
+    // More than half of the raid is alive, and somebody still fights.
+    inline bool RaidFightsOn(std::vector<Member> const& members, bool partyEngaged)
+    {
+        std::size_t dead = 0;
+        for (Member const& m : members)
+            if (m.isDead)
+                ++dead;
+        return partyEngaged && dead * 2 < members.size();
+    }
+
+    // Since when a raid whose dead owner nobody may raise has not been fighting on. The
+    // fight restarts the clock: Arlokk is out of reach for most of a minute at a time,
+    // and one tick with nobody to fight is not the end of it.
+    inline std::uint32_t OwnerDownSince(std::uint32_t sinceMs, std::uint32_t nowMs, bool ownerDownAndBlocked,
+                                        bool raidFightsOn)
+    {
+        if (!ownerDownAndBlocked || raidFightsOn)
+            return 0;
+        return sinceMs ? sinceMs : nowMs ? nowMs : 1;
+    }
+
     // The verdict. Empty roster / no deaths -> None. See the header comment
     // for the election and timeout rules.
     inline Result Decide(Inputs const& in, std::vector<Member> const& members)
@@ -361,9 +448,11 @@ namespace DcRezDecision
             // it as the wipe it is: the entrance regroup revives everyone and the run
             // continues. Owner-only and raid-only: a five-man keeps the short-handed
             // carry-on, and a dead DPS never ends a raid fight.
-            if (in.regroupOnWipe && in.ownerBlockedRegroupMs != 0 && in.blockedSinceMs != 0 &&
-                in.nowMs >= in.blockedSinceMs &&
-                (in.nowMs - in.blockedSinceMs) >= in.ownerBlockedRegroupMs)
+            // Nor does his death while more than half of the raid still fights: in
+            // Zul'Gurub, 18 of 20 were taken off High Priestess Arlokk that way.
+            if (!RaidFightsOn(members, in.partyEngaged) && in.regroupOnWipe &&
+                in.ownerBlockedRegroupMs != 0 && in.ownerDownSinceMs != 0 && in.nowMs >= in.ownerDownSinceMs &&
+                (in.nowMs - in.ownerDownSinceMs) >= in.ownerBlockedRegroupMs)
             {
                 for (Member const& m : members)
                 {
@@ -507,6 +596,13 @@ namespace DcRezDecision
         if (!in.partyEngaged && in.pendingSinceMs != 0 && in.timeoutMs != 0 &&
             in.nowMs - in.pendingSinceMs >= in.timeoutMs)
         {
+            if (in.standDownOnTimeout)
+            {
+                r.outcome = Outcome::None;
+                r.reason = Reason::StalledStandDown;
+                r.rezzerIdx = -1;
+                return r;
+            }
             r.outcome = Outcome::Disable;
             r.reason = Reason::TimedOut;
             return r;

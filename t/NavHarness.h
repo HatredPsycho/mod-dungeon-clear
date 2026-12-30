@@ -44,6 +44,7 @@ namespace DcNavHarness
         bool  built          = false;  // a mesh was present and the query ran
         bool  reachable      = false;
         bool  corridorComplete = false;  // route's last poly == target poly
+        bool  meshCut        = false;  // the mesh does not join start and target
         bool  startFarFromPoly = false;
         uint32_t pointCount   = 0;
         float routeLength2d  = 0.0f;   // summed 2D segment length of the polyline

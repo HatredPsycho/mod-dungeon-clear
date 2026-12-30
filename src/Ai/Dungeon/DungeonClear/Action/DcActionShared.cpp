@@ -5,9 +5,11 @@
 
 #include "DungeonClearActions.h"
 #include "Ai/Dungeon/DungeonClear/Data/HealLeashRegistry.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcBossOrdering.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcHazard.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRealRunTracker.h"
+#include "Ai/Dungeon/DungeonClear/Value/NextDungeonBossValue.h"
 #include "TestRun/DcTestRunManager.h"
 
 #include <algorithm>
@@ -279,6 +281,7 @@ namespace DcActionShared
         // in lockstep. See DcRunState. The pull preference/bool + daze revoke below
         // are deliberately separate (their pre-run lifetime differs).
         DcRun::Of(ctx).Reset();
+        DcRun::Of(ctx).keptInstance = 0;  // the death bailout sets it after this
         if (bot)
         {
             DcStatusPublisher::UnmarkActiveTank(bot->GetGUID());
@@ -340,11 +343,11 @@ namespace DcActionShared
             if (Group* group = bot->GetGroup())
                 for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
                     if (Player* member = ref->GetSource(); member && member != bot &&
-                                                           member->GetMapId() == bot->GetMapId())
+                                                           member->FindMap() == bot->FindMap())
                         unboost(member);
         }
         DcStatusPublisher::SendAddonMessage(botAI, "CHAT\t" + reason);
-        botAI->DoSpecificAction("dc status", Event(), true);
+        RefreshStatus(botAI);
 
         // Run-end observer for the `.dc test` harness — cheap GUID compare,
         // no-op unless this leader is the monitored test run's tank.
@@ -356,18 +359,28 @@ namespace DcActionShared
     // to fire, and that `dc status` can report. Announces the reason in party
     // chat the first time it changes — repeats are suppressed until either
     // the reason text changes or `dc skip`/`dc on`/`dc off` clears it.
-    void StallDungeonClear(PlayerbotAI* botAI, std::string const& reason)
+    void StallDungeonClear(PlayerbotAI* botAI, std::string const& reason, StallExit exit)
     {
         AiObjectContext* ctx = botAI->GetAiObjectContext();
+        DcRun::Of(ctx).stallCanMoveOn = exit == StallExit::NextBoss;
         ctx->GetValue<std::string&>(DcKey::StallReason)->Get() = reason;
         ctx->GetValue<DcApproachState&>(DcKey::ApproachState)->Get().doorOwnsStallReason = false;
 
         std::string& lastSaid = ctx->GetValue<std::string&>(DcKey::LastSaidReason)->Get();
+        std::string about = reason;
+        if (exit == StallExit::NextBoss)
+            if (std::optional<DungeonBossInfo> const next =
+                    ctx->GetValue<std::optional<DungeonBossInfo>>(DcKey::NextDungeonBoss)->Get())
+                about = "boss " + std::to_string(next->entry);
+        if (DcBlockNotice::IsNews(DcRun::Of(ctx).stallsSaid, about, getMSTime(), DC_STALL_SAY_AGAIN_MS))
+        {
+            LOG_INFO("playerbots.dungeonclear", "[DC:{}] stalled: {}", botAI->GetBot()->GetName(), reason);
+            DcStatusPublisher::SendAddonMessage(botAI, "CHAT\t" + reason);
+        }
         if (lastSaid != reason)
         {
             lastSaid = reason;
-            DcStatusPublisher::SendAddonMessage(botAI, "CHAT\t" + reason);
-            botAI->DoSpecificAction("dc status", Event(), true);
+            RefreshStatus(botAI);
         }
     }
 
@@ -379,6 +392,63 @@ namespace DcActionShared
             ->GetValue<DcApproachState&>(DcKey::ApproachState)
             ->Get()
             .doorOwnsStallReason = true;
+    }
+
+
+    void RefreshStatus(PlayerbotAI* botAI)
+    {
+        botAI->DoSpecificAction("dc status", Event("dc", "refresh"), true);
+    }
+
+
+    void SkipBoss(PlayerbotAI* botAI, DungeonBossInfo const& current)
+    {
+        AiObjectContext* context = botAI->GetAiObjectContext();
+        std::unordered_set<uint32>& skipped =
+            context->GetValue<std::unordered_set<uint32>&>(DcKey::Skipped)->Get();
+        skipped.insert(current.entry);
+        DcRun::Of(context).givenUp.erase(current.entry);  // back in by DcBlockWatch when it is the one who asks
+
+        // New target gets a clean slate (abort any in-flight pull on the old target).
+        context->GetValue<DcPullContext&>(DcKey::PullContext)->Get().Reset();
+        DcRun::Of(context).selectedBossEntry = 0u;
+        // New target gets a clean approach FSM: counters, latches, loot-yield anchor,
+        // position sentinel + committed boss, and the long-path cache (so the next
+        // Advance tick rebuilds the route for the new target) all reset in lockstep.
+        context->GetValue<DcApproachState&>(DcKey::ApproachState)->Get().Reset();
+        context->GetValue<std::string&>(DcKey::StallReason)->Get().clear();
+        context->GetValue<std::string&>(DcKey::LastSaidReason)->Get().clear();
+        context->GetValue<ObjectGuid>(DcKey::FallbackTarget)->Set(ObjectGuid::Empty);
+        context->GetValue<ObjectGuid>(DcKey::EngageTrashTarget)->Set(ObjectGuid::Empty);
+        context->GetValue<uint32>(DcKey::CurrentHop)->Set(0u);
+        context->GetValue<ChunkedPathfinder::Result&>(DcKey::LongPath)->Reset();
+        context->GetValue<DungeonFollowerState&>(DcKey::FollowerState)->Get() = DungeonFollowerState{};
+
+        // Force the cached next-boss value to recompute on next call.
+        context->GetValue<std::optional<DungeonBossInfo>>(DcKey::NextDungeonBoss)->Reset();
+        std::optional<DungeonBossInfo> const after =
+            context->GetValue<std::optional<DungeonBossInfo>>(DcKey::NextDungeonBoss)->Get();
+
+        if (after.has_value())
+        {
+            DcStatusPublisher::SendAddonMessage(botAI, "CHAT\tSkipped " + current.name + ". Heading to " + after->name +
+                                                           ".");
+            if (DcBossOrdering::StrengthensHakkar(current.entry))
+                for (DungeonBossInfo const& left : NextDungeonBossValue::Remaining(botAI->GetBot(), context))
+                    if (left.entry == DcBossOrdering::HAKKAR)
+                        DcStatusPublisher::SendAddonMessage(botAI, "CHAT\tHakkar is stronger while " + current.name +
+                                                                       " lives. Say 'dc go <boss>' to go back.");
+        }
+        else
+        {
+            DcStatusPublisher::SendAddonMessage(botAI, "CHAT\tSkipped " + current.name +
+                                                           ". No bosses left \xe2\x80\x94 disabling.");
+            DcRun::Of(context).enabled = false;
+            DcStatusPublisher::UnmarkActiveTank(botAI->GetBot()->GetGUID());
+        }
+
+        // Trigger instant status addon message update
+        RefreshStatus(botAI);
     }
 
 
@@ -451,10 +521,19 @@ namespace DcActionShared
         if (path.reachable && path.complete && !path.startFarFromPoly && appr.engageWalkTarget.IsEmpty() &&
             !bot->GetVehicle() && !bot->IsFalling())
         {
+            if (appr.lastRoutableMap != bot->GetMapId())
+                appr.routableTrail.clear();
             appr.lastRoutableFrom = bot->GetPosition();
             appr.lastRoutableMap = bot->GetMapId();
             appr.hasRoutableFrom = true;
+            DcCutMesh::Remember(appr.routableTrail, appr.lastRoutableFrom);
         }
+
+        // How long the route has been cut (TryCutMeshReturn).
+        if (!path.meshCut)
+            appr.meshCutSinceMs = 0;
+        else if (appr.meshCutSinceMs == 0)
+            appr.meshCutSinceMs = std::max<uint32>(now, 1);
 
         // SEED the follower rather than flatly resetting it. For a route built
         // from the bot's own position the two are identical (SeedCursor early-
@@ -562,6 +641,7 @@ namespace DcActionShared
                     // thread WITHOUT redoing the heavy A* we already offloaded.
                     built = StridedPathfinder::Build(bot, target.mapId, target.entry,
                                                      target.x, target.y, target.z, 16, /*skipLongRange*/ true);
+                    built.meshCut = raw.meshCut;
                 }
                 // Stamp the retarget baseline from the coords the route was BUILT
                 // toward (raw.tx/ty/tz), not target's possibly-drifted live coords,
@@ -726,6 +806,26 @@ namespace DcActionShared
 
     // See the header for why a rung whose destination is the ROUTE has to re-ask
     // this after its own trigger already answered it.
+    bool DoorOfferHoldsTheTank(Player* bot, AiObjectContext* ctx)
+    {
+        DcDoorOffer const& offer = DcRun::Of(ctx).doorOffer;
+        if (!offer.door || !bot->FindMap())
+            return false;
+        GameObject* const door = bot->GetMap()->GetGameObject(ObjectGuid(offer.door));
+        return offer.HoldsTheTank(DcEngageGeometry::IsDoorClosed(door), getMSTime());
+    }
+
+    bool OfferedDoorStillBlocks(Player* bot, AiObjectContext* ctx)
+    {
+        DcDoorOffer const& offer = DcRun::Of(ctx).doorOffer;
+        if (!offer.door || !bot->FindMap())
+            return false;
+        std::optional<DungeonBossInfo> const next =
+            ctx->GetValue<std::optional<DungeonBossInfo>>(DcKey::NextDungeonBoss)->Get();
+        GameObject* const door = bot->GetMap()->GetGameObject(ObjectGuid(offer.door));
+        return next && offer.StillBlocks(DcEngageGeometry::IsDoorClosed(door), getMSTime(), next->entry);
+    }
+
     bool PullOwnsTheTank(Player* bot, AiObjectContext* ctx, char const* rung)
     {
         if (!bot || !ctx)
@@ -770,6 +870,7 @@ bool DcMovementAction::DcMoveTo(uint32 mapId, float x, float y, float z, bool id
                                 bool normal_only, bool exact_waypoint, MovementPriority priority,
                                 bool lessDelay, bool backwards, bool ignoreEnemyTargets)
 {
+    lastRefusal = nullptr;
     if (!DcMovement::DcMovementAllowed(botAI))
         return false;
     DcMovement::ResolveEscortConflict(bot);
@@ -856,6 +957,7 @@ bool DcMovementAction::DcMoveTo(uint32 mapId, float x, float y, float z, bool id
         else
             why = "no route / other — stock found no path it would walk to this "
                   "destination, and DC no longer overrides that";
+        lastRefusal = why;
         // Report the z actually attempted (post-snap) plus the raw request, so a
         // destination the snap moved is still traceable back to its caller.
         DC_PULL_TRACE("[DC:{}] move REFUSED and not moving -> {} (dest {:.1f},{:.1f},{:.1f} "

@@ -8,6 +8,7 @@
 #if !DC_MODULE_OWNS_BREATH_GUARD
 
 #include "Ai/Dungeon/DungeonClear/Util/DcLeaderSignal.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcPlayerbotCompat.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 
 #include "Group.h"
@@ -53,7 +54,7 @@ namespace DcBreathGuard
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
             if (Player* member = ref->GetSource();
                 member && member != bot && member->IsInWorld() && member->IsAlive() &&
-                member->GetMapId() == bot->GetMapId() && member->IsUnderWater())
+                member->FindMap() == bot->FindMap() && member->IsUnderWater())
                 return true;
         return false;
     }
@@ -62,7 +63,8 @@ namespace DcBreathGuard
     {
         for (auto const& [guid, player] : ObjectAccessor::GetPlayers())
         {
-            if (!player || !player->IsInWorld() || !player->IsAlive() || !GET_PLAYERBOT_AI(player))
+            if (!player || !player->IsInWorld() || !player->IsAlive() ||
+                DcPlayerbotCompat::IsHumanControlled(player))
                 continue;
             Map* map = player->GetMap();
             if (!map || !map->IsDungeon())
@@ -94,7 +96,7 @@ namespace DcBreathGuard
             ms = 0;
 
             Position dest;
-            if (leader != player && leader->IsInWorld() && leader->GetMapId() == player->GetMapId() &&
+            if (leader != player && leader->IsInWorld() && leader->FindMap() == player->FindMap() &&
                 !leader->IsUnderWater())
                 dest = leader->GetPosition();
             else if (auto itr = g_lastDryLeaderPos.find(leader->GetGUID()); itr != g_lastDryLeaderPos.end())

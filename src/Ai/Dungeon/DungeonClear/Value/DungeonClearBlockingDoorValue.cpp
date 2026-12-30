@@ -20,6 +20,7 @@
 #include "ModelIgnoreFlags.h"
 #include "Player.h"
 #include "SharedDefines.h"
+#include "Ai/Dungeon/DungeonClear/Action/DcActionShared.h"
 #include "Ai/Dungeon/DungeonClear/Data/DcEventDoorRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Data/DungeonBossInfo.h"
 #include "Ai/Dungeon/DungeonClear/Util/ChunkedPathfinder.h"
@@ -143,6 +144,13 @@ ObjectGuid DungeonClearBlockingDoorValue::Calculate()
     Map* map = bot->GetMap();
     if (!map)
         return ObjectGuid::Empty;
+
+    // The door it stands at and offered to open, before anything the route says.
+    if (DcActionShared::OfferedDoorStillBlocks(bot, context))
+    {
+        _lastFlagged = ObjectGuid(DcRun::Of(context).doorOffer.door);
+        return _lastFlagged;
+    }
 
     ChunkedPathfinder::Result const& path =
         AI_VALUE(ChunkedPathfinder::Result&, DcKey::LongPath);

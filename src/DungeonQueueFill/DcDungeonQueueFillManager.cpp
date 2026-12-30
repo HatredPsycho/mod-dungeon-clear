@@ -385,7 +385,7 @@ void DcDungeonQueueFillManager::OnPlayerLogout(Player* player)
     ForgetDeferred(player->GetGUID());
     for (auto const& job : _jobs)
         if (job->PlayerGuid() == player->GetGUID())
-            job->Release("player logged out");
+            job->OnPlayerLogout();
 }
 
 void DcDungeonQueueFillManager::Tick(std::uint32_t diff)

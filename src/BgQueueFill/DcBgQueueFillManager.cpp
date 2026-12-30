@@ -23,6 +23,7 @@
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
+#include "RandomPlayerbotMgr.h"
 
 #include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
 #include "BgQueueFill/DcBgQueueFillJob.h"
@@ -406,6 +407,13 @@ void DcBgQueueFillManager::TickOrphans(std::uint32_t diff)
         if (!bot->IsInWorld() || bot->IsBeingTeleported() || InLiveMatchWithRealPlayer(bot))
         {
             ++it;
+            continue;
+        }
+        // Not filed with the masterless bots: still being so, or a player's own by
+        // now (addclass draws from the same reserve), which is left alone.
+        if (!sRandomPlayerbotMgr.GetPlayerBot(it->guid))
+        {
+            it = it->ageMs >= kOrphanLoginWaitMs ? _orphans.erase(it) : it + 1;
             continue;
         }
 

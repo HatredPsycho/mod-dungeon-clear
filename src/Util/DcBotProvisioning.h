@@ -54,8 +54,17 @@ namespace DcBotProvisioning
     // `quality` and `gearScoreLimit` are the resolved ceiling (0 on either =
     // inherit the Playerbots.AutoGear* server settings, which is what the
     // factory itself does with a 0).
+    //
+    // `trace`, when set, is the tag of a queue fill: each step (start, strip,
+    // randomize, spec) then logs GearTrace under it.
     void Roll(Player* bot, std::uint32_t level, std::uint32_t quality,
-              std::uint32_t gearScoreLimit, int specNo);
+              std::uint32_t gearScoreLimit, int specNo, std::string const* trace = nullptr);
+
+    // One line on what a bot wears, for the queue fill's gear trace: level,
+    // pieces worn and their mean item level, the main hand, the armour skills
+    // (cloth, leather, mail, plate, shield), its role, whether the factory
+    // treats it as self-found (it then makes no gear), and gear in its bags.
+    std::string GearTrace(Player* bot);
 }
 
 #endif  // _PLAYERBOT_DCBOTPROVISIONING_H

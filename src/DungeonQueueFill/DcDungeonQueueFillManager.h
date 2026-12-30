@@ -56,7 +56,7 @@ public:
     // The core's punishment for not answering is severe and lands on the whole
     // party: after LFG_TIME_PROPOSAL (40s) RemoveProposal marks every PENDING
     // member DENY, removes them from the queue and stamps each with a 150s
-    // cooldown. Observed live — all four of Benjy's bots sat out a proposal
+    // cooldown. Observed live — all four bots of a fill sat out a proposal
     // and came back wearing spell 71328, and the fill died as "the proposal
     // failed twice" having never had a chance.
     //

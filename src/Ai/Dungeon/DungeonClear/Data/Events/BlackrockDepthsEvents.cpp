@@ -12,6 +12,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -25,6 +26,7 @@
 #include "Item.h"
 #include "Log.h"
 #include "LootMgr.h"
+#include "Map.h"
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
@@ -39,6 +41,7 @@
 #include "Ai/Dungeon/DungeonClear/DcValueKeys.h"
 #include "Ai/Dungeon/DungeonClear/Overrides/ObjectiveHookRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcBagRoom.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcPlayerbotCompat.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcStatusPublisher.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTargeting.h"
@@ -465,6 +468,44 @@ namespace
     // reopens the entrance and drops the state to NOT_STARTED. A garrison on a
     // `>= DONE` gate would then hold an empty tomb until it timed out.
 
+    // The core's markers on a finished dungeon (CoADungeonCompletion.cpp): one on
+    // the map, one on each player, the clock of its last blow.
+    std::string const CORE_COMPLETED_MAP_KEY = "CoADungeonCompleted";
+    std::string const CORE_COMPLETED_PLAYER_KEY = "CoADungeonCompletedCombat";
+    // Ours, on the map: the flag was looked for once in this instance.
+    std::string const TOMB_FLAG_CHECKED_KEY = "DcTombFlagChecked";
+
+    // CoA flags the whole map as a completed dungeon when a Dungeon Finder entry
+    // ends on it: the Ring of Law for the Detention Block, Argelmach for his own.
+    // From then on the core ends the combat of any player who has traded no damage
+    // for 3s. The ghosts run 80yd to the party: the first one lost his fight on the
+    // way, and the tomb reset 15s later, forever. The dungeon is not over: drop the
+    // flag right before the challenge, or as soon as a player has started it.
+    // The Emperor's death sets it again. Nothing else reads it: the Dungeon Finder
+    // reward and the loot are settled elsewhere.
+    void DropCompletedDungeonFlag(Player* bot)
+    {
+        Map* const map = bot->GetMap();
+        Group* const group = bot->GetGroup();
+        bool const dropped = map->CustomData.Erase(CORE_COMPLETED_MAP_KEY);
+        // The first challenge of a run always finds the flag, after the Ring of Law
+        // or Argelmach: none there means that the core renamed its key.
+        bool const first = !map->CustomData.Get<DataMap::Base>(TOMB_FLAG_CHECKED_KEY);
+        if (first)
+            map->CustomData.Set(TOMB_FLAG_CHECKED_KEY, new DataMap::Base());
+        if (!dropped && first)
+            LOG_INFO("playerbots.dungeonclear",
+                     "[DC:{}] Tomb of the Seven — completed-dungeon flag not set on this map", bot->GetName());
+        if (!dropped || !group)
+            return;
+        // A player in combat right now would keep its own clock.
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+            if (Player* member = ref->GetSource(); member && member->FindMap() == map)
+                member->CustomData.Erase(CORE_COMPLETED_PLAYER_KEY);
+        LOG_INFO("playerbots.dungeonclear", "[DC:{}] Tomb of the Seven — completed-dungeon flag dropped",
+                 bot->GetName());
+    }
+
     // --- TombMuster (hook 51) ----------------------------------------------
     // Running until every living party member stands within TOMB_MUSTER_RADIUS of
     // the garrison, on the tomb's floors — i.e. INSIDE when the gossip seals the
@@ -479,6 +520,8 @@ namespace
         if (!inst)
             return ObjectiveArriveResult::Running;
         uint32 const state = inst->GetData(TYPE_TOMB_OF_SEVEN);
+        if (state == STATE_IN_PROGRESS)  // a player took the challenge himself
+            DropCompletedDungeonFlag(bot);
         if (state == STATE_IN_PROGRESS || state == STATE_DONE)
             return ObjectiveArriveResult::Done;
 
@@ -490,7 +533,7 @@ namespace
         {
             Player* member = ref->GetSource();
             if (!member || !member->IsInWorld() || !member->IsAlive() ||
-                member->GetMapId() != bot->GetMapId())
+                member->FindMap() != bot->FindMap())
                 continue;
             bool const inside =
                 member->GetExactDist2d(TOMB_HOLD_X, TOMB_HOLD_Y) <= TOMB_MUSTER_RADIUS &&
@@ -504,6 +547,7 @@ namespace
                          member->GetExactDist2d(TOMB_HOLD_X, TOMB_HOLD_Y));
             return ObjectiveArriveResult::Running;
         }
+        DropCompletedDungeonFlag(bot);
         return ObjectiveArriveResult::Done;
     }
 
@@ -534,7 +578,8 @@ namespace
     // doors to Magmus. Torches (11885: one per Flame Keeper, 100%; 300s in the
     // bags; spent on use) come only from the Shadowforge Flame Keepers of pool
     // 1550 — two alive at a time over four points, 300s respawn — in a room of
-    // 232 Anvilrage Reservists that each come back a minute after they die.
+    // 232 Anvilrage Reservists. In the original data (spawntimesecs 0) each came
+    // back a minute after it died; the CoA data now keeps them dead for 7200s.
     //
     // GameObject::Use() has no lock check, so a server-side click would light a
     // brazier with no torch and erase the whole challenge. The hooks below play
@@ -546,7 +591,7 @@ namespace
     // hunt (a KillCreature gate: Running while ANY keeper is alive in 160yd)
     // already kills both live keepers. What used to lose the second torch was
     // when and where it was looked for: only out of combat — which, among 232
-    // Reservists on a 60s respawn, can be a minute after the kill — and only
+    // Reservists (on a 60s respawn then), can be a minute after the kill — and only
     // within 40yd of wherever the fights had left the tank. All six logged runs
     // of 2026-10-18 banked ONE torch from the south hunt and then waited 2-5
     // minutes at the north brazier for pool 1550 to respawn a keeper (two runs
@@ -594,7 +639,7 @@ namespace
         {
             Player* member = ref->GetSource();
             if (member && member->IsInWorld() && member->IsAlive() &&
-                member->GetMapId() == bot->GetMapId())
+                member->FindMap() == bot->FindMap())
                 fn(member);
         }
     }
@@ -694,6 +739,9 @@ namespace
         ForEachLivingMember(bot, [&](Player* m)
         {
             if (!m->IsWithinDistInMap(corpse, BRD_TORCH_LOOT_REACH))
+                return;
+            // Never into a player's bags, but the tank's own when he runs it as a bot.
+            if (m != bot && DcPlayerbotCompat::IsHumanControlled(m))
                 return;
             bool const room = DcBagRoom::HasRoomFor(m, ITEM_SHADOWFORGE_TORCH);
             if (!looter || (room && !looterHasRoom) || (room == looterHasRoom && m == bot))
@@ -834,9 +882,19 @@ namespace
         std::vector<HeldTorch> const torches = PartyTorches(bot);
         HeldTorch const* oldest = nullptr;
         HeldTorch const* oldestInReach = nullptr;
+        // A player who carries a torch is neither walked nor teleported: his counts once he stands at the brazier, and
+        // is waited for only when no bot has one.
+        auto const theirs = [bot](HeldTorch const& t)
+        {
+            return t.holder != bot && DcPlayerbotCompat::IsHumanControlled(t.holder);
+        };
         for (HeldTorch const& t : torches)
         {
-            if (!oldest || t.leftMs < oldest->leftMs)
+            bool const reachable = !theirs(t) || t.holder->IsWithinDistInMap(brazier, BRD_BRAZIER_REACH);
+            bool const oldestReachable =
+                oldest && (!theirs(*oldest) || oldest->holder->IsWithinDistInMap(brazier, BRD_BRAZIER_REACH));
+            if (!oldest || (reachable && !oldestReachable) ||
+                (reachable == oldestReachable && t.leftMs < oldest->leftMs))
                 oldest = &t;
             if (t.holder->IsWithinDistInMap(brazier, BRD_BRAZIER_REACH) &&
                 (!oldestInReach || t.leftMs < oldestInReach->leftMs))
@@ -891,7 +949,7 @@ namespace
                                                       FORCED_MOVEMENT_NONE, 0.0f, 0.0f,
                                                       /*generatePath*/ true, false);
                 }
-                bool const fetch = holder != bot &&
+                bool const fetch = holder != bot && !theirs(*oldest) &&
                                    getMSTimeDiff(prog.stepStartMs, getMSTime()) >= BRD_TORCH_FETCH_MS &&
                                    tankInReach;
                 if (fetch)
@@ -905,7 +963,7 @@ namespace
                     holder->NearTeleportTo(bot->GetPositionX(), bot->GetPositionY(),
                                            bot->GetPositionZ(), bot->GetOrientation());
                 }
-                else
+                else if (!theirs(*oldest))
                     holder->GetMotionMaster()->MovePoint(0, brazier->GetPositionX(),
                                                          brazier->GetPositionY(), brazier->GetPositionZ(),
                                                          FORCED_MOVEMENT_NONE, 0.0f, 0.0f,
@@ -1297,8 +1355,8 @@ void RegisterBlackrockDepthsEvents(std::vector<DungeonEvent>& out)
             .Build());
 
     // --- THE LYCEUM, two ANCHORED brazier events ahead of Magmus (index 17) ---
-    // The room is a PUSH, not a clear: its Reservists come back a minute after
-    // they die (never-target, boxed to the room — DcNeverTargetRegistry), so
+    // The room is a PUSH, not a clear: 232 Reservists, on a one-minute respawn in
+    // the original data (never-target, boxed to the room — DcNeverTargetRegistry), so
     // nothing here waits for an empty room. Each event hunts the live Flame
     // Keepers, takes their torches, and spends one on its brazier:
     //   0. a MoveTo on the anchor itself, radius LYCEUM_KEEPER_SCAN (see below)
@@ -1517,16 +1575,18 @@ void RegisterBlackrockDepthsRoster(std::vector<BossRosterPatch>& t)
             { 9502, 13 },  // Phalanx
             // --- the Upper City on its normal-difficulty slots, everywhere ---
             // On the CoA heroic/mythic runs BossSpawnIndex comes out of another
-            // encounter set: no Hurley, Phalanx, Ribbly, Plugger or The Seven,
-            // and a short Upper City list on bits 0-4 (Flamelash 1, Magmus 3,
-            // Thaurissan 4: DungeonEncounter rows 36050-36054, difficulty 2).
+            // encounter set: no Hurley, Phalanx, Ribbly or Plugger, and on a
+            // server without the Mythic encounter update a short Upper City list
+            // on bits 0-4 (Flamelash 1, Magmus 3, Thaurissan 4: DungeonEncounter
+            // rows 36050-36054, difficulty 2) shared with Prison bosses, see
+            // DcBossDone.h. With it they have their normal bits, 15 to 18.
             // Ordered by those bits, the re-added Plugger (no bit to inherit:
             // key 0) and Flamelash (1) came FIRST, before the Shadowforge Lock
             // and the whole bar, so the tank walked to Plugger's camp past a
             // Bar Door nobody had opened: every "a closed door is blocking the
-            // path" pause on the Bar Door in the NUC runs of 25/10 (all "below
+            // path" pause on the Bar Door in the test runs (all "below
             // the heroic queue's 350 PvE power", 13-entry roster starting with
-            // Plugger, e.g. tr-20261025-060601-462), Rocknot's ale run never
+            // Plugger), Rocknot's ale run never
             // reached.
             // Pin every Upper City boss to its normal slot so the travel order
             // is the same in every difficulty; the kill bits stay whatever the

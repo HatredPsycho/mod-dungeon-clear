@@ -157,7 +157,7 @@ namespace
         if (!leader || !st.razorRunnerGuid)
             return nullptr;
         Player* p = ObjectAccessor::FindPlayer(st.razorRunnerGuid);
-        if (!p || p->GetMapId() != leader->GetMapId())
+        if (!p || p->FindMap() != leader->FindMap())
             return nullptr;
         return p;
     }
@@ -186,7 +186,7 @@ namespace
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* p = ref->GetSource();
-            if (!p || p->GetMapId() != leader->GetMapId())
+            if (!p || p->FindMap() != leader->FindMap())
                 continue;
 
             DcRazorgore::RunnerCandidate c;
@@ -370,7 +370,7 @@ static ObjectiveArriveResult DriveRazorgoreOrb(Player* bot, AiObjectContext* con
         if (charmer.IsPlayer() && charmer != st.razorRunnerGuid)
         {
             Player* holder = ObjectAccessor::FindPlayer(charmer);
-            if (holder && GET_PLAYERBOT_AI(holder) && holder->GetMapId() == bot->GetMapId())
+            if (holder && GET_PLAYERBOT_AI(holder) && holder->FindMap() == bot->FindMap())
             {
                 LOG_INFO("playerbots.dungeonclear",
                          "DungeonClear: Razorgore — adopting {} as the orb runner "
@@ -753,7 +753,7 @@ namespace
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* member = ref->GetSource();
-            if (!member || !member->IsAlive() || member->GetMapId() != bot->GetMapId())
+            if (!member || !member->IsAlive() || member->FindMap() != bot->FindMap())
                 continue;
 
             bool const isBot = GET_PLAYERBOT_AI(member) != nullptr;

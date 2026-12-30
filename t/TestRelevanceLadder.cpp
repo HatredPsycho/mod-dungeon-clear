@@ -236,6 +236,24 @@ TEST(DungeonClearRelevanceTest, TheIronHallHopOutranksEveryMoverThatParksInTheFi
     EXPECT_LT(DcRel::IronHallSafeSpot, DcRel::Chat);
 }
 
+// Road to De Other Side's Chimeric Embryo: the walk inside the poison circle has
+// to beat every mover that can leave a bot in the waves' band, and stay under the
+// camp owners and the terminal rungs.
+TEST(DungeonClearRelevanceTest, TheEmbryoWavesWalkOutranksEveryMoverThatLeavesABotInTheBand)
+{
+    EXPECT_GT(DcRel::EmbryoWaves, DcRel::HealReposition);
+    EXPECT_GT(DcRel::EmbryoWaves, DcRel::AssistCampCombat);
+    EXPECT_GT(DcRel::EmbryoWaves, DcRel::RegroupCombat);
+    EXPECT_GT(DcRel::EmbryoWaves, DcRel::FollowTank);
+    EXPECT_GT(DcRel::EmbryoWaves, 40.0f) << "stock reach party member to heal";
+    EXPECT_GT(DcRel::EmbryoWaves, DcRel::IronHallSafeSpot) << "no tie";
+    EXPECT_GT(DcRel::EmbryoWaves, DcRel::HazardVacate);
+    EXPECT_LT(DcRel::EmbryoWaves, DcRel::PullManeuver);
+    EXPECT_LT(DcRel::EmbryoWaves, DcRel::StayAtCamp);
+    EXPECT_LT(DcRel::EmbryoWaves, DcRel::PartyDied);
+    EXPECT_LT(DcRel::EmbryoWaves, DcRel::Chat);
+}
+
 // Blackrock Depths' Lyceum close-up: the walk back to the tank has to beat every
 // mover that holds a member out at range — stock MoveChase / reach, the reach-heal
 // (40), the heal reposition, the DC assist / regroup — and lose to the hazard

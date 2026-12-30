@@ -380,6 +380,51 @@ namespace DungeonClearMath
                                    float maxRange, std::uint32_t refusedSinceMs,
                                    std::uint32_t now, std::uint32_t graceMs);
 
+    // Within melee reach of the boss, yet a bar or a corner hides him (pure). Handing
+    // over to the combat engine here strands the tank: every attack and spell needs
+    // the sight line, and nothing moves a tank that is already in reach. A party
+    // resumed 4yd from Rethilgore stood there for three minutes. True: walk onto him.
+    bool ShouldStepIntoSight(bool melee, bool inLos, float dist, float attackRange);
+
+    // The other half of that refusal (pure): the boss is OUT of sight, so he cannot be
+    // tagged either. The engage waits for a walk, Advance's hold waits for the engage,
+    // and nobody moves (Lord Alexei Barov 28yd away down a stair, party ready, until
+    // the run gave up three minutes later). True once the refusal has lasted `graceMs`
+    // and is still fresh: Advance may walk its own route (BossRouteTurn).
+    bool ShouldLeaveBossHold(bool refusedForThisBoss, bool inLos, std::uint32_t refusedSinceMs,
+                             std::uint32_t refusedLastMs, std::uint32_t now, std::uint32_t graceMs);
+
+    // Whose turn it is then. Each new walk to the boss cuts the route's glide, so the
+    // engage leaves the route TURN_MS before it asks again. SPAN_MS after the first
+    // turn the hold takes over for good: a route that fails too reads as a stall, and
+    // a stall stops the clock that ends the run (DcBossImpasse).
+    struct BossRouteTurn
+    {
+        static constexpr std::uint32_t TURN_MS = 5000;
+        static constexpr std::uint32_t SPAN_MS = 60000;
+        static constexpr std::uint32_t REARM_MS = 300000;
+
+        std::uint32_t firstMs = 0;
+        std::uint32_t turnMs = 0;
+
+        bool Runs(std::uint32_t now) const { return turnMs && now - turnMs < TURN_MS; }
+
+        // Advance asks at its hold. `refused` is ShouldLeaveBossHold's answer.
+        bool Take(bool refused, std::uint32_t now)
+        {
+            if (Runs(now))
+                return true;
+            if (!refused)
+                return false;
+            if (!firstMs || now - firstMs >= REARM_MS)
+                firstMs = now ? now : 1;
+            if (now - firstMs >= SPAN_MS)
+                return false;
+            turnMs = now ? now : 1;
+            return true;
+        }
+    };
+
     // Engage-trash sticky staleness (pure). The sticky pins a walk-in target so the
     // pick does not bounce between two equidistant corridor mobs, and it never
     // releases on distance. But the trigger fires on its OWN fresh pick: once the
@@ -388,11 +433,19 @@ namespace DungeonClearMath
     // sticky, the walk carries that mob out of the band, the trigger drops, Advance
     // climbs back, and it repeats (tr-20260927-201144-5, Karazhan ramp to
     // Terestian: a Mana Feeder 90yd back vs an Arcane Protector patrolling ahead).
-    // Returns true to drop the sticky for the fresh pick: a different fresh pick
-    // exists, the sticky is out of combat, and the sticky is more than `margin`
-    // farther away than the fresh pick.
+    // Returns true to drop the sticky for the fresh pick when a different fresh
+    // pick exists and the sticky is out of combat, and either:
+    //  - the sticky is outside the corridor band the fresh pick came from
+    //    (`stickyInBand` false). Distance cannot see this case: on a ramp the
+    //    sticky can be a mob on the floor below, NEARER than the pack ahead the
+    //    trigger names, so the margin never fires, and each walk-in drags the
+    //    tank down the ramp until the off-line rejoin strikes out. Or
+    //  - the sticky is more than `margin` farther away than the fresh pick (the
+    //    fallback when band membership is unknown: pass `stickyInBand` true).
+    // Two in-band corridor mobs at comparable range keep the sticky: no flip-flop.
     bool ShouldDropTrashSticky(bool haveFresh, bool freshIsSticky, bool stickyInCombat,
-                               float stickyDist, float freshDist, float margin);
+                               bool stickyInBand, float stickyDist, float freshDist,
+                               float margin);
 
     // Orphaned-pull release gate (pure). The effective pull mode can be forced
     // OFF while a pull is still standing — a PERSISTENT anchored event takes the
@@ -698,6 +751,37 @@ namespace DungeonClearMath
         return isCreature && isTrigger;
     }
 
+    // Leader-assist groupmate fallback, with hysteresis (DC_LEADER_ASSIST_COLOCATED_
+    // RELEASE): yield inside `colocated`, and keep yielding out to `release` for the
+    // member the rung last yielded beside. True = yield the tick to the ladder.
+    inline bool LeaderAssistFallbackYields(float memberDist, bool latchedOnMember,
+                                           float colocated, float release)
+    {
+        return memberDist <= colocated || (latchedOnMember && memberDist <= release);
+    }
+
+    // Does the leader-assist rung keep the tick after asking for its walk? The mover
+    // refuses to re-issue a walk already under way, so a refusal does not mean the
+    // tank has stopped: handing the tick down then lets Advance's hold at the boss
+    // halt it every other tick. Only the rung's OWN recent walk counts, and only
+    // while the tank is really moving, so a tank going somewhere else, or one that
+    // cannot move at all, is still left to the ladder.
+    inline bool LeaderAssistOwnsTheWalk(bool moveIssued, bool moving,
+                                        std::uint32_t sinceOwnWalkMs, std::uint32_t windowMs)
+    {
+        return moveIssued || (moving && sinceOwnWalkMs < windowMs);
+    }
+
+    // Would walking a leg wake an idle mob? `closest` is the leg's nearest point to it,
+    // `start` the walker's distance to it before setting off, `reach` its aggro reach.
+    // A walker already inside that reach (the tank holding right at a boss) may walk
+    // away from the mob, never closer to it.
+    inline bool WalkWakesMob(float closest, float start, float reach)
+    {
+        constexpr float kSlack = 1.0f;
+        return closest < (start < reach ? start - kSlack : reach);
+    }
+
     // "Can this follower attack from where it stands?" for the camp-assist handoff,
     // expressed in the SAME metric the stock reach action enforces.
     //
@@ -926,6 +1010,19 @@ namespace DungeonClearMath
         // `now >= sinceMs` guards the unsigned subtraction against a backward clock
         // step / getMSTime wrap, where "no time has elapsed" is the right answer.
         return !(now >= sinceMs && (now - sinceMs) >= timeoutMs);
+    }
+
+    // Call when a pack is on the line, before ShouldKeepAvoidDetour. A new detour
+    // gets a fresh clock only after the line has been free for `quietMs`. The orbit
+    // can clear the line for a moment by stepping aside; Advance then walks the tank
+    // back onto its route, where the same pack is in the way again. Restarted at
+    // every such step, the clock never runs out and the tank paces on the spot.
+    inline void NoteAvoidObstacle(std::uint32_t now, std::uint32_t quietMs,
+                                  std::uint32_t& seenMs, std::uint32_t& sinceMs)
+    {
+        if (seenMs && now >= seenMs && (now - seenMs) >= quietMs)
+            sinceMs = 0;
+        seenMs = now ? now : 1;
     }
 
     // --- chase leash -------------------------------------------------------
@@ -1495,6 +1592,17 @@ namespace DungeonClearMath
     inline bool RestWaitExpired(uint32 since, uint32 now, uint32 maxMs)
     {
         return since != 0 && now - since >= maxMs;
+    }
+
+    // Whose mana the party waits for: the tank's and the healer's always, a damage
+    // dealer's until its shorter wait (`waitMs`, 0 = none) is over.
+    inline bool ManaCounts(bool tank, bool healer, bool dpsMana)
+    {
+        return dpsMana || tank || healer;
+    }
+    inline bool DpsManaWaitOver(uint32 since, uint32 now, uint32 waitMs)
+    {
+        return waitMs != 0 && RestWaitExpired(since, now, waitMs);
     }
 
     // Whether a mid-glide hazard is NEW, latching it if so. One remembered sphere

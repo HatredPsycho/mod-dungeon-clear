@@ -22,7 +22,6 @@
 #include "WorldSession.h"
 
 #include "PlayerbotAI.h"
-#include "PlayerbotGuildMgr.h"
 #include "Playerbots.h"
 #include "RandomPlayerbotMgr.h"
 
@@ -31,6 +30,7 @@
 #include "DungeonQueueFill/DcDungeonQueueFillPlanner.h"
 #include "TestRun/DcTestRunManager.h"
 #include "Util/DcDungeonAccess.h"
+#include "Util/DcPlayerGuilds.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunTravelGuard.h"
 
 // The CoA role switch lives in mod-playerbots (Ai/Class/Coa). A build against
@@ -107,11 +107,8 @@ namespace
             return false;
         if (ObjectAccessor::FindConnectedPlayer(guid))
             return false;
-        // A character in a REAL guild is somebody's, pool membership or not.
-        std::uint32_t const guildId = sCharacterCache->GetCharacterGuildIdByGuid(guid);
-        if (guildId && PlayerbotGuildMgr::instance().IsRealGuild(guildId))
-            return false;
-        return true;
+        // A character in a guild with a player in it is somebody's, pool membership or not.
+        return !DcPlayerGuilds::Has(sCharacterCache->GetCharacterGuildIdByGuid(guid));
     }
 }
 
@@ -227,15 +224,30 @@ namespace DcPoolBots
         return ObjectGuid::Empty;
     }
 
+#if DC_HAS_COA_ROLES
+    static CoaRole CoaRoleFor(std::uint8_t roleMask)
+    {
+        return roleMask == DcDungeonQueueFillPlanner::kRoleTank     ? CoaRole::Tank
+               : roleMask == DcDungeonQueueFillPlanner::kRoleHealer ? CoaRole::Heal
+                                                                    : CoaRole::Dps;
+    }
+#endif
+
+    bool CoaClassPlays(Player* bot, std::uint8_t roleMask)
+    {
+#if DC_HAS_COA_ROLES
+        return bot && CoaCanSwitchRole(bot, CoaRoleFor(roleMask));
+#else
+        (void)bot;
+        (void)roleMask;
+        return false;
+#endif
+    }
+
     bool SwitchCoaRole(Player* bot, std::uint8_t roleMask)
     {
 #if DC_HAS_COA_ROLES
-        if (!bot)
-            return false;
-        CoaRole const role = roleMask == DcDungeonQueueFillPlanner::kRoleTank     ? CoaRole::Tank
-                             : roleMask == DcDungeonQueueFillPlanner::kRoleHealer ? CoaRole::Heal
-                                                                                  : CoaRole::Dps;
-        return CoaCanSwitchRole(bot, role) && CoaSwitchRole(bot, role);
+        return CoaClassPlays(bot, roleMask) && CoaSwitchRole(bot, CoaRoleFor(roleMask));
 #else
         (void)bot;
         (void)roleMask;

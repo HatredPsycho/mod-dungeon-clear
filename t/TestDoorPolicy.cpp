@@ -287,7 +287,7 @@ TEST(DcDoorPolicyTest, SteamvaultAccessPanelsAreNavigationIgnored)
 // The all-bot fallbacks for the Seal of Khaz'Mul (use the Keystone, wait) and
 // Arugal's Lair (start Nandos' attack) live in the door-blocked handler: both
 // doors must keep reaching it as flagged blockers, and must never be force-opened
-// as plain doors (NUC 25/10, tr-20261025-142357-86 / tr-20261025-145829-108).
+// as plain doors.
 TEST(DcDoorPolicyTest, UldamanSealAndArugalsLairReachTheDoorBlockedHandler)
 {
     EXPECT_FALSE(DcEventDoorRegistry::IsNavigationIgnored(124372));  // Seal of Khaz'Mul

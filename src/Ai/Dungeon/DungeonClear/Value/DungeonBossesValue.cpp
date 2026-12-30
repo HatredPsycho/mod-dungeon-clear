@@ -12,8 +12,11 @@
 #include "Player.h"
 #include "Ai/Dungeon/DungeonClear/Data/BossSpawnIndex.h"
 #include "Ai/Dungeon/DungeonClear/Data/DcFactionEntrySwapRegistry.h"
+#include "Ai/Dungeon/DungeonClear/Data/DcRareBosses.h"
 #include "Ai/Dungeon/DungeonClear/Data/DungeonWingRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Overrides/BossRosterRegistry.h"
+#include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcBossDone.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunWing.h"
 #include "Ai/Dungeon/DungeonClear/Util/NavmeshSnap.h"
 #include "Playerbots.h"
@@ -218,6 +221,13 @@ namespace
         std::vector<DungeonBossInfo> roster =
             BossRosterRegistry::Apply(mapId, DcDifficulty::Of(map),
                                       BossSpawnIndex::Get(mapId, map->GetDifficulty()));
+        DcRareBosses::DropUncalled(roster, DcSettings::GetBool(bot, "SummonGrilek"),
+                                   DcSettings::GetBool(bot, "SummonZelemar"));
+        // After the patches: a boss they add takes the number of another.
+        if (uint32 const shared = BossSpawnIndex::SharedNumbers(mapId, map->GetDifficulty()))
+            for (DungeonBossInfo& info : roster)
+                if (info.kind == DungeonAnchorKind::Boss && DcBossDone::Has(shared, info.encounterIndex))
+                    info.sharedIndex = true;
 
         // Per-team faction reclassification (friendly-faction bosses -> flyby
         // objectives) before wing-filtering and snapping.

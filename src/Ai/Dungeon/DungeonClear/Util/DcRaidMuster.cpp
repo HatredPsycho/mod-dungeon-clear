@@ -61,7 +61,7 @@ void IssueRebuffRound(Player* bot)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || !member->IsAlive() || member->GetMapId() != bot->GetMapId())
+        if (!member || !member->IsAlive() || member->FindMap() != bot->FindMap())
             continue;
         PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
         if (!memberAI)
@@ -87,7 +87,7 @@ void CancelRebuffRound(Player* bot)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || member->GetMapId() != bot->GetMapId())
+        if (!member || member->FindMap() != bot->FindMap())
             continue;
         if (PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member))
             memberAI->forceRebuff.End();
@@ -138,7 +138,7 @@ bool DcRaidMuster::Holds(Player* bot, PlayerbotAI* botAI, AiObjectContext* conte
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* member = ref->GetSource();
-            if (!member || !member->IsAlive() || member->GetMapId() != bot->GetMapId())
+            if (!member || !member->IsAlive() || member->FindMap() != bot->FindMap())
                 continue;
             PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
             bool const isBot = memberAI != nullptr;
@@ -188,7 +188,7 @@ bool DcRaidMuster::Holds(Player* bot, PlayerbotAI* botAI, AiObjectContext* conte
                          "off to full before the pull", bot->GetName(), next.name);
                 DcStatusPublisher::SendAddonMessage(
                     botAI, "CHAT	Mustering at " + next.name +
-                               " â topping off before the pull.");
+                               " — topping off before the pull.");
                 break;
             case DcRaidMusterDecision::Phase::Rebuffing:
                 LOG_INFO("playerbots.dungeonclear",

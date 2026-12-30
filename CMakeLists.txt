@@ -33,6 +33,9 @@ AC_ADD_SCRIPT("${CMAKE_CURRENT_LIST_DIR}/src")
 #    Kelris and Aku'mai, that keep the party on the main navmesh instead of the
 #    swim fallback that surfaced it under ledges and platforms.)
 
+# New files added: Util/DcRunSteps.h
+#   (the steps a run has done, each one once, for the run logs.)
+
 # New files added: Data/HealLeashRegistry.{h,cpp}
 #   (per-map camp leash for the healer LOS reposition — Karazhan's Banquet Hall,
 #    where healers chasing DPS onto the ballroom floor aggroed idle packs.)

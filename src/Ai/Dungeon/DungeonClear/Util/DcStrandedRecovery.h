@@ -7,6 +7,7 @@
 #define _PLAYERBOT_DCSTRANDEDRECOVERY_H
 
 class Player;
+class PlayerbotAI;
 
 // Engine glue for the stranded-member recovery failsafe (see DcStrandedDecision.h
 // for the kernel). This is the only place the feature touches game objects: it
@@ -54,6 +55,10 @@ namespace DcStrandedRecovery
     // teleport should fire THIS tick — out of combat, the no-progress window
     // elapsed, and at least one bot member stranded out of range.
     bool Evaluate(Player* bot);
+
+    // For the run's leader, on the world tick, in a fight as well: brings over the bots
+    // left on another floor, with no way to the tank, while it fights a boss of the run.
+    void TickBossFight(PlayerbotAI* ownerAI);
 
     // Teleport every stranded bot member to the anchor (fanned out so they don't
     // stack), drop their stale follow splines, re-arm the clock, and announce.

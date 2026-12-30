@@ -11,6 +11,7 @@
 #include "Ai/Dungeon/DungeonClear/Util/DungeonClearUtil.h"
 #include "Ai/Dungeon/DungeonClear/Value/DungeonBossesValue.h"
 #include "Ai/Dungeon/DungeonClear/Data/ScriptedPullRegistry.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcTargeting.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTickMemo.h"
 #include "Ai/Dungeon/DungeonClear/DcValueKeys.h"
 
@@ -44,10 +45,17 @@ ObjectGuid DungeonClearPullTargetValue::Calculate()
     // instability being removed. Death/abort/door/distance release it.
     DcPullContext const& pull =
         context->GetValue<DcPullContext&>(DcKey::PullContext)->Get();
+    // Except for a PULL-BACK boss that is due: he comes ahead of any pack, as in
+    // FindPullTarget below. A pack kept from an earlier look, up to 45yd off, hid him
+    // from the pull; the pull never started, and the boss rung, which must not walk in
+    // on him, held the tank in silence for good. A pack that already fights keeps its
+    // place: pulling him on top of it would give the party both.
+    bool const pullbackBoss = pull.bossPullback || DcTargeting::IsPullbackBossDue(bot, context);
     if (!pull.decisionTarget.IsEmpty())
     {
         Unit* sticky = ObjectAccessor::GetUnit(*bot, pull.decisionTarget);
-        if (sticky && DcTargeting::IsStickyPullTargetValid(bot, context, sticky))
+        if (sticky && (!pullbackBoss || sticky->IsInCombat()) &&
+            DcTargeting::IsStickyPullTargetValid(bot, context, sticky))
             return pull.decisionTarget;
     }
 

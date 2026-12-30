@@ -15,6 +15,7 @@
 #include "gtest/gtest.h"
 #include "DcProgressWatchdog.h"
 #include "Ai/Dungeon/DungeonClear/DcApproachState.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcLootPolicy.h"
 
 namespace
 {
@@ -158,6 +159,32 @@ TEST(DcProgressWatchdog, ResetClearsEverything)
     EXPECT_EQ(w.lastProgressMs, 0u);
     // After Reset the next closing sample re-arms as a fresh first sample.
     EXPECT_TRUE(w.TickClosing(99.0f, MIN_CLOSE, 600u));
+}
+
+// ---- Loot wait (DcApproachState::lootYieldStartMs) --------------------------
+
+TEST(DcLootWait, AFightStartsItAgain)
+{
+    DcApproachState s;
+    s.lootYieldStartMs = 1000;
+    s.NoteFightStarts();
+    EXPECT_EQ(s.lootYieldStartMs, 0u);
+}
+
+TEST(DcLootWait, ABossOfTheRunGoesOnTheListOfABotThatLoots)
+{
+    EXPECT_TRUE(DcLootPolicy::ListsBossCorpse(true, false, true, true));
+    EXPECT_FALSE(DcLootPolicy::ListsBossCorpse(false, false, true, true));
+    EXPECT_FALSE(DcLootPolicy::ListsBossCorpse(true, true, true, true));
+    EXPECT_FALSE(DcLootPolicy::ListsBossCorpse(true, false, false, true));
+    EXPECT_FALSE(DcLootPolicy::ListsBossCorpse(true, false, true, false));
+}
+
+TEST(DcLootWait, NothingIsListedWhereBotsDoNotLoot)
+{
+    EXPECT_TRUE(DcLootPolicy::BotsLootInGroup(false, false));
+    EXPECT_TRUE(DcLootPolicy::BotsLootInGroup(true, true));
+    EXPECT_FALSE(DcLootPolicy::BotsLootInGroup(true, false));
 }
 
 // ---- Blocked-state door watchdog (DcApproachState::ObserveDoorStall) ------

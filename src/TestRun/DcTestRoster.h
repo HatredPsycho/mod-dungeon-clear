@@ -30,6 +30,9 @@ namespace DcTestRoster
     {
         std::string name;   // as typed, trimmed; caller normalizes for lookup
         char const* role;   // "tank" | "heal" | "dps"
+        // Warcraft Reborn only: "Name:N" asks the character for `wcr spec N`
+        // (0-2) before the run, the tree its role is read from. -1: untouched.
+        int wcrSpec = -1;
     };
 
     enum class Kind
@@ -37,7 +40,8 @@ namespace DcTestRoster
         Ok,
         Empty,       // nothing but separators/whitespace
         WrongCount,  // outside the kMinPartySize..kMaxPartySize bounds
-        Duplicate    // the same character named twice
+        Duplicate,   // the same character named twice
+        BadSpec      // "Name:N" with N not 0, 1 or 2
     };
 
     struct Result

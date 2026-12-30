@@ -62,6 +62,9 @@ public:
     static void RemoveFollowerPassive(Player* follower);
 
     static void ReapStrandedPassives();
+    // Is this healer pinned at camp right now (ApplyFollowerPassive's healer
+    // branch, until RemoveFollowerPassive or the reap releases it)?
+    static bool IsHealerHeld(ObjectGuid player);
 
 };
 

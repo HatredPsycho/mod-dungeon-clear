@@ -49,13 +49,16 @@ enum class DcThrottle : uint8
     HorStayAheadIssue,   // the HoR escape's per-follower forward step
     IronHallHopIssue,    // the BRD Iron Hall's hop to a fire-free stop
     LyceumCloseUpIssue,  // the BRD Lyceum close-up walk back to the tank
+    EmbryoWavesIssue,    // the Road Chimeric Embryo walk inside the poison circle
     TocMoveIssue,        // the ToC driver's point move (the horse, or the tank on foot)
     OcMoveIssue,         // the Oculus rider's drake move (the vehicle base) and its giver walk
     ChessMoveIssue,      // a Karazhan chess member's walk (sideline, a piece, Echo, the chest)
 
     // --- log throttles (time only) -----------------------------------------
     TransitLog,          // BwlTransitLog — one crossing telemetry line per 3s
+    PullbackWaitLog,     // the tank waits on the anchor of a pull-back boss
     RazorgoreLog,        // the BWL egg-run step line
+    TimmyGuardsLog,      // the guards Timmy the Cruel still waits for
     VhTravelLog,         // VhTravelLog
     VhSinclariFlagLog,   // "in reach of Sinclari but she has no gossip flag"
     VhSinclariWalkLog,   // "walking N to Lieutenant Sinclari to start the siege"
@@ -95,9 +98,15 @@ enum class DcThrottle : uint8
     ChessSeatTeleport,   // a chess controller's hop to its sideline seat
     BrdEventLog,         // the Blackrock Depths Upper City hooks' waiting lines
     BrdTorchWarn,        // "no Flame Keeper respawned" WARN (once per torch wait)
+    HandsOnNotice,       // "stand still for 30 seconds", said to a self-bot's player before a crossing
     EventLeashLog,       // an event's pack-leash hold line (DungeonEvent::packLeash)
     UbrsEventLog,        // the Upper Blackrock Spire hooks' waiting lines
     EngageHoldLog,       // Advance's "held at the boss for a minute" line
+    BossHoldLeft,        // the walk to a boss out of sight is refused, back on the route
+    BossWalkRefusedLog,  // why the walk to a boss was refused
+    BossStepIntoSightLog,  // stepping in on a boss in reach but out of sight
+    BossClockLog,        // a member in combat starts the clock at a boss again
+    RouteEndLog,         // the route ends inside engage range, rebuilt every tick
 
     // --- action floors (time only) -----------------------------------------
     UpHarpoonFire,       // floor between two Harpoon Launcher clicks (its own

@@ -150,6 +150,16 @@ namespace DcDungeonQueueFillPlanner
         return static_cast<std::ptrdiff_t>(pick[NextRand(state) % pick.size()]);
     }
 
+    bool TakeCoaRedraw(std::uint8_t& redraws, bool classRefused)
+    {
+        if (classRefused)
+            return true;
+        if (redraws >= COA_REDRAWS_MAX)
+            return false;
+        ++redraws;
+        return true;
+    }
+
     std::uint8_t MaskForRole(char const* role)
     {
         if (!role)

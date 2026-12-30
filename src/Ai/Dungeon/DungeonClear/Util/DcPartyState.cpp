@@ -97,8 +97,37 @@ float DcPartyState::RestMinMpPct(Player* bot)
     // higher gate would strand the tank waiting on slow natural mana regen.
     return std::min(75.0f, static_cast<float>(DC_PB_CONFIG(HighMana, highMana)));
 }
+bool DcPartyState::SameInstance(Player const* a, Player const* b)
+{
+    Map const* const map = a ? a->FindMap() : nullptr;
+    return map && b && map == b->FindMap();
+}
+
+Player* DcPartyState::FarthestMissing(Player* bot, SpreadGate const& gate)
+{
+    Group* const group = bot ? bot->GetGroup() : nullptr;
+    if (!group)
+        return nullptr;
+    Player* farthest = nullptr;
+    float most = 0.0f;
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* const member = ref->GetSource();
+        if (!member || member == bot || !SameInstance(member, bot) || member->isDead())
+            continue;
+        float const distance = bot->GetDistance(member);
+        if (distance > most &&
+            !DungeonClearMath::MemberWithinSpreadGate(
+                distance, gate.anchor ? member->GetDistance(*gate.anchor) : -1.0f, gate.maxSpread, gate.maxTankGap))
+        {
+            farthest = member;
+            most = distance;
+        }
+    }
+    return farthest;
+}
 bool DcPartyState::IsPartyReady(Player* bot, float minHpPct, float minMpPct, float maxSpread,
-                                Position const* spreadAnchor, float maxTankGap)
+                                Position const* spreadAnchor, float maxTankGap, bool dpsMana)
 {
     if (!bot)
         return false;
@@ -120,7 +149,8 @@ bool DcPartyState::IsPartyReady(Player* bot, float minHpPct, float minMpPct, flo
             return false;
         if (member->GetHealthPct() < minHpPct)
             return false;
-        if (member->getPowerType() == POWER_MANA)
+        if (member->getPowerType() == POWER_MANA &&
+            DungeonClearMath::ManaCounts(PlayerbotAI::IsTank(member), PlayerbotAI::IsHeal(member), dpsMana))
         {
             uint32 const maxMp = member->GetMaxPower(POWER_MANA);
             if (maxMp > 0)
@@ -151,7 +181,7 @@ bool DcPartyState::IsPartyReady(Player* bot, float minHpPct, float minMpPct, flo
         Player* member = ref->GetSource();
         if (!member)
             continue;
-        if (member->GetMapId() != bot->GetMapId())
+        if (!SameInstance(member, bot))
             continue;
         if (member->isDead())
             continue;  // Dead members hold the run via DcRezRecovery::IsPending
@@ -217,7 +247,7 @@ DcPartyState::SpreadGate DcPartyState::GetSpreadGate(Player* bot, AiObjectContex
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* const m = ref->GetSource();
-            if (m && m->GetMapId() == bot->GetMapId() && m->IsAlive() && m->GetVehicle())
+            if (m && SameInstance(m, bot) && m->IsAlive() && m->GetVehicle())
             {
                 gate.maxSpread = 100000.0f;
                 return gate;
@@ -432,6 +462,16 @@ bool DcPartyState::IsBetweenPullsReady(Player* bot, AiObjectContext* context, bo
     // elected rezzer works. See DcRezRecovery.
     if (DcRezRecovery::IsPending(bot))
         return false;
+    // A bot next to the tank can be in good health and still fighting: the gates below
+    // would let the tank open the next pack, or the boss, on top of it. The leader
+    // assist, one rung lower, takes that fight instead.
+    DcFarFight::PullWait& fightWait = DcRun::Of(context).partyFightWait;
+    if (fightWait.Holds(DcLeaderSignal::IsAGroupBotAttacked(bot), getMSTime(), DC_LEADER_ASSIST_STAND_MS,
+                        DC_LEADER_ASSIST_STAND_FORGET_MS))
+        return false;
+    if (fightWait.GaveUp())
+        LOG_INFO("playerbots.dungeonclear", "[DC:{}] a bot is still attacked after {}s -> the next pull waits no more",
+                 bot->GetName(), DC_LEADER_ASSIST_STAND_MS / 1000);
     if (DcSmartRest::Enabled(bot))
     {
         // Update the latch BEFORE the loot early-out, so it stays live (and
@@ -462,20 +502,49 @@ bool DcPartyState::IsBetweenPullsReady(Player* bot, AiObjectContext* context, bo
     DcRunState& run = DcRun::Of(context);
     bool const restOnly = !ready && !bot->IsInCombat() && (rest.minHp > 0.0f || rest.minMp > 0.0f) &&
                           IsPartyReady(bot, 0.0f, 0.0f, gate.maxSpread, gate.anchor, gate.maxTankGap);
+    uint32 const now = getMSTime();
     if (!restOnly)
     {
-        if (ready || bot->IsInCombat())
+        run.dpsManaWaived = false;
+        // A party that broke up and gathered again waits anew: the old clock would
+        // send it off at once, mana empty. A member stepping in and out does not.
+        bool const apart = run.restWaitSeenMs && getMSTimeDiff(run.restWaitSeenMs, now) >= DC_REST_WAIT_APART_MS;
+        if (ready || bot->IsInCombat() || apart)
         {
             run.restWaitSinceMs = 0;
             run.restWaitReleased = false;
+            run.restWaitSeenMs = 0;
         }
         return ready;
     }
+    run.restWaitSeenMs = now ? now : 1;
     if (run.restWaitReleased)
         return true;
-    uint32 const now = getMSTime();
     if (run.restWaitSinceMs == 0)
         run.restWaitSinceMs = now ? now : 1;
+    // Only the damage dealers' mana is short: DpsManaWaitSec, then on to the next
+    // pack. Asked again every time, and never at a boss.
+    uint32 const dpsWaitMs =
+        run.fastPulls ? DC_FAST_DPS_MANA_MS : DcSettings::GetUInt(bot, "DpsManaWaitSec") * 1000;
+    if (DungeonClearMath::DpsManaWaitOver(run.restWaitSinceMs, now, dpsWaitMs) &&
+        IsPartyReady(bot, rest.minHp, rest.minMp, gate.maxSpread, gate.anchor, gate.maxTankGap,
+                     /*dpsMana*/ false))
+    {
+        std::optional<DungeonBossInfo> const next =
+            context->GetValue<std::optional<DungeonBossInfo>>(DcKey::NextDungeonBoss)->Get();
+        if (!next || !DcTickMemoAccess::AtBossEngage(bot, context, *next))
+        {
+            if (!run.dpsManaWaived)
+                LOG_INFO("playerbots.dungeonclear", "[DC:{}] rest wait: only {} after {}s -> going on",
+                         bot->GetName(),
+                         DescribePartyNotReady(bot, rest.minHp, rest.minMp, gate.maxSpread, gate.anchor,
+                                               gate.maxTankGap),
+                         dpsWaitMs / 1000);
+            run.dpsManaWaived = true;
+            return true;
+        }
+    }
+    run.dpsManaWaived = false;
     if (!DungeonClearMath::RestWaitExpired(run.restWaitSinceMs, now, DC_REST_WAIT_MAX_MS))
         return false;
     run.restWaitReleased = true;
@@ -574,7 +643,7 @@ bool DcPartyState::HasDeadSameMapMember(Player* bot)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (member && member->GetMapId() == bot->GetMapId() && member->isDead())
+        if (member && SameInstance(member, bot) && member->isDead())
             return true;
     }
     return false;
@@ -595,7 +664,7 @@ bool DcPartyState::IsAnyPartyMemberLooting(Player* bot)
             continue;
         if (!member->IsAlive())
             continue;
-        if (member->GetMapId() != bot->GetMapId())
+        if (!SameInstance(member, bot))
             continue;
 
         // Only bot members loot under our coordination; a real player has no
@@ -633,7 +702,7 @@ std::string DcPartyState::DescribePartyNotReady(Player* bot,
         Player* member = ref->GetSource();
         if (!member)
             continue;
-        if (member->GetMapId() != bot->GetMapId())
+        if (!SameInstance(member, bot))
             continue;
         if (member->isDead())
             continue;  // Dead members are the rez recovery's to report, not a
@@ -719,7 +788,7 @@ std::string DcPartyState::DescribePartyLooting(Player* bot)
             continue;
         if (!member->IsAlive())
             continue;
-        if (member->GetMapId() != bot->GetMapId())
+        if (!SameInstance(member, bot))
             continue;
 
         PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);

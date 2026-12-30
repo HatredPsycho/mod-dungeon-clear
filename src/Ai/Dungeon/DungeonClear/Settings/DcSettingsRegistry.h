@@ -133,6 +133,11 @@ inline constexpr DcSettingDef kDcSettings[] =
     // runs measure the dungeon, not the comp's rez coverage); server-only.
     { "EmergencyRez",          DcType::Bool,   0,   0,   1,  false },
 
+    // Five-mans: the only members that could resurrect are dead, others still
+    // stand. The dead bot that could comes back at the entrance and joins the
+    // party, instead of the run being disabled. Server-only.
+    { "RezzerReturn",          DcType::Bool,   0,   0,   1,  false },
+
     // Seconds the tank may sit in the Blocked state working one closed door
     // (clicking it / holding beside it) before giving up and auto-pausing the
     // run, exactly as it does for a door it knows it can't open. Covers the
@@ -142,8 +147,16 @@ inline constexpr DcSettingDef kDcSettings[] =
     // The pause stashes the door, so the run still auto-resumes the moment the
     // door really opens (event completes, or a player opens it).
     { "DoorBlockedTimeout",    DcType::UInt,   5,   3, 120,  true  },
+
+    // Seconds between saying it and opening a door whose event nobody started, with a
+    // player in the party (Shadowfang Keep's courtyard, Uldaman's seal). 0 = theirs
+    // to open: the run pauses there. Server-only.
+    { "EventDoorWaitSeconds",  DcType::UInt,  30,   0, 300,  false },
     { "RestHealthPct",         DcType::UInt,   0,   0, 100,  true  },
     { "RestManaPct",           DcType::UInt,   0,   0, 100,  true  },
+    // Longest wait (seconds) between packs when only damage dealers lack mana.
+    // 0 = as for the others (DC_REST_WAIT_MAX_MS).
+    { "DpsManaWaitSec",        DcType::UInt,   0,   0, 120,  true  },
 
     // Smart Rest: hysteresis full-rest cycles instead of constant micro-rests.
     // When ON, the party pushes with NO eating/drinking at all until any member
@@ -233,6 +246,38 @@ inline constexpr DcSettingDef kDcSettings[] =
     // or `dc pause`), so the party can prepare instead of the tank rushing in
     // unannounced. Once per boss per run. See DcWaitAtBossDecision.h.
     { "WaitAtBoss",             DcType::Bool,   0,   0,   1,  true  },
+
+    // Leave the rare bosses out of the run (Mythic lists most of them). Read when
+    // the run starts. See DcRareBosses.h.
+    { "SkipRareBosses",         DcType::Bool,   0,   0,   1,  true  },
+
+    // Zul'Gurub: light the Brazier of Madness and kill Gri'lek. At 0
+    // he is not in the boss list. See ZulGurubEvents.cpp.
+    { "SummonGrilek",           DcType::Bool,   0,   0,   1,  true  },
+
+    // Ragefire Chasm: touch the Blood Filled Orb and kill Zelemar the Wrathful.
+    // At 0 he is not in the boss list. See RagefireChasmEvents.cpp.
+    { "SummonZelemar",          DcType::Bool,   1,   0,   1,  true  },
+
+    // Seconds a run with a player in it stands before a boss it cannot reach (not
+    // spawned, no route) before it goes on to the next one, announced at half
+    // time. Never past the last boss, nor an event the player has to finish.
+    // 0 waits for `dc skip`. See DcBlockWatch.
+    { "UnreachableBossTimeout", DcType::UInt,  60,   0, 3600, false },
+
+    // The run stops and says so when nothing comes of the boss it stands at: this
+    // many fights that never hurt him, or this many seconds beside him without one.
+    // The fights of an objective are counted too. BossImpasseFightMinutes: a fight
+    // with a boss in which no enemy gets lower for that long. 0 = that limit is off;
+    // all at 0 = nothing is watched. Without an answer from a player the run ends
+    // after BossImpasseGiveUpMinutes (0 = never); without a player it ends at once,
+    // BossImpasseGraceSeconds after the last one lost the connection. See
+    // DcBossImpasseWatch.
+    { "BossImpasseTries",       DcType::UInt,   5,   0,  100, false },
+    { "BossImpasseSeconds",     DcType::UInt, 180,   0, 3600, false },
+    { "BossImpasseFightMinutes", DcType::UInt, 10,   0,  120, false },
+    { "BossImpasseGiveUpMinutes", DcType::UInt, 10,  0,  120, false },
+    { "BossImpasseGraceSeconds", DcType::UInt, 120,  0, 3600, false },
 
     { "PreventBotRelease",     DcType::Bool,   1,   0,   1,  true  },
 
@@ -381,9 +426,9 @@ inline constexpr DcSettingDef kDcSettings[] =
     // straggler or respawn churn — not the time to clear. It is also PAUSED while
     // the party fights, rests, loots or regroups between pulls, so only ready
     // time counts (DungeonClearMath::RoomClearGiveUpDue). 0 = never give up.
-    // Max 600s. (Old 30s default tripped before the tank even reached the room.)
+    // Max 600s.
     { "ClearRoomBeforeBoss",   DcType::Bool,   1,   0,    1,  true  },
-    { "RoomClearTimeout",      DcType::UInt, 180,   0,  600,  true  },
+    { "RoomClearTimeout",      DcType::UInt,  30,   0,  600,  true  },
     // Extra yards added to a room-aggro boss's avoid-sphere when the tank routes
     // AROUND it to reach a trash pack (DcEngageGeometry::AggroSafeApproachPoint).
     // The room-trash EXCLUSION sphere is sized to the boss's exact aggro range +
@@ -611,6 +656,18 @@ inline constexpr DcSettingDef kDcSettings[] =
     // pulls two, with a corner. Two elites = 6 thirds, so a 3-elite pack (9) now
     // classifies Advanced.
     { "PullDynamicMaxLeeroyMobs",   DcType::UInt,   5,  1,  20,  true,   2 },
+    // A pack whose estimate is at least this many times the ceiling above stands in
+    // a crowded room: its fight stays at the camp, tank and party, until the pack is
+    // dead or nothing has lost health for 8s. Released to a normal fight, the tank
+    // walks to the casters that stay behind and wakes the next packs. Measured on
+    // heroic runs: 12 of the 15 pulls that grew to 15 mobs or more were estimated at
+    // 6 times the ceiling, and 5 of those 15 were wipes (4 in 1339 below that size).
+    // 0 = off, the normal-difficulty default: no pull of any size wiped there.
+    { "PullCrowdHoldRatio",         DcType::Float,  0,  0,  20,  true,   4 },
+    // The rooms of CampRoomRegistry (Scholomance, the Blood Steward's hall): every
+    // pack is taken to a camp outside and fought there, even one that bites the tank
+    // before a pull was planned. Off on normal, where the hall has not been measured.
+    { "PullCampRooms",              DcType::Bool,   0,  0,   1,  true,   1 },
     // Force every Dynamic verdict to Advanced, whatever the pack's estimate says.
     // OFF everywhere by default, on BOTH difficulties, and deliberately not given
     // a heroic default: it exists so "always Advanced" can be MEASURED against the
@@ -698,6 +755,11 @@ inline constexpr DcSettingDef kDcSettings[] =
     // was about to be two mobs smaller.
     { "PullPatrolWait",        DcType::Bool,   1,   0,   1,  true  },
     { "PullPatrolWaitSec",     DcType::Float,  8,   1,  30,  true,  18 },
+
+    // How far ahead (seconds) the tank reads the patrols' waypoints before a
+    // Leeroy: one that would walk into the fight and make it too big is let in
+    // first. 0 = off. See DcPatrolForecast.
+    { "PullPatrolForecastSec", DcType::Float,  0,   0,  30,  true  },
 
     // Chase leash. Patrol-wait above handles a patroller that CONTENDS a pack we
     // are pulling; this handles the patroller that IS the pack. A pull target is
@@ -905,6 +967,11 @@ inline constexpr DcSettingDef kDcSettings[] =
     { "DungeonQueueFill.GearQuality",     DcType::UInt,   0,  0,      7, false },
     { "DungeonQueueFill.AutoClear",       DcType::Bool,   0,  0,      1, false },
     { "DungeonQueueFill.LogoutOnRelease", DcType::Bool,   1,  0,      1, false },
+    // World bots first (DcWorldBotPicker): 0 the reserve only, 1 the player's
+    // guild then DungeonQueueFill.PreferGuild (a name, read raw from the conf),
+    // 2 then any free bot. A world bot is never relevelled nor regeared.
+    { "DungeonQueueFill.WorldBots",       DcType::UInt,   0,  0,      2, false },
+    { "DungeonQueueFill.WorldBotCooldown", DcType::UInt, 600, 0,  86400, false },
 
     // Battleground instant queue fill (DungeonClear.BgQueueFill.*). Same
     // server-policy / read-every-tick shape as the dungeon fill above, and a

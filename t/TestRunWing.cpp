@@ -16,6 +16,24 @@
 #include "Ai/Dungeon/DungeonClear/Util/DcRunWing.h"
 #include "TestRun/DcTestDungeonRegistry.h"
 
+// `dc on ubrs` with the first tank dead: the choice is latched on its run, which the new one ends.
+TEST(DcRunWingTest, TheWingComesOverFromTheRunThatEnds)
+{
+    DcRunWing::Latch const dead{42, "ubrs", DcRunWing::Source::Explicit};
+    DcRunWing::Latch mine;
+    DcRunWing::Inherit(mine, dead, 42);
+    EXPECT_EQ(mine.token, "ubrs");
+    EXPECT_EQ(mine.source, DcRunWing::Source::Explicit);
+
+    mine = {42, "lbrs", DcRunWing::Source::Explicit};  // its own choice of an earlier run here
+    DcRunWing::Inherit(mine, dead, 42);
+    EXPECT_EQ(mine.token, "ubrs");
+
+    mine = {43, "lbrs", DcRunWing::Source::Lfg};
+    DcRunWing::Inherit(mine, dead, 43);  // the dead tank's is from another instance
+    EXPECT_EQ(mine.token, "lbrs");
+}
+
 // The run wing (Blackrock Spire LBRS / UBRS, Blackrock Depths Detention Block /
 // Upper City): the wing layout data, the resolver's order and latch rules, the
 // fallback at the shared portal, the wing filter and the terminal-boss rule. All
@@ -343,6 +361,12 @@ TEST(DcRunWingTest, WyrmthalakDownCompletesLbrs)
     EXPECT_TRUE(DcRunWing::TerminalDone(lbrs, lower, 0u, true));
     // UBRS bits never complete LBRS.
     EXPECT_FALSE(DcRunWing::TerminalDone(lbrs, lower, 0x3E00u, false));
+    // His bit shared with another boss: only his own death ends the wing.
+    std::vector<DungeonBossInfo> shared = lower;
+    for (DungeonBossInfo& b : shared)
+        b.sharedIndex = true;
+    EXPECT_FALSE(DcRunWing::TerminalDone(lbrs, shared, 1u << 8, false));
+    EXPECT_TRUE(DcRunWing::TerminalDone(lbrs, shared, 1u << 8, true));
 }
 
 TEST(DcRunWingTest, TerminalRuleNeedsATerminalInTheList)

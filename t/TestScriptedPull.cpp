@@ -811,6 +811,36 @@ TEST(DcScriptedPullTest, AFollowerRecallThatRunsAwayIsCaught)
     EXPECT_GE(DC_CAMP_RECALL_RUNAWAY, DC_SCRIPTED_PULL_LOSE_GROUND * 4.0f);
 }
 
+TEST(DcScriptedPullTest, ARecallThatGetsNowhereIsStoodDownBetweenPulls)
+{
+    // Live: a healer stood 9yd from its slot for 1m17s while the hold won every
+    // tick over drink. A fresh recall arms the clock and is never stalled at once.
+    float anchor = 0.0f;
+    uint32 since = 0;
+    EXPECT_FALSE(CampRecallStalled(anchor, since, 9.4f, 1000));
+    EXPECT_FLOAT_EQ(anchor, 9.4f);
+    EXPECT_EQ(since, 1000u);
+
+    // Standing still, or shuffling under a yard, runs the clock out.
+    EXPECT_FALSE(CampRecallStalled(anchor, since, 9.0f, 1000 + DC_CAMP_RECALL_STALL_MS - 1));
+    EXPECT_TRUE(CampRecallStalled(anchor, since, 9.0f, 1000 + DC_CAMP_RECALL_STALL_MS));
+
+    // A yard of real progress re-arms it from there.
+    anchor = 9.4f;
+    since = 1000;
+    EXPECT_FALSE(CampRecallStalled(anchor, since, 8.4f, 9000));
+    EXPECT_EQ(since, 9000u);
+    EXPECT_FALSE(CampRecallStalled(anchor, since, 8.4f, 9000 + DC_CAMP_RECALL_STALL_MS - 1));
+    EXPECT_TRUE(CampRecallStalled(anchor, since, 8.4f, 9000 + DC_CAMP_RECALL_STALL_MS));
+
+    // A reset clock (the tank tagging, a new camp) starts over.
+    since = 0;
+    EXPECT_FALSE(CampRecallStalled(anchor, since, 8.4f, 50000));
+
+    // Long enough that a recall round a pillar or a deferred move is not caught.
+    EXPECT_GE(DC_CAMP_RECALL_STALL_MS, 8u * 1000u);
+}
+
 TEST(DcScriptedPullTest, ABodyPullFromTheStandSpotWakesTheCentrePair)
 {
     // A tank with NO opener (a level-70 warrior whose ranged slot is empty or holds

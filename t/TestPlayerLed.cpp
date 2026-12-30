@@ -5,6 +5,7 @@
 
 #include "gtest/gtest.h"
 
+#include "DcHandsOn.h"
 #include "DcPlayerLedDecision.h"
 #include "DungeonClearMath.h"
 
@@ -175,4 +176,15 @@ TEST(DcPlayerLed, ModuleProviderNeverReadsADisabledDc)
     EXPECT_EQ(ProvideToModule(true, true, false), ModuleProvide::PartyTank);
     EXPECT_EQ(ProvideToModule(true, false, true), ModuleProvide::RunOwner);   // paused run
     EXPECT_EQ(ProvideToModule(true, false, false), ModuleProvide::Nothing);
+}
+
+// A self-bot whose player moves it keeps its recovery hops off for HANDS_ON_MS after the last key.
+TEST(DcHandsOnTest, OnlyARecentKeyHoldsTheHops)
+{
+    EXPECT_FALSE(DcHandsOn::Within(0, 5000));
+    EXPECT_TRUE(DcHandsOn::Within(1000, 1000));
+    EXPECT_TRUE(DcHandsOn::Within(1000, 1000 + DcHandsOn::HANDS_ON_MS - 1));
+    EXPECT_FALSE(DcHandsOn::Within(1000, 1000 + DcHandsOn::HANDS_ON_MS));
+    // getMSTime() wraps after 49 days.
+    EXPECT_TRUE(DcHandsOn::Within(0xFFFFFF00u, 100));
 }

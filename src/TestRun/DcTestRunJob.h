@@ -25,6 +25,7 @@
 #include "TestRun/DcTestAreaTriggers.h"
 #include "TestRun/DcTestComp.h"
 #include "TestRun/DcTestRunLiveJson.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcRunSteps.h"
 #include "TestRun/DcTestRunRecord.h"
 #include "TestRun/DcTestRunVerdict.h"
 #include "TestRun/DcWipeContext.h"
@@ -35,6 +36,7 @@ class DcLabRecorder;
 class Engine;
 class Player;
 class PlayerbotAI;
+struct DungeonBossInfo;
 
 // One member's last executed playerbots actions during a test run (schema 20).
 // The engine listener (bot update thread) appends, the job reads; shared so an
@@ -142,6 +144,7 @@ public:
         ObjectGuid guid;
         std::string name;   // as typed, for log/refusal messages
         char const* role;   // "tank" | "heal" | "dps"
+        int wcrSpec = -1;   // party= "Name:N": `wcr spec N` before the run
     };
 
     // Factory for a roster run: the five slots are given, not drawn. Differs
@@ -256,6 +259,7 @@ private:
         // named in a refusal before its character has ever been resolved to a
         // Player (the pool path reads the name off the resolved bot instead).
         std::string rosterName;
+        int wcrSpec = -1;  // see RosterEntry
         // The character's guild as of BEFORE the run logged it in, so an
         // unwanted join can be detected and undone. See UndoUnwantedGuild.
         uint32 guildBefore = 0;
@@ -269,6 +273,7 @@ private:
         uint32 encounterIndex = 0;
         std::string name;
         bool isBoss = true;
+        bool sharedIndex = false;  // several bosses are credited under that number
     };
 
     DcTestRunJob() = default;
@@ -279,7 +284,8 @@ private:
                                                         DcTestGearTiers::Spec const& gear,
                                                         std::vector<DcTestComp::Slot> const& comp,
                                                         std::unordered_set<ObjectGuid> const& reservedGuids,
-                                                        std::string const& planId, std::string* err);
+                                                        std::string const& planId, std::string* err,
+                                                        uint8 coaDifficulty = 0);
 
     // Lab stage: hand the party to the driver each tick.
     void TickLab(uint32 diff);
@@ -320,6 +326,10 @@ private:
     void TickTeleporting();
     void TickStarting();
     void TickMonitoring(uint32 dt);
+    // Adds the steps of `bosses` the run does not know yet, and refreshes the total.
+    void LearnRoster(Player* tank, std::vector<DungeonBossInfo> const& bosses);
+    // How many steps of the list are done, read the way the next target is.
+    void CountSteps(Player* tank, AiObjectContext* ctx, uint32 mask);
     // SCENARIO runs: put every roster entry outside the row's focus into the
     // tank's DcKey::Skipped — the same set a hand-typed `dc skip` builds.
     // Idempotent and cheap, so it is re-asserted every monitor tick: DC wipes
@@ -528,7 +538,9 @@ private:
     // why the harness has to do this at all.
     DcTestAreaTriggers _areaTriggers;
     std::vector<BossRef> _roster;
+    DcRunSteps _steps;  // bossesKilled / bossesTotal
     uint32 _lastMask = 0;
+    std::unordered_set<uint32> _sharedDone;  // bosses already counted among those that share their number
     std::size_t _lastAnchors = 0;
     // The no-progress clock (pure — DcTestRunVerdict.h), which folds in the
     // leader's DcRunState::eventProgressSeq so a long scripted event's own

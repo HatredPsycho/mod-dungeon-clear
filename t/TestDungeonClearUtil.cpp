@@ -165,9 +165,9 @@ public:
         this->ai = ai;
     }
 
-    UntypedValue* GetUntypedValue(std::string const& name) override
+    UntypedValue* GetUntypedValue(std::string_view name) override
     {
-        auto it = values.find(name);
+        auto it = values.find(std::string(name));
         if (it != values.end())
             return it->second;
         return nullptr;
@@ -586,7 +586,16 @@ protected:
 // Test status push when mod-dungeon-clear is disabled
 TEST_F(DungeonClearStatusTest, StatusDisabled)
 {
-    std::string expected = "STATUS\t0\t0\tNone\t\t0\toff\t\t0\t0";
+    std::string expected = "STATUS\t0\t0\tNone\t\t0\toff\t\t0\t0\t0";
+    EXPECT_EQ(DcStatusPublisher::BuildStatusPayload(botAI), expected);
+}
+
+// The last field tells `dc pull fast`, whose pull setting reads 0.
+TEST_F(DungeonClearStatusTest, StatusTellsFastPulls)
+{
+    DcRun::Of(context).fastPulls = true;
+
+    std::string expected = "STATUS\t0\t0\tNone\t\t0\toff\t\t0\t0\t1";
     EXPECT_EQ(DcStatusPublisher::BuildStatusPayload(botAI), expected);
 }
 
@@ -597,7 +606,7 @@ TEST_F(DungeonClearStatusTest, StatusPaused)
     DcRun::Of(context).enabled = true;
     DcRun::Of(context).paused = true;
 
-    std::string expected = "STATUS\t1\t0\tNone\t\t0\tpaused\tholding position\t0\t0";
+    std::string expected = "STATUS\t1\t0\tNone\t\t0\tpaused\tholding position\t0\t0\t0";
     EXPECT_EQ(DcStatusPublisher::BuildStatusPayload(botAI), expected);
 }
 
@@ -610,7 +619,7 @@ TEST_F(DungeonClearStatusTest, StatusPausedWithReason)
     DcRun::Of(context).pauseReason = "a closed door is blocking the path";
 
     std::string expected =
-        "STATUS\t1\t0\tNone\t\t0\tpaused\ta closed door is blocking the path\t0\t0";
+        "STATUS\t1\t0\tNone\t\t0\tpaused\ta closed door is blocking the path\t0\t0\t0";
     EXPECT_EQ(DcStatusPublisher::BuildStatusPayload(botAI), expected);
 }
 
@@ -626,7 +635,7 @@ TEST_F(DungeonClearStatusTest, StatusStalledDoorUnverifiedFallsBackToStalled)
     context->SetRefValue<std::string>("dungeon clear stall reason", "door_blocked");
     context->SetValue<ObjectGuid>("dungeon clear blocking door", ObjectGuid(uint64(12345)));
 
-    std::string expected = "STATUS\t1\t0\tNone\tdoor_blocked\t0\tstalled\t\t0\t0";
+    std::string expected = "STATUS\t1\t0\tNone\tdoor_blocked\t0\tstalled\t\t0\t0\t0";
     EXPECT_EQ(DcStatusPublisher::BuildStatusPayload(botAI), expected);
 }
 
@@ -636,7 +645,7 @@ TEST_F(DungeonClearStatusTest, StatusLooting)
     DcRun::Of(context).enabled = true;
     context->SetValue<bool>("has available loot", true);
 
-    std::string expected = "STATUS\t1\t0\tNone\t\t0\tlooting\tCollecting loot.\t0\t0";
+    std::string expected = "STATUS\t1\t0\tNone\t\t0\tlooting\tCollecting loot.\t0\t0\t0";
     EXPECT_EQ(DcStatusPublisher::BuildStatusPayload(botAI), expected);
 }
 
@@ -657,7 +666,7 @@ TEST_F(DungeonClearStatusTest, StatusFightingTrash)
 
     context->SetValue<Unit*>("current target", target);
 
-    std::string expected = "STATUS\t1\t0\tNone\t\t0\tfighting_trash\tFighting Goblin.\t0\t0";
+    std::string expected = "STATUS\t1\t0\tNone\t\t0\tfighting_trash\tFighting Goblin.\t0\t0\t0";
     EXPECT_EQ(DcStatusPublisher::BuildStatusPayload(botAI), expected);
 }
 
@@ -745,6 +754,23 @@ TEST(DcEncounterChestsTest, BossRewardChestsAreListed)
     EXPECT_TRUE(DcEncounterChests::IsEncounterChest(169243));  // Chest of The Seven
     EXPECT_TRUE(DcEncounterChests::IsEncounterChest(190663));  // Dark Runed Chest (CoS)
     EXPECT_TRUE(DcEncounterChests::IsEncounterChest(193603));  // Cache of Eregos (H)
+}
+
+// A follower walks to a ring around the chest. Every spot the ring accepts must be one
+// the chest opens from, on a dais too (the Cache of the Firelord stands 1.9yd above the
+// floor of Majordomo's room), and never one on another floor.
+TEST(DcEncounterChestsTest, StandSpotsAreWithinReach)
+{
+    // A player's combat reach and a chest's object size.
+    constexpr float SIZES = 1.5f + 0.389f;
+    EXPECT_LT(DcEncounterChests::STAND_RING, DcEncounterChests::STAND_MAX_RADIUS);
+    for (float dz : {0.0f, 1.9f, -1.9f, 3.0f, -3.0f})
+        EXPECT_TRUE(DcEncounterChests::OpensFrom(DcEncounterChests::STAND_MAX_RADIUS, dz, SIZES)) << dz;
+    for (float dz : {3.6f, -3.6f, 5.0f})
+        EXPECT_FALSE(DcEncounterChests::OpensFrom(0.0f, dz, SIZES)) << dz;
+    // The range is measured in 3D: 5.2yd off on the ground opens on the flat, not from a dais.
+    EXPECT_TRUE(DcEncounterChests::OpensFrom(5.2f, 0.0f, SIZES));
+    EXPECT_FALSE(DcEncounterChests::OpensFrom(5.2f, 1.9f, SIZES));
 }
 
 TEST(DcEncounterChestsTest, TrashAndHookOwnedChestsAreNot)

@@ -60,7 +60,7 @@ public:
 // WorldSession::SendPacket calls it before the `if (!m_Socket) return;` that
 // ends the journey for every socket-less playerbot session, so it is the only
 // place a module can watch what the core is telling a bot. The upstream core
-// spells it ServerScript::OnPacketSent; the playerbots fork core spelled it
+// spells it ServerScript::OnPacketSent; the older playerbots core spelled it
 // PlayerbotScript::OnPlayerbotPacketSent (see Util/DcCoreCompat.h). A core
 // with both takes the upstream one, so the proposal is answered once.
 //

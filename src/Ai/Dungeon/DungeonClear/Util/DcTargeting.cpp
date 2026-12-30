@@ -9,6 +9,9 @@
 #include "DungeonClearUtil.h"   // DcEngageGeometry:: cross-unit calls + DC_PULL_* macros
 
 #include "DcDoorIndex.h"
+#include "DcFarFight.h"
+#include "DcShutDoor.h"
+#include "Ai/Dungeon/DungeonClear/Data/DcEventDoorRegistry.h"
 #include "DungeonClearMath.h"
 #include "DungeonClearTuning.h"
 #include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
@@ -16,6 +19,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <list>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -33,12 +37,14 @@
 #include "TemporarySummon.h"
 #include "CreatureGroups.h"
 #include "GameObject.h"
+#include "GameObjectModel.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
 #include "Group.h"
 #include "ItemTemplate.h"
 #include "LootMgr.h"
 #include "Log.h"
+#include "DBCStores.h"
 #include "ObjectMgr.h"
 #include "InstanceScript.h"
 #include "LootObjectStack.h"
@@ -64,7 +70,10 @@
 #include "Ai/Dungeon/DungeonClear/Data/DcTargetExclusionRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Data/DungeonBossInfo.h"
 #include "Ai/Dungeon/DungeonClear/Data/DungeonEventRegistry.h"
+#include "Ai/Dungeon/DungeonClear/Data/CampRoomRegistry.h"
 #include "Ai/Dungeon/DungeonClear/Data/RoomAggroRegistry.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcAnchorDone.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcBossDone.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTickMemo.h"
 #include "Ai/Dungeon/DungeonClear/Util/DungeonEventExecutor.h"
 #include "Ai/Dungeon/DungeonClear/DcPullContext.h"
@@ -154,6 +163,45 @@ namespace
         }
         return false;
     }
+
+    // The shut doors that stop a walk within `radius` of the bot: not the gates the
+    // run deals with from its own side (DcEventDoorRegistry::IsNavigationIgnored).
+    std::vector<DcShutDoor::Door> DoorsInTheWay(Player* bot, float radius)
+    {
+        std::vector<DcShutDoor::Door> doors;
+        for (ObjectGuid const guid : DcDoorIndex::Get(bot->GetMap()))
+        {
+            GameObject* const go = bot->GetMap()->GetGameObject(guid);
+            if (DcEngageGeometry::IsDoorClosed(go) && !DcEventDoorRegistry::IsNavigationIgnored(go->GetEntry()) &&
+                bot->GetExactDist2d(go->GetPositionX(), go->GetPositionY()) <= radius)
+                doors.push_back({go->GetPositionX(), go->GetPositionY(), go->GetPositionZ(), go->GetEntry()});
+        }
+        return doors;
+    }
+
+    DcShutDoor::Door const* DoorOnTheWalk(Player* bot, Unit* to, std::vector<DcShutDoor::Door> const& doors)
+    {
+        if (doors.empty())
+            return nullptr;
+        PathGenerator gen(bot);
+        gen.CalculatePath(to->GetPositionX(), to->GetPositionY(), to->GetPositionZ());
+        bool const followsTheMesh =
+            !(gen.GetPathType() & (PATHFIND_NOPATH | PATHFIND_NOT_USING_PATH | PATHFIND_SHORTCUT));
+        // +2yd: the ray crosses the panel, as in DcEngageGeometry::ClosedDoorBetween.
+        return DcShutDoor::Crossed(gen.GetPath(), followsTheMesh, doors, DC_DOOR_BAND, DC_DOOR_Z_BAND,
+                                   [bot](G3D::Vector3 const& a, G3D::Vector3 const& b)
+                                   {
+                                       return !bot->GetMap()->isInLineOfSight(
+                                           a.x, a.y, a.z + 2.0f, b.x, b.y, b.z + 2.0f, bot->GetPhaseMask(),
+                                           LINEOFSIGHT_CHECK_GOBJECT_ALL, VMAP::ModelIgnoreFlags::Nothing);
+                                   });
+    }
+
+    // How many mobs behind a shut door the stalled fallback looks past before it gives
+    // up: each one costs two paths. Two of them stand together when they see each other
+    // as close as a pack stands.
+    constexpr std::size_t kStalledDoorBudget = 8;
+    constexpr float kSamePackRange = 10.0f;
 
     // Shared candidate evaluation for the corridor-style trash scans. Returns
     // the closest hostile, alive, level-reachable, in-LOS unit whose 2D
@@ -472,6 +520,147 @@ namespace
             return false;
         return u->IsWithinLOS(nearest.x, nearest.y, nearest.z + 2.0f);
     }
+}
+
+namespace
+{
+    // A shut door the leg a->b goes THROUGH. CollectClosedDoors + SegmentHitsClosedDoor
+    // ask for one within DC_DOOR_BAND, which a door beside the way also answers: next to
+    // the cells of Shadowfang Keep the tank refused a four yard walk to the boss that was
+    // beating a bot. So the way has to cross the box around the door, bars and gaps alike,
+    // or hit its model, should that stand out of the box. A door with neither box nor
+    // model cannot be asked, and still counts by its distance.
+    bool GoesThroughClosedDoor(Player* bot, std::vector<GameObject*> const& doors, G3D::Vector3 const& a,
+                               G3D::Vector3 const& b)
+    {
+        float const length = (b - a).length();
+        for (GameObject* door : doors)
+        {
+            DoorPt const at{door->GetPositionX(), door->GetPositionY(), door->GetPositionZ()};
+            if (!SegmentHitsClosedDoor(Seg2D{a.x, a.y, a.z, b.x, b.y, b.z}, {at}))
+                continue;
+            DcFarFight::DoorBox box;
+            if (GameObjectDisplayInfoEntry const* const info =
+                    sGameObjectDisplayInfoStore.LookupEntry(door->GetDisplayId()))
+            {
+                float const scale = door->GetObjectScale();
+                G3D::Quat const turn = door->GetFinalWorldRotation();
+                box = {{at.x, at.y, at.z}, {turn.x, turn.y, turn.z}, turn.w,
+                       G3D::Vector3(info->minX, info->minY, info->minZ) * scale,
+                       G3D::Vector3(info->maxX, info->maxY, info->maxZ) * scale};
+            }
+            bool const modelOn = door->m_model && door->m_model->isEnabled();
+            if (box.Known() ? DcFarFight::GoesThrough(box, a, b, 2.0f) : !modelOn)
+                return true;
+            if (!modelOn || length < 0.01f)
+                continue;
+            // +2yd, as in DcEngageGeometry::ClosedDoorBetween: the panel, not the threshold.
+            G3D::Ray const ray =
+                G3D::Ray::fromOriginAndDirection(a + G3D::Vector3(0.0f, 0.0f, 2.0f), (b - a) / length);
+            float reach = length;
+            if (door->m_model->intersectRay(ray, reach, true, bot->GetPhaseMask(), VMAP::ModelIgnoreFlags::Nothing) &&
+                reach <= length)
+                return true;
+        }
+        return false;
+    }
+}
+
+DcFarFight::Way DcTargeting::FightWay(Player* bot, Unit* to, bool nearFight, float maxWalk)
+{
+    if (!bot || !to)
+        return DcFarFight::Way::NoRoute;
+
+    PathGenerator gen(bot);
+    gen.CalculatePath(to->GetPositionX(), to->GetPositionY(), to->GetPositionZ());
+    uint32 const type = gen.GetPathType();
+    Movement::PointsArray const route = gen.GetPath();
+    bool stopsShort = false;
+    if (type != PATHFIND_NORMAL)
+    {
+        if (!nearFight)
+            return DcFarFight::Way::NoRoute;
+        // A straight line stands in for the route when the engine gives up, so only a
+        // path that says it follows the mesh may be measured.
+        DcFarFight::Found found;
+        found.cut = (type & PATHFIND_SHORT) != 0;
+        bool const onMesh = !(type & (PATHFIND_NOPATH | PATHFIND_NOT_USING_PATH | PATHFIND_SHORTCUT));
+        found.stopsShort = onMesh && !route.empty() && (type & (PATHFIND_INCOMPLETE | PATHFIND_FARFROMPOLY)) != 0;
+        if (found.stopsShort)
+            found.gap = to->GetExactDist(route.back().x, route.back().y, route.back().z);
+        DcFarFight::Way const kind = DcFarFight::RouteToCheck(found, DC_LEADER_ASSIST_ROUTE_GAP);
+        if (kind != DcFarFight::Way::Clear)
+        {
+            DC_PULL_TRACE("[DC:{}] near fight: {} to {} (path type {}, {:.1f}yd short)", bot->GetName(),
+                          kind == DcFarFight::Way::Partial ? "only part of a way" : "no mesh way",
+                          to->GetName(), type, found.gap);
+            return kind;
+        }
+        stopsShort = found.stopsShort;
+    }
+    bool const bossesOnly = DcFarFight::OnlyBossesCount(nearFight, DcFarFight::RouteLength(route),
+                                                        DC_LEADER_ASSIST_NEAR_SHORT_WALK);
+
+    std::vector<GameObject*> doors;
+    for (ObjectGuid const guid : DcDoorIndex::Get(bot->GetMap()))
+    {
+        GameObject* const door = bot->GetMap()->GetGameObject(guid);
+        if (DcEngageGeometry::IsDoorClosed(door) &&
+            bot->GetExactDist2d(door) <= maxWalk + DC_DOOR_BAND)
+            doors.push_back(door);
+    }
+
+    // Every mob whose reach could touch a route of the longest length allowed. 50yd is
+    // the core's widest aggro radius plus both reaches, as in
+    // DcEngageGeometry::BystanderSpheres.
+    float const margin = DcSettings::GetFloat(bot, "PullEnRouteMargin");
+    float const search = maxWalk + 50.0f + margin;
+    std::list<Creature*> nearby;
+    Acore::AnyUnitInObjectRangeCheck check(bot, search);
+    Acore::CreatureListSearcher<Acore::AnyUnitInObjectRangeCheck> searcher(bot, nearby, check);
+    Cell::VisitObjects(bot, searcher, search);
+
+    PlayerbotAI* const botAI = GET_PLAYERBOT_AI(bot);
+    AiObjectContext* const ctx = botAI ? botAI->GetAiObjectContext() : nullptr;
+    std::vector<Creature*> mobs;
+    std::vector<DcFarFight::Sleeper> sleepers;
+    for (Creature* c : nearby)
+    {
+        // A mob already in combat has nothing left to wake.
+        if (!c || c == to || !c->IsAlive() || c->IsInCombat() || !bot->IsHostileTo(c) ||
+            c->IsCritter() || c->IsTotem() || DcEngageGeometry::IsDisplayedDead(c))
+            continue;
+        if (bossesOnly && !c->IsDungeonBoss() && !c->isWorldBoss() && !IsDungeonBossEntry(ctx, c->GetEntry()))
+            continue;
+        mobs.push_back(c);
+        sleepers.push_back({c->GetPositionX(), c->GetPositionY(), c->GetPositionZ(),
+                            DcEngageGeometry::AggroReach(bot, c, margin)});
+    }
+
+    size_t who = 0;
+    DcFarFight::Way way = DcFarFight::Check(
+        route, sleepers, maxWalk, DC_Z_LEVEL_TOLERANCE,
+        [bot, &doors](G3D::Vector3 const& a, G3D::Vector3 const& b)
+        { return GoesThroughClosedDoor(bot, doors, a, b); },
+        // +2yd: the walker's eyes, as in SeesTheWalk.
+        [&mobs](size_t i, G3D::Vector3 const& p) { return mobs[i]->IsWithinLOS(p.x, p.y, p.z + 2.0f); },
+        &who);
+    // The door may stand in the last yards, which such a route leaves out.
+    if (way == DcFarFight::Way::Clear && stopsShort &&
+        GoesThroughClosedDoor(bot, doors, route.back(),
+                              G3D::Vector3(to->GetPositionX(), to->GetPositionY(), to->GetPositionZ())))
+        way = DcFarFight::Way::Door;
+    if (way == DcFarFight::Way::Wakes)
+        DC_PULL_TRACE("[DC:{}] {} fight: the way to {} would wake {} (entry {}) -> staying",
+                      bot->GetName(), nearFight ? "near" : "far", to->GetName(), mobs[who]->GetName(),
+                      mobs[who]->GetEntry());
+    else if (way != DcFarFight::Way::Clear)
+        DC_PULL_TRACE("[DC:{}] {} fight: no free way to {} ({})", bot->GetName(),
+                      nearFight ? "near" : "far", to->GetName(),
+                      way == DcFarFight::Way::Door      ? "closed door"
+                      : way == DcFarFight::Way::TooLong ? "too long"
+                                                        : "no route");
+    return way;
 }
 
 Unit* DcTargeting::FindBlockingTrash(Player* bot,
@@ -951,6 +1140,11 @@ Unit* DcTargeting::FindNearestReachableHostile(Player* bot)
     if (!map)
         return nullptr;
 
+    PlayerbotAI* const botAI = GET_PLAYERBOT_AI(bot);
+    DcShutDoor::Said* const said = botAI ? &DcRun::Of(botAI).shutDoorSaid : nullptr;
+    if (said && said->TooSoon(getMSTime()))
+        return nullptr;
+
     // Match the cap PullRequestAction enforces — anything past this gets
     // silently rejected by the pull pipeline, so don't even consider it.
     float const maxPullDistance = DC_PB_CONFIG(ReactDistance, reactDistance) * 3.0f;
@@ -988,12 +1182,42 @@ Unit* DcTargeting::FindNearestReachableHostile(Player* bot)
     std::sort(candidates.begin(), candidates.end(),
               [](auto const& a, auto const& b) { return a.first < b.first; });
 
-    for (auto const& pair : candidates)
+    // A player cannot follow the tank through a shut door.
+    std::vector<DcShutDoor::Door> const doors = DoorsInTheWay(bot, maxPullDistance + DC_DOOR_BAND);
+    DcShutDoor::Pick const pick = DcShutDoor::Nearest(
+        candidates.size(), kStalledDoorBudget,
+        [&](std::size_t i)
+        {
+            Creature* const c = candidates[i].second;
+            if (!DcEngageGeometry::IsReachable(bot, c->GetPositionX(), c->GetPositionY(), c->GetPositionZ()))
+                return DcShutDoor::Look::NoWay;
+            DcShutDoor::Door const* const door = DoorOnTheWalk(bot, c, doors);
+            if (!door)
+                return DcShutDoor::Look::Free;
+            if (said && said->Mob(c->GetGUID().GetRawValue()))
+            {
+                GameObjectTemplate const* const info = sObjectMgr->GetGameObjectTemplate(door->entry);
+                LOG_INFO("playerbots.dungeonclear",
+                         "[DC:{}] stalled: {} is behind a shut door ({}, entry {}) -> not pulled", bot->GetName(),
+                         c->GetName(), info ? info->name : "?", door->entry);
+            }
+            return DcShutDoor::Look::Shut;
+        },
+        [&](std::size_t i, std::size_t j)
+        {
+            Creature* const a = candidates[i].second;
+            Creature* const b = candidates[j].second;
+            return a->GetDistance(b) <= kSamePackRange && a->IsWithinLOSInMap(b);
+        });
+    if (pick.index < candidates.size())
     {
-        Creature* c = pair.second;
-        if (DcEngageGeometry::IsReachable(bot, c->GetPositionX(), c->GetPositionY(), c->GetPositionZ()))
-            return c;
+        if (said)
+            said->Somebody();
+        return candidates[pick.index].second;
     }
+    if (pick.behind && said && said->Nobody(getMSTime()))
+        LOG_INFO("playerbots.dungeonclear", "[DC:{}] stalled: {} ({} behind shut doors) -> waiting", bot->GetName(),
+                 pick.gaveUp ? "stopped looking for somebody to pull" : "nobody to pull on this side", pick.behind);
     return nullptr;
 }
 
@@ -1039,7 +1263,7 @@ Unit* DcTargeting::LeaderFightAnchor(Player* bot, AiObjectContext* ctx, Player* 
     float bestDist = 0.0f;
     for (Unit* a : holders)
     {
-        if (!a || !a->IsAlive() || a->GetMapId() != bot->GetMapId())
+        if (!a || !a->IsAlive() || a->FindMap() != bot->FindMap())
             continue;
         if (!bot->IsValidAttackTarget(a))
             continue;
@@ -1149,28 +1373,38 @@ bool DcTargeting::IsCreaturePresentOnMap(Player* bot, uint32 entry)
     return bot->FindNearestCreature(entry, DC_SUMMON_SCAN_RANGE, /*alive*/ true) != nullptr ||
            bot->FindNearestCreature(entry, DC_SUMMON_SCAN_RANGE, /*alive*/ false) != nullptr;
 }
+
+namespace
+{
+    // The first unretired conditional event that summons `bossEntry`, or null.
+    DungeonEvent const* FindPendingSummonEvent(Player* bot, AiObjectContext* ctx, uint32 bossEntry)
+    {
+        if (!bot || !ctx || !bossEntry)
+            return nullptr;
+        Map* map = bot->GetMap();
+        if (!map)
+            return nullptr;
+
+        auto const& cleared =
+            ctx->GetValue<std::unordered_set<uint32>&>(DcKey::ClearedAnchors)->Get();
+        for (DungeonEvent const* ev : DungeonEventRegistry::Conditional(map->GetId(), DcDifficulty::Of(map)))
+        {
+            if (ev->panelGatesBossEntry != bossEntry)
+                continue;
+            // Retired (skipped via `dc skip` inserts the latch key into cleared). A
+            // Repeatable summon event is otherwise never latched, so it stays
+            // "pending" for the whole encounter until the boss it gates is live/dead.
+            if (cleared.count(DungeonEventExecutor::ConditionalLatchKey(ev->id)))
+                continue;
+            return ev;
+        }
+        return nullptr;
+    }
+}
+
 bool DcTargeting::HasPendingSummonEvent(Player* bot, AiObjectContext* ctx, uint32 bossEntry)
 {
-    if (!bot || !ctx || !bossEntry)
-        return false;
-    Map* map = bot->GetMap();
-    if (!map)
-        return false;
-
-    auto const& cleared =
-        ctx->GetValue<std::unordered_set<uint32>&>(DcKey::ClearedAnchors)->Get();
-    for (DungeonEvent const* ev : DungeonEventRegistry::Conditional(map->GetId(), DcDifficulty::Of(map)))
-    {
-        if (ev->panelGatesBossEntry != bossEntry)
-            continue;
-        // Retired (skipped via `dc skip` inserts the latch key into cleared). A
-        // Repeatable summon event is otherwise never latched, so it stays
-        // "pending" for the whole encounter until the boss it gates is live/dead.
-        if (cleared.count(DungeonEventExecutor::ConditionalLatchKey(ev->id)))
-            continue;
-        return true;
-    }
-    return false;
+    return FindPendingSummonEvent(bot, ctx, bossEntry) != nullptr;
 }
 
 bool DcTargeting::IsHoldingForSummonEvent(Player* bot, AiObjectContext* ctx,
@@ -1180,12 +1414,16 @@ bool DcTargeting::IsHoldingForSummonEvent(Player* bot, AiObjectContext* ctx,
     // comfortably contain the wave-fight spread (RFD's gong summons reach ~55yd)
     // AND bridge the anchor-to-spawn gap (the gong is ~83yd from Tuten'kash's
     // summon spot) so the hold stays continuous as the tank closes on him.
+    // An event may shrink it (DungeonEvent::summonHoldRadius) where trash the
+    // party still has to clear stands inside it.
     constexpr float DC_EVENT_BOSS_HOLD_RADIUS = 80.0f;
 
     if (!bot || !ctx || next.kind != DungeonAnchorKind::Boss)
         return false;
-    if (!HasPendingSummonEvent(bot, ctx, next.entry))
+    DungeonEvent const* ev = FindPendingSummonEvent(bot, ctx, next.entry);
+    if (!ev)
         return false;
+    float const holdRadius = ev->summonHoldRadius > 0.0f ? ev->summonHoldRadius : DC_EVENT_BOSS_HOLD_RADIUS;
 
     // Hold (suppress the dynamic pull) while parked at the gong to ring AND,
     // crucially, AFTER the boss is summoned while the tank closes to engage it.
@@ -1195,11 +1433,11 @@ bool DcTargeting::IsHoldingForSummonEvent(Player* bot, AiObjectContext* ctx,
     // covers the whole gong->summon-spot corridor, so the pull never re-arms
     // mid-encounter. Released once the boss dies: its credit bit flips and
     // NextDungeonBossValue advances `next` past it (this returns false then).
-    if (bot->GetDistance(next.x, next.y, next.z) <= DC_EVENT_BOSS_HOLD_RADIUS)
+    if (bot->GetDistance(next.x, next.y, next.z) <= holdRadius)
         return true;
     Creature* live = GetLiveBoss(bot, ctx, next.entry);
     return live && bot->GetDistance(live->GetPositionX(), live->GetPositionY(),
-                                    live->GetPositionZ()) <= DC_EVENT_BOSS_HOLD_RADIUS;
+                                    live->GetPositionZ()) <= holdRadius;
 }
 
 InstanceScript* DcTargeting::GetInstanceScript(Player* bot)
@@ -1240,6 +1478,70 @@ namespace
     // Written from the map's update thread, read from any bot's: locked.
     std::mutex gScriptlessCreditsLock;
     std::unordered_map<uint32, uint32> gScriptlessCredits;
+
+    // instance id -> the bosses credited there. Same writers and readers.
+    std::mutex gCreditedKillsLock;
+    std::unordered_map<uint32, std::unordered_set<uint32>> gCreditedKills;
+}
+
+void DcTargeting::NoteCreditedKill(uint32 instanceId, uint32 entry)
+{
+    if (!instanceId || !entry)
+        return;
+    std::lock_guard<std::mutex> guard(gCreditedKillsLock);
+    gCreditedKills[instanceId].insert(entry);
+}
+
+void DcTargeting::ForgetCreditedKills(uint32 instanceId)
+{
+    std::lock_guard<std::mutex> guard(gCreditedKillsLock);
+    gCreditedKills.erase(instanceId);
+}
+
+uint32 DcTargeting::CreditedKills(uint32 instanceId)
+{
+    std::lock_guard<std::mutex> guard(gCreditedKillsLock);
+    auto const it = gCreditedKills.find(instanceId);
+    return it == gCreditedKills.end() ? 0u : static_cast<uint32>(it->second.size());
+}
+
+bool DcTargeting::BossKillSeen(Map* map, uint32 entry)
+{
+    if (!map)
+        return false;
+    {
+        std::lock_guard<std::mutex> guard(gCreditedKillsLock);
+        auto const it = gCreditedKills.find(map->GetInstanceId());
+        if (it != gCreditedKills.end() && it->second.count(entry))
+            return true;
+    }
+    return BossSpawnsDone(map, entry);
+}
+
+bool DcTargeting::BossDone(Map* map, uint32 entry, uint32 encounterIndex, bool sharedIndex, uint32 mask)
+{
+    switch (DcBossDone::Read(encounterIndex, sharedIndex, mask))
+    {
+        case DcBossDone::Bit::Alive:
+            return false;
+        case DcBossDone::Bit::Dead:
+            return true;
+        default:
+            return BossKillSeen(map, entry);
+    }
+}
+
+bool DcTargeting::BossDone(Map* map, DungeonBossInfo const& info, uint32 mask)
+{
+    return info.kind == DungeonAnchorKind::Boss &&
+           BossDone(map, info.entry, info.encounterIndex, info.sharedIndex, mask);
+}
+
+bool DcTargeting::StepDone(Map* map, DungeonBossInfo const& info, uint32 mask)
+{
+    InstanceMap* const instance = map ? map->ToInstanceMap() : nullptr;
+    return BossDone(map, info, mask) ||
+           DcAnchorDoneByInstanceScript(info, instance ? instance->GetInstanceScript() : nullptr);
 }
 
 void DcTargeting::NoteScriptlessCredit(uint32 instanceId, uint32 encounterIndex)
@@ -1254,6 +1556,25 @@ void DcTargeting::ForgetScriptlessCredits(uint32 instanceId)
 {
     std::lock_guard<std::mutex> guard(gScriptlessCreditsLock);
     gScriptlessCredits.erase(instanceId);
+}
+
+std::string DcTargeting::EncounterName(Map* map, uint32 encounterIndex)
+{
+    std::string name;
+    for (uint32 i = 0; map && i < sDungeonEncounterStore.GetNumRows(); ++i)
+    {
+        DungeonEncounterEntry const* const dbc = sDungeonEncounterStore.LookupEntry(i);
+        if (!dbc || dbc->mapId != map->GetId() || dbc->difficulty != uint32(map->GetDifficulty()) ||
+            dbc->encounterIndex != encounterIndex || !dbc->encounterName[0] || !*dbc->encounterName[0])
+            continue;
+        if (!name.empty() && name != dbc->encounterName[0])
+        {
+            name.clear();
+            break;
+        }
+        name = dbc->encounterName[0];
+    }
+    return name.empty() ? "encounter #" + std::to_string(encounterIndex) : name;
 }
 
 uint32 DcTargeting::CompletedEncounterMask(Player* bot)
@@ -1308,6 +1629,7 @@ bool DcTargeting::ResetCompletionLatchesForNewInstance(Player* bot, AiObjectCont
 
     clearedSet.clear();
     skippedSet.clear();
+    DcRun::Of(context).givenUp.clear();
     context->GetValue<std::unordered_set<uint32>&>(DcKey::SeenBosses)->Get().clear();
     context->GetValue<std::unordered_set<uint32>&>(DcKey::SeenDueEvents)->Get().clear();
     context->GetValue<uint32>(DcKey::StickyBoss)->Set(0u);
@@ -1380,6 +1702,30 @@ bool DcTargeting::RoomClearForcesAdvanced(Player* bot, AiObjectContext* ctx)
         return false;
 
     return IsRoomClearActive(bot, ctx);
+}
+bool DcTargeting::IsOfCampRoom(Player* bot, Unit const* mob)
+{
+    Creature const* const c = bot && mob ? mob->ToCreature() : nullptr;
+    if (!c)
+        return false;
+    Position const home = c->GetHomePosition();
+    return CampRoomRegistry::Holds(c->GetMapId(), home.GetPositionX(), home.GetPositionY(),
+                                   home.GetPositionZ()) &&
+           DcSettings::GetBool(bot, "PullCampRooms");
+}
+Creature* DcTargeting::CampRoomFoe(Player* bot)
+{
+    if (!bot)
+        return nullptr;
+    Creature* nearest = nullptr;
+    for (auto const& [guid, ref] : bot->GetCombatManager().GetPvECombatRefs())
+    {
+        Unit* const foe = ref->GetOther(bot);
+        if (foe && foe->IsAlive() && IsOfCampRoom(bot, foe) &&
+            (!nearest || bot->GetExactDist2d(foe) < bot->GetExactDist2d(nearest)))
+            nearest = foe->ToCreature();
+    }
+    return nearest;
 }
 float DcTargeting::ActiveRoomSkirt(Player* bot, AiObjectContext* ctx)
 {

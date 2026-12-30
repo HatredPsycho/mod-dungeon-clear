@@ -143,3 +143,22 @@ TEST(DcBossOrderingTest, AdvanceUsesOrderKeyNotRawEncounterIndex)
     ASSERT_TRUE(pick.has_value());
     EXPECT_EQ(pick->entry, 100u) << "advance must key on BossOrderKey, not encounterIndex";
 }
+
+// --- AnotherBossFollows ---------------------------------------------------
+
+TEST(DcBossOrderingTest, AnotherBossFollowsOnlyWhenOneIsLeftAfter)
+{
+    std::vector<DungeonBossInfo> const cands{B(10, 0), B(20, 1), B(30, 2)};
+    EXPECT_TRUE(DcBossOrdering::AnotherBossFollows(cands, B(20, 1)));
+    EXPECT_FALSE(DcBossOrdering::AnotherBossFollows(cands, B(30, 2)));
+    EXPECT_FALSE(DcBossOrdering::AnotherBossFollows({B(20, 1)}, B(20, 1)));
+    // The clear order decides, not the encounter index.
+    EXPECT_FALSE(DcBossOrdering::AnotherBossFollows({B(10, 0), B(20, 1, 9)}, B(20, 1, 9)));
+}
+
+TEST(DcBossOrderingTest, AnObjectiveIsNoBossToGoOnTo)
+{
+    DungeonBossInfo objective = B(40, 3);
+    objective.kind = DungeonAnchorKind::Objective;
+    EXPECT_FALSE(DcBossOrdering::AnotherBossFollows({B(30, 2), objective}, B(30, 2)));
+}

@@ -43,6 +43,7 @@
 #include "Player.h"
 #include "StringFormat.h"
 #include "Timer.h"
+#include "Util/DcPlayerGuilds.h"
 #include "Util/DcPlayerbotsConfig.h"
 #include "World.h"
 
@@ -69,6 +70,7 @@
 #include "Ai/Dungeon/DungeonClear/DcPullContext.h"
 #include "Ai/Dungeon/DungeonClear/DcValueKeys.h"
 #include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcPartyState.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunWing.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTargeting.h"
@@ -109,6 +111,26 @@ namespace
     uint64 NowUnixMs()
     {
         return static_cast<uint64>(std::time(nullptr)) * 1000;
+    }
+
+    // What a run takes out of a bot's strategies once they are set. "follow" would
+    // walk it to the invisible driver outside the instance. The rest is what stock
+    // gives a random bot that leads its group, to live its own life in the world:
+    // in a player's group the player leads, so the tank never has it.
+    void StripForRun(PlayerbotAI* botAI, bool leads)
+    {
+        botAI->ChangeStrategy("-follow", BOT_STATE_NON_COMBAT);
+        botAI->ChangeStrategy("-follow", BOT_STATE_COMBAT);
+        if (leads)
+            botAI->ChangeStrategy("-grind,-new rpg,-rpg,-move random,-bg", BOT_STATE_NON_COMBAT);
+    }
+
+    std::string JoinedStrategies(PlayerbotAI* botAI, BotState state)
+    {
+        std::string out;
+        for (std::string const& name : botAI->GetStrategies(state))
+            out += (out.empty() ? "" : ", ") + name;
+        return out;
     }
 
     std::string MakeRunId()
@@ -289,8 +311,7 @@ void DcTestRunJob::ReassertMaster()
         // stock follow-master back. Re-strip it on the repair path exactly as
         // Grouping does, so a reinstated GM master can never start a bot jogging
         // toward the invisible driver parked outside the instance.
-        botAI->ChangeStrategy("-follow", BOT_STATE_NON_COMBAT);
-        botAI->ChangeStrategy("-follow", BOT_STATE_COMBAT);
+        StripForRun(botAI, slot.guid == _tankGuid);
     }
 }
 
@@ -403,11 +424,7 @@ std::unique_ptr<DcTestRunJob> DcTestRunJob::Create(Player* gm, DcTestDungeonRegi
     else
         comp = DcTestComp::BuildComp(seed, size, roster);
     std::unique_ptr<DcTestRunJob> job =
-        CreateWithComp(gm, row, level, seed, heroic, gear, comp, reservedGuids, planId, err);
-    // Read at grouping (raid difficulty) and by the level/item-level gate, both
-    // long after this returns; the drawn comp is the same at every mode.
-    if (job)
-        job->_coaDifficulty = coaDifficulty;
+        CreateWithComp(gm, row, level, seed, heroic, gear, comp, reservedGuids, planId, err, coaDifficulty);
     return job;
 }
 
@@ -424,9 +441,12 @@ std::unique_ptr<DcTestRunJob> DcTestRunJob::CreateWithComp(Player* gm, DcTestDun
                                                            DcTestGearTiers::Spec const& gear,
                                                            std::vector<DcTestComp::Slot> const& comp,
                                                            std::unordered_set<ObjectGuid> const& reservedGuids,
-                                                           std::string const& planId, std::string* err)
+                                                           std::string const& planId, std::string* err,
+                                                           uint8 coaDifficulty)
 {
     std::unique_ptr<DcTestRunJob> job(new DcTestRunJob());
+    // The drawn comp is the same at every mode.
+    job->_coaDifficulty = coaDifficulty;
     job->InitIdentity(gm, row, level, heroic, seed, planId);
 
     // Resolve the gear ceiling against the conf once, here: a run that took 40
@@ -481,8 +501,7 @@ std::unique_ptr<DcTestRunJob> DcTestRunJob::CreateWithComp(Player* gm, DcTestDun
             // loading for someone else just times the spawn stage out.)
             if (ObjectAccessor::FindConnectedPlayer(guid))
                 continue;
-            uint32 const guildId = sCharacterCache->GetCharacterGuildIdByGuid(guid);
-            if (guildId && PlayerbotGuildMgr::instance().IsRealGuild(guildId))
+            if (DcPlayerGuilds::Has(sCharacterCache->GetCharacterGuildIdByGuid(guid)))
                 continue;
             return guid;
         }
@@ -549,9 +568,9 @@ std::unique_ptr<DcTestRunJob> DcTestRunJob::CreateWithComp(Player* gm, DcTestDun
     }
 
     LOG_INFO("playerbots.dungeonclear",
-             "TESTRUN START {} dungeon={} map={} level={} heroic={} seed={} gm={}",
+             "TESTRUN START {} dungeon={} map={} level={} heroic={} difficulty={} seed={} gm={}",
              job->_record.runId, job->_record.dungeon, job->_mapId, job->_level,
-             heroic ? 1 : 0, seed, gm->GetName());
+             heroic || job->_coaDifficulty == 1 ? 1 : 0, job->_coaDifficulty, seed, gm->GetName());
 
     job->EnterStage(Stage::SpawningBots);
     return job;
@@ -658,6 +677,7 @@ std::unique_ptr<DcTestRunJob> DcTestRunJob::CreateFromRoster(Player* gm,
         s.guid = e.guid;
         s.role = e.role;
         s.rosterName = e.name;
+        s.wcrSpec = e.wcrSpec;
         // Snapshot the guild BEFORE the login: stock playerbots guilds a guildless
         // bot on login, and this is the only moment the original state is knowable.
         s.guildBefore = sCharacterCache->GetCharacterGuildIdByGuid(e.guid);
@@ -697,9 +717,9 @@ std::unique_ptr<DcTestRunJob> DcTestRunJob::CreateFromRoster(Player* gm,
         names += slot.rosterName + "(" + slot.role + ")";
     }
     LOG_INFO("playerbots.dungeonclear",
-             "TESTRUN START {} dungeon={} map={} heroic={} roster={} gm={}",
-             job->_record.runId, job->_record.dungeon, job->_mapId, heroic ? 1 : 0,
-             names, gm->GetName());
+             "TESTRUN START {} dungeon={} map={} heroic={} difficulty={} roster={} gm={}",
+             job->_record.runId, job->_record.dungeon, job->_mapId,
+             heroic || job->_coaDifficulty == 1 ? 1 : 0, job->_coaDifficulty, names, gm->GetName());
 
     job->EnterStage(Stage::SpawningBots);
     return job;
@@ -1029,6 +1049,12 @@ void DcTestRunJob::TickProvisioning()
         return;
     }
 
+    if (DcPlayerGuilds::Keeps(bot))
+    {
+        FailSetup(bot->GetName() + " joined a guild with a player in it at login: its gear is not ours to change");
+        return;
+    }
+
     // One factory roll per world tick REALM-WIDE — Randomize is heavyweight
     // (full gear/spell/talent roll) and several in one tick would be a visible
     // stall. If another run, or the RDF queue-fill subsystem, already spent
@@ -1156,9 +1182,35 @@ void DcTestRunJob::TickProvisioningRoster()
         UndoUnwantedGuild(bot, slot);
         if (_regear)
         {
+            // The self-found rule (AiPlayerbot.CoaSelfFound, up to its max level)
+            // makes the factory's equipment pass return at once, so a regear there
+            // logged "regeared" and sent the party in bare. Fail with the reason.
+            if (PlayerbotFactory::SelfFoundAt(bot->GetLevel()) || PlayerbotFactory::IsSelfFoundBot(bot))
+            {
+                FailSetup("regear cannot gear " + bot->GetName() + " (level " + std::to_string(bot->GetLevel()) +
+                          "): the self-found rule (AiPlayerbot.CoaSelfFound) bars equipping it; turn it off on "
+                          "the bench realm or drop regear");
+                return;
+            }
+            if (DcPlayerGuilds::Keeps(bot))
+            {
+                FailSetup("regear refused: " + bot->GetName() + " is in a guild with a player in it and keeps its gear");
+                return;
+            }
             DcBotProvisioning::Regear(bot, ITEM_QUALITY_EPIC);
             LOG_INFO("playerbots.dungeonclear", "TESTRUN {} regeared {} (level {}, epic)",
                      _record.runId, bot->GetName(), bot->GetLevel());
+        }
+        // Warcraft Reborn: a character's role is read from its wcr spec (or its
+        // Character Advancement build), never from stock talents. A bench
+        // character made by hand has neither, so party= "Name:N" sets the tree
+        // the way a player would, with the bot's own `wcr spec N` command (it
+        // stores the spec and applies that tree's build). Not on other realms.
+        if (slot.wcrSpec >= 0)
+        {
+            botAI->DoSpecificAction("wcr", Event("dc test", "spec " + std::to_string(slot.wcrSpec), FindGm()), true);
+            LOG_INFO("playerbots.dungeonclear", "TESTRUN {} asked {} for wcr spec {}", _record.runId,
+                     bot->GetName(), slot.wcrSpec);
         }
         botAI->ResetStrategies();
 
@@ -1367,8 +1419,15 @@ void DcTestRunJob::TickGrouping()
                 {
                     if (gm)
                         botAI->SetMaster(gm);
-                    botAI->ChangeStrategy("-follow", BOT_STATE_NON_COMBAT);
-                    botAI->ChangeStrategy("-follow", BOT_STATE_COMBAT);
+                    // Stock picks a bot's strategies from its group and its master.
+                    // Provisioning set them before it had either, so set them again:
+                    // without this a random bot kept those of a bot alone in the
+                    // world, and never stepped out of a ground effect.
+                    botAI->ResetStrategies();
+                    StripForRun(botAI, slot.guid == _tankGuid);
+                    LOG_INFO("playerbots.dungeonclear", "TESTRUN {} {} strategies: combat [{}] out of combat [{}] dead [{}]",
+                             _record.runId, bot->GetName(), JoinedStrategies(botAI, BOT_STATE_COMBAT),
+                             JoinedStrategies(botAI, BOT_STATE_NON_COMBAT), JoinedStrategies(botAI, BOT_STATE_DEAD));
                 }
 
         EnterStage(Stage::Teleporting);
@@ -1385,7 +1444,7 @@ namespace
     // without checking it: for a character that has no bind loaded at all
     // (a roster character that never finished logging in, a fresh alt) the
     // operator[] inserts a null wrapper and the next line dereferences it
-    // (NUC crash, 24/10 18:22, a run failing at spawning). Unbind only what
+    // (a crash, on a run failing at spawning). Unbind only what
     // is bound.
     void UnbindIfBound(ObjectGuid guid, uint32 mapId, Difficulty difficulty, bool deleteFromDB)
     {
@@ -1794,32 +1853,8 @@ void DcTestRunJob::TickStarting()
         _record.instanceId = tank->GetMap()->GetInstanceId();
         DcTestRunStats::WatchInstance(_record.instanceId);
         _roster.clear();
-        for (DungeonBossInfo const& b : bosses)
-        {
-            BossRef ref;
-            ref.entry = b.entry;
-            ref.encounterIndex = b.encounterIndex;
-            ref.name = b.name;
-            ref.isBoss = b.kind == DungeonAnchorKind::Boss;
-            _roster.push_back(ref);
-            // Objectives (anchor kinds) carry no name worth aggregating across a
-            // plan — only real bosses go into the reported roster.
-            if (ref.isBoss)
-                _record.bossRoster.push_back(ref.name);
-        }
-        _record.bossesTotal = static_cast<uint32>(_roster.size());
-        // A run not pinned to a wing goes on into the wings its wing hands over to
-        // (DungeonWing::continueTo, BRD Prison -> Upper City): count them too, or
-        // a full Blackrock Depths clear reads 9/9 (brd-full).
-        if (_runWing.empty())
-            if (DungeonWingLayout const* layout = DungeonWingRegistry::Get(_mapId);
-                layout && layout->select == WingSelect::Explicit)
-            {
-                DungeonWing const* wing = DcRunWing::Resolve(tank);
-                for (int hop = 0; wing && !wing->continueTo.empty() && hop < 4; ++hop)
-                    if ((wing = DungeonWingRegistry::FindWing(*layout, wing->continueTo)))
-                        _record.bossesTotal += static_cast<uint32>(wing->bossEntries.size());
-            }
+        _steps = {};
+        LearnRoster(tank, bosses);
 
         // SCENARIO: the run is scoped to its focus. Every focus entry must be
         // on this map's live roster — the registry gtest can only check the
@@ -1860,16 +1895,16 @@ void DcTestRunJob::TickStarting()
                 return;
             }
             _record.bossRoster.clear();
-            uint32 focused = 0;
+            _steps = {};
             for (BossRef const& ref : _roster)
                 if (std::find(_focus.begin(), _focus.end(), ref.entry) != _focus.end())
                 {
-                    ++focused;
+                    _steps.Learn(ref.entry);
                     // Focus objectives are named too: a scenario's roster IS its
                     // objective list, even when that objective is not a boss.
                     _record.bossRoster.push_back(ref.name);
                 }
-            _record.bossesTotal = focused;
+            _record.bossesTotal = _steps.Total();
         }
 
         // The event-telemetry block on the leader survives DcRunState::Reset()
@@ -1944,6 +1979,60 @@ void DcTestRunJob::TickStarting()
 
     if (_stageMs >= START_TIMEOUT_MS)
         FailSetup("dc on did not take (look for 'DC command refused' in the DC log)");
+}
+
+void DcTestRunJob::LearnRoster(Player* tank, std::vector<DungeonBossInfo> const& bosses)
+{
+    bool grown = false;
+    for (DungeonBossInfo const& b : bosses)
+    {
+        if (_steps.Knows(b.entry))
+            continue;
+        grown = true;
+        _steps.Learn(b.entry);
+        BossRef ref;
+        ref.entry = b.entry;
+        ref.encounterIndex = b.encounterIndex;
+        ref.name = b.name;
+        ref.isBoss = b.kind == DungeonAnchorKind::Boss;
+        ref.sharedIndex = b.sharedIndex;
+        _roster.push_back(ref);
+        // Objectives (anchor kinds) carry no name worth aggregating across a
+        // plan — only real bosses go into the reported roster.
+        if (ref.isBoss)
+            _record.bossRoster.push_back(ref.name);
+    }
+    if (!grown)
+        return;
+    _record.bossesTotal = _steps.Total();
+    // A run not pinned to a wing goes on into the wings its wing hands over to
+    // (DungeonWing::continueTo, BRD Prison -> Upper City): count them too, or
+    // a full Blackrock Depths clear reads 9/9 (brd-full). Their registered size
+    // stands in until the run is there and their list for this difficulty is known.
+    if (_runWing.empty())
+        if (DungeonWingLayout const* layout = DungeonWingRegistry::Get(_mapId);
+            layout && layout->select == WingSelect::Explicit)
+        {
+            DungeonWing const* wing = DcRunWing::Resolve(tank);
+            for (int hop = 0; wing && !wing->continueTo.empty() && hop < 4; ++hop)
+                if ((wing = DungeonWingRegistry::FindWing(*layout, wing->continueTo)))
+                    _record.bossesTotal += static_cast<uint32>(wing->bossEntries.size());
+        }
+}
+
+void DcTestRunJob::CountSteps(Player* tank, AiObjectContext* ctx, uint32 mask)
+{
+    std::vector<DungeonBossInfo> const bosses =
+        ctx->GetValue<std::vector<DungeonBossInfo>>(DcKey::DungeonBosses)->Get();
+    // Only a hand-over adds to the list: elsewhere the wing follows the party's position.
+    if (!_isScenario && _runWing.empty() && DungeonWingRegistry::HandsOver(_mapId))
+        LearnRoster(tank, bosses);
+    std::unordered_set<uint32> const& cleared =
+        ctx->GetValue<std::unordered_set<uint32>&>(DcKey::ClearedAnchors)->Get();
+    for (DungeonBossInfo const& b : bosses)
+        if (cleared.count(b.entry) || DcTargeting::StepDone(tank->GetMap(), b, mask))
+            _steps.Done(b.entry);
+    _record.bossesKilled = _steps.Count();
 }
 
 void DcTestRunJob::ApplyScenarioSkips(Player* tank, AiObjectContext* ctx)
@@ -2069,7 +2158,7 @@ void DcTestRunJob::TrackDeaths(Player* tank)
     };
 
     auto onTankMap = [tank](Player* member)
-    { return member && member->IsInWorld() && member->GetMapId() == tank->GetMapId(); };
+    { return member && DcPartyState::SameInstance(member, tank); };
 
     // Only the run's own party: once a member leaves (or the tank is pulled
     // into another group) its new group's deaths are none of this run's
@@ -2145,7 +2234,7 @@ void DcTestRunJob::TrackEngagement(Player* tank)
     auto scan = [&](Player* member)
     {
         if (!member || !member->IsAlive() || !member->IsInWorld() ||
-            member->GetMapId() != tank->GetMapId())
+            !DcPartyState::SameInstance(member, tank))
             return;
         sample.anyAlive = true;
         if (!member->IsInCombat())
@@ -2214,7 +2303,7 @@ void DcTestRunJob::TrackOffTankAggro(Player* tank, uint32 dt)
     {
         Player* const member = ObjectAccessor::FindPlayer(slot.guid);
         if (!member || !member->IsAlive() || !member->IsInWorld() ||
-            member->GetMapId() != tank->GetMapId() || !member->IsInCombat())
+            !DcPartyState::SameInstance(member, tank) || !member->IsInCombat())
             continue;
         std::string_view const role = slot.role ? slot.role : "";
         DcTestRun::AggroRole const r = member == tank   ? DcTestRun::AggroRole::Tank
@@ -2269,7 +2358,7 @@ void DcTestRunJob::TrackDispels(Player* tank, uint32 dt)
     for (Slot const& slot : _slots)
     {
         Player* const member = ObjectAccessor::FindPlayer(slot.guid);
-        if (!member || !member->IsInWorld() || member->GetMapId() != tank->GetMapId())
+        if (!member || !member->IsInWorld() || !DcPartyState::SameInstance(member, tank))
             continue;
         if (!member->IsAlive())
             continue;
@@ -2382,7 +2471,7 @@ void DcTestRunJob::TrackMarkers(Player* tank)
     for (Slot const& slot : _slots)
     {
         Player* const member = ObjectAccessor::FindPlayer(slot.guid);
-        if (member && member->IsInWorld() && member->IsAlive() && member->GetMapId() == tank->GetMapId())
+        if (member && member->IsAlive() && DcPartyState::SameInstance(member, tank))
             members.push_back(member);
     }
 
@@ -2562,7 +2651,7 @@ void DcTestRunJob::TrackPulls(Player* tank)
     auto scan = [&](Player* member)
     {
         if (!member || !member->IsAlive() || !member->IsInWorld() ||
-            member->GetMapId() != tank->GetMapId() || !member->IsInCombat())
+            !DcPartyState::SameInstance(member, tank) || !member->IsInCombat())
             return;
         consider(member->GetVictim());
         for (Unit const* attacker : member->getAttackers())
@@ -2602,7 +2691,7 @@ bool DcTestRunJob::AnyMemberDead(Player* tank)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || member == tank || member->GetMapId() != tank->GetMapId())
+        if (!member || member == tank || !DcPartyState::SameInstance(member, tank))
             continue;
         if (!member->IsAlive())
             return true;
@@ -2752,14 +2841,22 @@ void DcTestRunJob::TickMonitoring(uint32 dt)
         // stops the return from replaying every kill as fresh.
         uint32 mask = _lastMask;
         if (tank->GetMap() && tank->GetMap()->ToInstanceMap())
+        {
             mask = DcTargeting::CompletedEncounterMask(tank);
+            CountSteps(tank, ctx, mask);
+        }
         std::size_t const anchors =
             ctx->GetValue<std::unordered_set<uint32>&>(DcKey::ClearedAnchors)->Get().size();
 
         bool progressed = false;
         // A wing-scoped run counts its own wing's bits only: the other wing's
         // kills (a UBRS pack pulled from the shared hall) are not its progress.
-        if (uint32 const fresh = mask & ~_lastMask & (_wingMask ? _wingMask : ~0u))
+        // A bit several bosses share names none of them: each is looked at below.
+        uint32 sharedBits = 0;
+        for (BossRef const& ref : _roster)
+            if (ref.sharedIndex && ref.encounterIndex < 32)
+                sharedBits |= 1u << ref.encounterIndex;
+        if (uint32 const fresh = mask & ~_lastMask & ~sharedBits & (_wingMask ? _wingMask : ~0u))
         {
             for (uint32 bit = 0; bit < 32; ++bit)
             {
@@ -2782,12 +2879,26 @@ void DcTestRunJob::TickMonitoring(uint32 dt)
                             break;
                     }
                 if (kill.name.empty())
-                    kill.name = "encounter #" + std::to_string(bit);
+                    kill.name = DcTargeting::EncounterName(tank->GetMap(), bit);
                 _record.bossTimeline.push_back(kill);
                 progressed = true;
             }
         }
         _lastMask = mask;
+        if (tank->GetMap() && tank->GetMap()->ToInstanceMap())
+            for (BossRef const& ref : _roster)
+                if (ref.sharedIndex && !_sharedDone.count(ref.entry) &&
+                    DcTargeting::BossDone(tank->GetMap(), ref.entry, ref.encounterIndex, true, mask))
+                {
+                    _sharedDone.insert(ref.entry);
+                    DcTestRunRecord::BossKill kill;
+                    kill.t = _totalMs / 1000;
+                    kill.via = "mask";
+                    kill.entry = ref.entry;
+                    kill.name = ref.name;
+                    _record.bossTimeline.push_back(kill);
+                    progressed = true;
+                }
         if (anchors > _lastAnchors)
         {
             for (std::size_t i = _lastAnchors; i < anchors; ++i)
@@ -2801,10 +2912,6 @@ void DcTestRunJob::TickMonitoring(uint32 dt)
             _lastAnchors = anchors;
             progressed = true;
         }
-        if (progressed)
-            _record.bossesKilled =
-                std::min<uint32>(static_cast<uint32>(_record.bossTimeline.size()),
-                                 _record.bossesTotal);
 
         // A kill is not the only evidence a run is alive. Keyed on kills alone
         // the watchdog fails runs that are working perfectly: a party can
@@ -2945,7 +3052,7 @@ void DcTestRunJob::TickMonitoring(uint32 dt)
             for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
             {
                 Player* member = ref->GetSource();
-                if (!member || member == tank || member->GetMapId() != tank->GetMapId())
+                if (!member || member == tank || !DcPartyState::SameInstance(member, tank))
                     continue;
                 if (member->IsAlive())
                 {
@@ -2972,7 +3079,7 @@ void DcTestRunJob::TickMonitoring(uint32 dt)
                 continue;
             hadHealer = true;
             if (Player* healer = ObjectAccessor::FindPlayer(slot.guid);
-                healer && healer->IsAlive() && healer->GetMapId() == tank->GetMapId())
+                healer && healer->IsAlive() && DcPartyState::SameInstance(healer, tank))
                 healerUp = true;
         }
         if (!hadHealer || healerUp || _record.bossesKilled != _noHealerBosses)
@@ -2990,7 +3097,7 @@ void DcTestRunJob::TickMonitoring(uint32 dt)
         if (Group* group = tank->GetGroup())
             for (GroupReference* ref = group->GetFirstMember(); ref && !partyFighting; ref = ref->next())
                 if (Player* member = ref->GetSource();
-                    member && member->GetMapId() == tank->GetMapId() && member->IsAlive() &&
+                    member && DcPartyState::SameInstance(member, tank) && member->IsAlive() &&
                     !member->getAttackers().empty())
                     partyFighting = true;
 
@@ -3164,7 +3271,7 @@ bool DcTestRunJob::TryWipeRetry(DcTestRun::Observation const& obs)
             if (bot->GetMaxPower(POWER_MANA))
                 bot->SetPower(POWER_MANA, bot->GetMaxPower(POWER_MANA));
             DcRunTravelGuard::AllowScope const allow;
-            if (bot->GetMapId() == alive->GetMapId())
+            if (DcPartyState::SameInstance(bot, alive))
                 bot->NearTeleportTo(alive->GetPositionX(), alive->GetPositionY(), alive->GetPositionZ(),
                                     alive->GetOrientation());
             else

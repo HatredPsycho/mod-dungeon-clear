@@ -66,12 +66,32 @@ namespace DcPullDecision
         bool atCommitRange     = false;  // tank within PullCommitRange of the pack
         bool patrolContended   = false;  // fullCount > ceiling && reducedCount <= ceiling
         bool patrolWaitExpired = false;  // at commit: ShouldWaitForPatrol() said proceed
+        bool patrolComing      = false;  // close to it: one walks into the fight soon (DcPatrolForecast)
     };
 
     // Returns the verdict the governor should apply (or NoOp to leave the
     // standing decision untouched). Total: every input combination yields a
     // verdict.
     PullVerdict DecidePull(PullObservation const& o);
+
+    // Would fighting on top of this pack wake a whole room? True when the
+    // estimate is at least `ratio` times the party's ceiling (both in thirds of
+    // an elite). `ratio` 0 = never.
+    constexpr bool WakesTheRoom(std::uint32_t estimate, std::uint32_t ceiling, float ratio)
+    {
+        return ratio > 0.0f && ceiling > 0 &&
+               static_cast<float>(estimate) >= ratio * static_cast<float>(ceiling);
+    }
+
+    // How long the tank may take to drag a pack out of a camp room: `distance` yards
+    // (half as much again for the turns of the walk) at the slowest speed it had on
+    // the way, plus 5 seconds. Never under the usual 10 seconds, never over 40.
+    constexpr std::uint32_t RoomLegBudgetMs(float distance, float slowestYdPerSec)
+    {
+        float const speed = slowestYdPerSec < 1.5f ? 1.5f : slowestYdPerSec;
+        float const ms = (distance > 0.0f ? distance : 0.0f) * 1.5f / speed * 1000.0f + 5000.0f;
+        return ms < 10000.0f ? 10000u : ms > 40000.0f ? 40000u : static_cast<std::uint32_t>(ms);
+    }
 }
 
 #endif  // _PLAYERBOT_DCPULLDECISION_H

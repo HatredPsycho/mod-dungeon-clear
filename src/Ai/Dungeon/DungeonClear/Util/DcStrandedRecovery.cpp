@@ -15,12 +15,16 @@
 #include "Ai/Dungeon/DungeonClear/Util/DcCombatFlag.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcLeaderSignal.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPartyState.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcPlayerbotCompat.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcPullPlanner.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcRezRecovery.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRun.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcRunProgress.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcStatusPublisher.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcStrandedDecision.h"
 #include "Ai/Dungeon/DungeonClear/Util/DcTargeting.h"
+#include "Ai/Dungeon/DungeonClear/Util/LongRangePathfinder.h"
+#include "Ai/Dungeon/DungeonClear/Util/NavmeshSnap.h"
 
 #include <algorithm>
 #include <cmath>
@@ -30,10 +34,12 @@
 #include <vector>
 
 #include "AiObjectContext.h"
+#include "Creature.h"
 #include "GridTerrainData.h"
 #include "Group.h"
 #include "InstanceScript.h"
 #include "Log.h"
+#include "Map.h"
 #include "MotionMaster.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
@@ -67,7 +73,52 @@ namespace
                (liquid.Status & MAP_LIQUID_STATUS_IN_CONTACT) != 0;
     }
 
-    void BuildSnapshot(Player* anchor, Position const* camp,
+    constexpr float REZZER_AT_BODY = 30.0f;
+
+    bool StandsByABody(Player* member)
+    {
+        Group* group = member->GetGroup();
+        for (GroupReference* ref = group ? group->GetFirstMember() : nullptr; ref; ref = ref->next())
+            if (Player* dead = ref->GetSource(); dead && dead->isDead() && dead->FindMap() == member->FindMap() &&
+                                                 member->IsWithinDistInMap(dead, REZZER_AT_BODY) &&
+                                                 member->IsWithinLOSInMap(dead))
+                return true;
+        return false;
+    }
+
+    // Stamps the steps of the bot on its way to a body. Not in a raid: several walk
+    // at a time there, and half of the budget is their only grace.
+    void NoteRezzerStep(Player* member, DcRunState& run)
+    {
+        if (member->GetMap()->IsRaid() || !DcRezRecovery::IsElectedRezzer(member))
+            return;
+        if (!DcStrandedDecision::RezzerGotOn(run.rezzerMovedMs != 0,
+                                             member->GetExactDist(run.rezzerX, run.rezzerY, run.rezzerZ),
+                                             StandsByABody(member)))
+            return;
+        run.rezzerX = member->GetPositionX();
+        run.rezzerY = member->GetPositionY();
+        run.rezzerZ = member->GetPositionZ();
+        run.rezzerMovedMs = std::max<uint32>(getMSTime(), 1);
+    }
+
+    // DcStrandedDecision::SparesRezzer for one member.
+    bool WalksToBody(Player* member, Player* anchor, DcRunState const& run)
+    {
+        if (!DcRezRecovery::IsElectedRezzer(member))
+            return false;
+        DcStrandedDecision::RezzerDoing doing;
+        doing.casting = member->IsNonMeleeSpellCast(false);
+        doing.sitting = member->IsSitState();
+        doing.atBody = StandsByABody(member);
+        doing.msSinceStep = getMSTimeDiff(run.rezzerMovedMs, getMSTime());
+        return DcStrandedDecision::SparesRezzer(
+            true, anchor->isDead(), run.rezPendingSinceMs, getMSTime(),
+            DcSettings::GetUInt(member, "PostCombatRezTimeoutSecs") * 1000, run.rezzerHauledForMs,
+            DcStrandedDecision::RezzerBusy(doing));
+    }
+
+    void BuildSnapshot(Player* anchor, Position const* camp, DcRunState& run,
                        std::vector<DcStrandedDecision::Member>& out, bool& partyEngaged)
     {
         partyEngaged = DcCombatFlag::AnyPartyEngagement(anchor);
@@ -88,15 +139,55 @@ namespace
                 continue;
 
             DcStrandedDecision::Member m;
-            m.isBot = GET_PLAYERBOT_AI(member) != nullptr;
+            m.isBot = !DcPlayerbotCompat::IsHumanControlled(member);
             m.isAlive = member->IsAlive();
-            m.onMap = member->GetMapId() == anchor->GetMapId();
+            m.onMap = member->FindMap() == anchor->FindMap();
             m.isTank = member == anchor;
             m.distToTank = anchor->GetDistance(member);
             m.distToGate = camp ? member->GetDistance(*camp) : -1.0f;
             m.inMagma = InMagma(member);
+            NoteRezzerStep(member, run);
+            m.walksToBody = m.isBot && m.isAlive && m.onMap && member != anchor && WalksToBody(member, anchor, run);
             out.push_back(m);
         }
+    }
+
+    // Fan the strays out a little around the tank so they don't stack on
+    // one point, and drop any stale follow spline that would otherwise drag
+    // them straight back toward wherever they were stuck.
+    // In a fight they land behind the tank, out of what it faces.
+    void BringTo(Player* leader, Player* member, uint32 moved, bool behind = false)
+    {
+        float const angle = behind ? DcStrandedDecision::BehindAngle(leader->GetOrientation(), moved)
+                                   : leader->GetOrientation() + static_cast<float>(moved) * 0.7f;
+        float const off = 1.5f + 0.5f * static_cast<float>(moved);
+        float x = leader->GetPositionX() + std::cos(angle) * off;
+        float y = leader->GetPositionY() + std::sin(angle) * off;
+        float z = leader->GetPositionZ();
+        if (behind)
+        {
+            // A tank with its back to a wall or a ledge has no ground there: onto it then.
+            NavmeshSnap::Result const snap = NavmeshSnap::Snap(leader, x, y, z, /*maxRadius*/ 2.0f);
+            bool const ground = snap.ok && std::hypot(snap.x - x, snap.y - y) < 1.0f && std::fabs(snap.z - z) < 2.0f &&
+                                leader->IsWithinLOS(snap.x, snap.y, snap.z + leader->GetCollisionHeight());
+            x = ground ? snap.x : leader->GetPositionX();
+            y = ground ? snap.y : leader->GetPositionY();
+            z = ground ? snap.z : z;
+        }
+        member->GetMotionMaster()->Clear();
+        member->NearTeleportTo(x, y, z, member->GetOrientation(), /*casting*/ false, /*vehicle*/ false,
+                               /*withPet*/ true);
+    }
+
+    // The navmesh itself does not join the two places. A way that is only long,
+    // partial or behind a door is a way.
+    bool NoWayBetween(Player* member, Player* leader)
+    {
+        Map* const map = member->GetMap();
+        dtNavMesh const* const mesh = map->GetMapCollisionData().GetMMapData().GetNavMesh();
+        return mesh && LongRangePathfinder::BuildCoreFromMesh(
+                           mesh, map->GetId(), member->GetPositionX(), member->GetPositionY(), member->GetPositionZ(),
+                           leader->GetPositionX(), leader->GetPositionY(), leader->GetPositionZ()).meshCut;
     }
 
     // Who runs this failsafe's tick, whose run state it reads, and the point the
@@ -243,7 +334,7 @@ namespace DcStrandedRecovery
         RescueBounds const bounds = ResolveRescueBounds(bot);
         std::vector<DcStrandedDecision::Member> members;
         bool partyEngaged = false;
-        BuildSnapshot(driver.anchor, bounds.camp, members, partyEngaged);
+        BuildSnapshot(driver.anchor, bounds.camp, run, members, partyEngaged);
 
         // A FIGHT re-arms the clock wholesale — a fight is progress, so neither a
         // long boss fight nor a between-pulls skirmish ever burns the budget. A
@@ -263,10 +354,10 @@ namespace DcStrandedRecovery
 
         // A tank that keeps pulling keeps the clock fresh, yet its party can be
         // stuck all the same: members pinned at a camp they cannot path to, the
-        // tank yielding "Waiting on X (out of range)" between its pulls (user
-        // test, Gnomeregan, 24/10: three bots on a gantry for minutes). Waiting
+        // tank yielding "Waiting on X (out of range)" between its pulls (played
+        // in Gnomeregan: three bots on a gantry for minutes). Waiting
         // that long between pulls, out of a fight, counts as no progress. The wait
-        // has its own, shorter clock: on the NUC (26-27/10, 437 successful runs)
+        // has its own, shorter clock: in 437 successful test runs
         // nearly a third of all "Waiting on X (out of range)" time was waits that
         // ran the full 60s into this rescue.
         {
@@ -294,6 +385,91 @@ namespace DcStrandedRecovery
         return DcStrandedDecision::Decide(in, members).recover;
     }
 
+    // The tank fights a boss of this run, the next one or another: what pulls it down to
+    // a boss before that boss's turn leaves the others upstairs just the same.
+    static bool FightsARunBoss(Player* tank, AiObjectContext* context)
+    {
+        for (auto const& [guid, ref] : tank->GetCombatManager().GetPvECombatRefs())
+        {
+            Unit const* const other = ref->GetOther(tank);
+            Creature const* const boss = other ? other->ToCreature() : nullptr;
+            if (boss && boss->IsAlive() && DcTargeting::IsDungeonBossEntry(context, boss->GetEntry()))
+                return true;
+        }
+        return false;
+    }
+
+    void TickBossFight(PlayerbotAI* ownerAI)
+    {
+        Player* const tank = ownerAI ? ownerAI->GetBot() : nullptr;
+        if (!tank || !tank->IsInWorld() || !tank->GetMap()->IsDungeon())
+            return;
+        AiObjectContext* const context = ownerAI->GetAiObjectContext();
+        DcRunState& run = DcRun::Of(context);
+        uint32 const now = std::max<uint32>(getMSTime(), 1);
+        Group* const group = tank->GetGroup();
+        bool fights = false;
+        if (group && run.enabled && !run.paused && tank->IsAlive() && Enabled(tank))
+        {
+            if (FightsARunBoss(tank, context))
+                run.bossFightSeenMs = now;
+            // The party of a pull waits at its camp, wherever that is.
+            DcPullContext const& pull = context->GetValue<DcPullContext&>(DcKey::PullContext)->Get();
+            fights = run.bossFightSeenMs &&
+                     getMSTimeDiff(run.bossFightSeenMs, now) < DcStrandedDecision::kFightBreakMs &&
+                     !DcLeaderSignal::IsPullPhaseHolding(static_cast<uint32>(pull.phase));
+        }
+        if (!fights)
+        {
+            run.otherFloorSinceMs.clear();
+            return;
+        }
+
+        uint32 moved = 0;
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        {
+            Player* const member = ref->GetSource();
+            if (!member || member == tank)
+                continue;
+            DcStrandedDecision::OtherFloor m;
+            m.raid = tank->GetMap()->IsRaid();
+            m.bossFight = true;
+            m.isBot = !DcPlayerbotCompat::IsHumanControlled(member);
+            m.isAlive = member->IsAlive();
+            m.onMap = member->IsInWorld() && member->FindMap() == tank->FindMap();
+            m.busy = member->GetVehicle() || member->IsFalling() || tank->GetVehicle() || tank->IsFalling() ||
+                     DcRezRecovery::IsElectedRezzer(member);
+            m.dz = member->GetPositionZ() - tank->GetPositionZ();
+            if (!DcStrandedDecision::OnOtherFloor(m))
+            {
+                run.otherFloorSinceMs.erase(member->GetGUID());
+                continue;
+            }
+            uint32& since = run.otherFloorSinceMs.try_emplace(member->GetGUID(), now).first->second;
+            if (!DcStrandedDecision::DueFromOtherFloor(since, now, member->IsInCombat()))
+                continue;
+            since = now;  // a member with a way is asked about again later, not every tick
+            if (!NoWayBetween(member, tank))
+                continue;
+            BringTo(tank, member, moved, /*behind*/ true);
+            ++moved;
+            LOG_INFO("playerbots.dungeonclear", "[DC:{}] rescue: {} brought to the tank, no path, dz {:.0f}",
+                     tank->GetName(), member->GetName(), m.dz);
+        }
+        if (moved == 0)
+            return;
+
+        // A camp left on the floor they came from would call them back to it, as in
+        // Recover. The tank's own trail leads up there too, so the camp comes to the
+        // tank. No pull is under way here (see `fights`).
+        DcPullContext& pull = context->GetValue<DcPullContext&>(DcKey::PullContext)->Get();
+        if (pull.HasCamp())
+        {
+            pull.camp = tank->GetPosition();
+            pull.laneOk = false;
+        }
+    }
+
     void Recover(Player* bot)
     {
         if (!bot || bot->isDead())
@@ -311,10 +487,8 @@ namespace DcStrandedRecovery
         if (!group)
             return;
 
+        DcRunState& run = DcRun::Of(leaderAI);
         RescueBounds const bounds = ResolveRescueBounds(bot);
-        float const lx = leader->GetPositionX();
-        float const ly = leader->GetPositionY();
-        float const lz = leader->GetPositionZ();
 
         uint32 moved = 0;
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
@@ -328,9 +502,9 @@ namespace DcStrandedRecovery
                 continue;
             if (!member->IsInWorld() || !member->IsAlive())
                 continue;                       // dead members are the rez recovery's job
-            if (member->GetMapId() != leader->GetMapId())
+            if (member->FindMap() != leader->FindMap())
                 continue;
-            if (!GET_PLAYERBOT_AI(member))       // bots only, never a human
+            if (DcPlayerbotCompat::IsHumanControlled(member))  // bots only, never a player's own character
                 continue;
             // Never a rider. NearTeleportTo ejects a passenger and leaves the
             // vehicle where it stood — on Trial of the Champion that is a horse at
@@ -346,18 +520,12 @@ namespace DcStrandedRecovery
             if (!lava && !DcStrandedDecision::IsStranded(strandedDist, campDist, bounds.maxSpread,
                                                          bounds.campSpread))
                 continue;                       // in range — not stranded
+            if (!lava && WalksToBody(member, leader, run))
+                continue;                       // on its way to a body
+            if (DcRezRecovery::IsElectedRezzer(member))
+                run.rezzerHauledForMs = run.rezPendingSinceMs;
 
-            // Fan the strays out a little around the tank so they don't stack on
-            // one point, and drop any stale follow spline that would otherwise drag
-            // them straight back toward wherever they were stuck.
-            float const angle = leader->GetOrientation() + static_cast<float>(moved) * 0.7f;
-            float const off = 1.5f + 0.5f * static_cast<float>(moved);
-            float const tx = lx + std::cos(angle) * off;
-            float const ty = ly + std::sin(angle) * off;
-
-            member->GetMotionMaster()->Clear();
-            member->NearTeleportTo(tx, ty, lz, member->GetOrientation(),
-                                   /*casting*/ false, /*vehicle*/ false, /*withPet*/ true);
+            BringTo(leader, member, moved);
             ++moved;
 
             LOG_INFO("playerbots.dungeonclear",
@@ -428,7 +596,6 @@ namespace DcStrandedRecovery
         // re-fire. Give the run a fresh window for follow-tank + advance to resume
         // real progress. Re-seed the closing-distance mark from the tank's current
         // spot too, so a re-measure isn't fooled by the old best.
-        DcRunState& run = DcRun::Of(leaderAI);
         DcRunProgress::Stamp(run.progress, getMSTime());
         run.progress.bestDist = -1.0f;
 

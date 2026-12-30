@@ -36,7 +36,7 @@ base = "/home/youruser/azerothcore"
 # working directory, or a launcher script that cd's first.
 #
 #   Linux (acore.sh):    /home/youruser/azerothcore/env/dist/bin
-#   Windows all-in-one:  C:/WoW/SingleCraft
+#   Windows all-in-one:  C:/Server
 #server_root = "/home/youruser/azerothcore/env/dist/bin"
 
 # Where worldserver writes its *.log files. Follows LogsDir in

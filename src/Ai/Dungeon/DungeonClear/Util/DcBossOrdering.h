@@ -100,6 +100,25 @@ namespace DcBossOrdering
         // lowest-index survivor.
         return cands.front();
     }
+
+    // Zul'Gurub: Hakkar is stronger for each of these five left alive (Hakkar Power, boss_hakkar.cpp).
+    inline constexpr uint32 HAKKAR = 14834;
+
+    inline constexpr bool StrengthensHakkar(uint32 entry)
+    {
+        return entry == 14517 || entry == 14507 || entry == 14510 || entry == 14515 || entry == 14509;
+    }
+
+    // Whether a boss is left to do after `boss` in clear order. Travel objectives
+    // do not count: they are the way to a boss, not a reason to go on.
+    inline bool AnotherBossFollows(std::vector<DungeonBossInfo> const& cands, DungeonBossInfo const& boss)
+    {
+        for (DungeonBossInfo const& info : cands)
+            if (info.kind == DungeonAnchorKind::Boss && info.entry != boss.entry &&
+                BossOrderKey(info) >= BossOrderKey(boss))
+                return true;
+        return false;
+    }
 }
 
 #endif

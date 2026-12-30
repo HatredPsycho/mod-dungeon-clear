@@ -215,7 +215,7 @@ void RegisterVaultsEvents(std::vector<DungeonEvent>& out)
 // The auto-roster derives the three bosses in their DBC order (Merciless Echo
 // bit 0, His Majesty Darkveil bit 1, The Deceiver's Presence bit 2), but the
 // navmesh (936 44/42-43, measured off the mmtiles) is three islands, and two
-// NUC runs on 03/11 (tr-20261103-020508-1, -022518-7) killed Echo and then sat
+// test runs killed Echo and then sat
 // 600s on "bot off navmesh (no start poly)" heading for Darkveil, the tank
 // strided off the map to (-4412, -5866, 9.9):
 //

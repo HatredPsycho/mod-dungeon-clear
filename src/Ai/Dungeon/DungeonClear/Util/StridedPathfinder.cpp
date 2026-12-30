@@ -387,6 +387,7 @@ StridedPathfinder::Result StridedPathfinder::Build(Player* bot, uint32 mapId, ui
         LongRangePathfinder::Result lr = LongRangePathfinder::Build(bot, tx, ty, tz);
         if (lr.reachable && !lr.segments.empty())
             return lr;
+        result.meshCut = lr.meshCut;
         // The bot being off the navmesh is a definitive answer the strided
         // tiers can't improve on — surface it directly for FARFROMPOLY recovery.
         if (lr.startFarFromPoly)

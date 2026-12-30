@@ -136,6 +136,7 @@ namespace DcNavHarness
 
         out.reachable = raw.reachable;
         out.corridorComplete = raw.corridorComplete;
+        out.meshCut = raw.meshCut;
         out.startFarFromPoly = raw.startFarFromPoly;
         out.failureReason = raw.failureReason;
         out.pointCount = static_cast<uint32_t>(raw.rawPts.size());

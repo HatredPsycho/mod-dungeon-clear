@@ -356,6 +356,20 @@ TEST(DcRampArrivalTest, FellThroughFloorOnlyOnARealDrop)
     EXPECT_FALSE(DungeonPathFollower::FellThroughFloor(124.0f, 59.8f));   // standing ABOVE
 }
 
+// A forced rebuild leaves the cursor on the first point of the old route. A tank
+// 48yd lower down, 360yd further on, has not fallen from there (Dire Maul East:
+// it was put back at the entrance while its party fought on).
+TEST(DcRampArrivalTest, FellThroughFloorNeedsThePointOverhead)
+{
+    EXPECT_TRUE(DungeonPathFollower::FellThroughFloorNear(3605.0f, -3325.0f, 59.8f,
+                                                          3603.0f, -3333.0f, 124.0f));
+    EXPECT_FALSE(DungeonPathFollower::FellThroughFloorNear(-142.5f, -469.6f, -51.3f,
+                                                           47.7f, -161.6f, -2.7f));
+    // Near in plan view, but only the storey below.
+    EXPECT_FALSE(DungeonPathFollower::FellThroughFloorNear(3605.0f, -3325.0f, 112.0f,
+                                                           3603.0f, -3333.0f, 124.0f));
+}
+
 // Walk resnap: a tank parked by a pull on the north tip of Blackfathom Deeps'
 // boulder (-615, 180) or in the west arm (-621.7, 175.6) sees no anchor of the
 // east arm, 10-15yd away round the tip (tr-20261026-090519-425). That walk is

@@ -64,6 +64,11 @@ namespace DcPullDecision
             }
         }
 
+        // A small pack a patrol is about to walk into: let it come, and see. Not
+        // for an Advanced pull, whose fight is at the camp.
+        if (!o.advanced && o.patrolComing)
+            return PullVerdict::PatrolWaitHold;
+
         // 5. Commit the classification.
         return o.advanced ? PullVerdict::Advanced : PullVerdict::Leeroy;
     }

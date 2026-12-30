@@ -71,6 +71,75 @@ namespace
         auto it = liveness.find(entry);
         return it != liveness.end() ? it->second : BossLiveState{false, false};
     }
+
+    // The filter documented at its call in Calculate.
+    std::vector<DungeonBossInfo> Candidates(Map* map, std::vector<DungeonBossInfo> const& bosses,
+                                            std::unordered_set<uint32> const& skipped,
+                                            std::unordered_set<uint32> const& cleared, uint32 completedMask,
+                                            InstanceScript const* inst,
+                                            std::unordered_map<uint32, BossLiveState> const& liveness)
+    {
+        std::vector<DungeonBossInfo> cands;
+        for (DungeonBossInfo const& info : bosses)
+        {
+            if (skipped.count(info.entry))
+                continue;
+
+            // Authored "present but skipped by design" (vehicle bosses, external
+            // set pieces) — same treatment as a player skip, but from data.
+            if (info.skipByDesign)
+                continue;
+
+            // Travel objective already reached this run (latched on arrival). Its
+            // encounterIndex is just an ordering hint, not a real DBC bit, so it
+            // must be filtered here rather than via the completion mask below.
+            if (cleared.count(info.entry))
+                continue;
+
+            // Authoritative: this encounter is already complete in this instance.
+            // Objectives never carry a real kill-bit, so the mask is consulted for
+            // Boss anchors only (an objective's ordering index could otherwise
+            // collide with an unrelated boss's set bit and vanish prematurely).
+            if (DcTargeting::BossDone(map, info, completedMask))
+                continue;
+
+            // Non-DBC door-gating boss (e.g. the Mechanar Gatewatchers): no
+            // GetCompletedEncounterMask bit ever flips for it, so its completion is
+            // read from the instance script's own boss-state slot instead. Persistent
+            // for the instance's life, so a re-enable after the kill won't re-target
+            // a boss whose corpse has long despawned. See doneBossStateIndex.
+            // Objectives honour it too: an objective whose event runs a whole
+            // encounter (Karazhan's Opera, the Nightbane urn) is finished when that
+            // encounter's slot is DONE, including in a re-entered instance. The same
+            // rung reads doneInstanceData, for an encounter the script tracks only in
+            // a GetData value (Karazhan's chess) — live, so an unsaved one that reads
+            // NOT_STARTED again after a reload is a candidate again.
+            if (DcAnchorDoneByInstanceScript(info, inst))
+                continue;
+
+            BossLiveState const state = LookupLive(liveness, info.entry);
+            if (state.present && !state.alive)
+                continue;  // corpse — transient, will flip to completed
+
+            cands.push_back(info);
+        }
+        return cands;
+    }
+}
+
+std::vector<DungeonBossInfo> NextDungeonBossValue::Remaining(Player* bot, AiObjectContext* context)
+{
+    if (!bot || !context || !bot->IsInWorld() || !bot->GetMap()->IsDungeon())
+        return {};
+    std::vector<DungeonBossInfo> const& bosses =
+        context->GetValue<std::vector<DungeonBossInfo>>(DcKey::DungeonBosses)->Get();
+    std::unordered_set<uint32> wanted;
+    for (DungeonBossInfo const& info : bosses)
+        wanted.insert(info.entry);
+    return Candidates(bot->GetMap(), bosses, context->GetValue<std::unordered_set<uint32>&>(DcKey::Skipped)->Get(),
+                      context->GetValue<std::unordered_set<uint32>&>(DcKey::ClearedAnchors)->Get(),
+                      DcTargeting::CompletedEncounterMask(bot), DcTargeting::GetInstanceScript(bot),
+                      BuildLiveness(bot->GetMap(), wanted));
 }
 
 std::optional<DungeonBossInfo> NextDungeonBossValue::Calculate()
@@ -135,7 +204,8 @@ std::optional<DungeonBossInfo> NextDungeonBossValue::Calculate()
     if (DungeonWing const* wing = DcRunWing::Resolve(bot); wing && wing->terminalBossEntry)
     {
         BossLiveState const terminal = LookupLive(liveness, wing->terminalBossEntry);
-        if (DcRunWing::TerminalDone(*wing, bosses, completedMask, terminal.present && !terminal.alive))
+        if (DcRunWing::TerminalDone(*wing, bosses, completedMask, (terminal.present && !terminal.alive) ||
+                                          DcTargeting::BossKillSeen(map, wing->terminalBossEntry)))
         {
             // A wing that hands over to the next one (BRD: Detention Block ->
             // Upper City) is not the end of the run: re-latch and pick from the
@@ -166,8 +236,7 @@ std::optional<DungeonBossInfo> NextDungeonBossValue::Calculate()
                 bool invalid = false;
                 if (cleared.count(info.entry) || info.skipByDesign)
                     invalid = true;
-                else if (info.kind == DungeonAnchorKind::Boss &&
-                         info.encounterIndex < 32 && (completedMask & (1u << info.encounterIndex)))
+                else if (DcTargeting::BossDone(map, info, completedMask))
                     invalid = true;
                 else if (DcAnchorDoneByInstanceScript(info, inst))
                     invalid = true;
@@ -217,51 +286,7 @@ std::optional<DungeonBossInfo> NextDungeonBossValue::Calculate()
     // clear sequential. The empty-result == all-cleared contract that
     // AllClearedTrigger relies on still holds: the list empties only once every
     // boss is completed, skipped, or a fresh corpse.
-    std::vector<DungeonBossInfo> cands;
-    for (DungeonBossInfo const& info : bosses)
-    {
-        if (skipped.count(info.entry))
-            continue;
-
-        // Authored "present but skipped by design" (vehicle bosses, external
-        // set pieces) — same treatment as a player skip, but from data.
-        if (info.skipByDesign)
-            continue;
-
-        // Travel objective already reached this run (latched on arrival). Its
-        // encounterIndex is just an ordering hint, not a real DBC bit, so it
-        // must be filtered here rather than via the completion mask below.
-        if (cleared.count(info.entry))
-            continue;
-
-        // Authoritative: this encounter is already complete in this instance.
-        // Objectives never carry a real kill-bit, so the mask is consulted for
-        // Boss anchors only (an objective's ordering index could otherwise
-        // collide with an unrelated boss's set bit and vanish prematurely).
-        if (info.kind == DungeonAnchorKind::Boss &&
-            info.encounterIndex < 32 && (completedMask & (1u << info.encounterIndex)))
-            continue;
-
-        // Non-DBC door-gating boss (e.g. the Mechanar Gatewatchers): no
-        // GetCompletedEncounterMask bit ever flips for it, so its completion is
-        // read from the instance script's own boss-state slot instead. Persistent
-        // for the instance's life, so a re-enable after the kill won't re-target
-        // a boss whose corpse has long despawned. See doneBossStateIndex.
-        // Objectives honour it too: an objective whose event runs a whole
-        // encounter (Karazhan's Opera, the Nightbane urn) is finished when that
-        // encounter's slot is DONE, including in a re-entered instance. The same
-        // rung reads doneInstanceData, for an encounter the script tracks only in
-        // a GetData value (Karazhan's chess) — live, so an unsaved one that reads
-        // NOT_STARTED again after a reload is a candidate again.
-        if (DcAnchorDoneByInstanceScript(info, inst))
-            continue;
-
-        BossLiveState const state = LookupLive(liveness, info.entry);
-        if (state.present && !state.alive)
-            continue;  // corpse — transient, will flip to completed
-
-        cands.push_back(info);
-    }
+    std::vector<DungeonBossInfo> const cands = Candidates(map, bosses, skipped, cleared, completedMask, inst, liveness);
 
     uint32 const stickyEntry = AI_VALUE(uint32, DcKey::StickyBoss);
 

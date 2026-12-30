@@ -73,6 +73,15 @@ namespace DcRunWing
         return !Holds(latch, instanceId) || incoming >= latch.source;
     }
 
+    // A tank starts a run while the one of another tank of the group ends: the
+    // wing the players asked for was latched there (LatchHolder), so it comes
+    // over, whatever `mine` still says from before.
+    inline void Inherit(Latch& mine, Latch const& theirs, uint32 instanceId)
+    {
+        if (Holds(theirs, instanceId))
+            mine = theirs;
+    }
+
     // The fallback wing token: `regionWing` (the wing whose region the party
     // stands in, or nullptr) when it names one of the layout's wings, else the
     // layout's defaultWing, else the first wing's token.
@@ -91,10 +100,10 @@ namespace DcRunWing
                                 float x, float y, float z);
 
     // Whether the wing's terminal boss is done: its kill bit is in
-    // `completedMask`, or `terminalCorpse` (it is spawned and every copy is dead).
+    // `completedMask`, or `terminalKilled` (it is spawned and every copy is dead).
     // False when the wing has no terminal boss or it is not in `bosses`.
     bool TerminalDone(DungeonWing const& wing, std::vector<DungeonBossInfo> const& bosses,
-                      uint32 completedMask, bool terminalCorpse);
+                      uint32 completedMask, bool terminalKilled);
 
     // ---- game side ----------------------------------------------------------
 

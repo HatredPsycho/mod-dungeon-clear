@@ -309,7 +309,7 @@ namespace DcTestRunRecord
         // be revived at the entrance and sent on again (SelfFound.WipeRetries).
         std::uint32_t wipeRetries = 0;
         // Mobs on a non-tank while the tank was alive (schema 16), the measure
-        // for Jealous #11173 ("mobs run for the healer"); the counting rule is
+        // for core issue #11173 ("mobs run for the healer"); the counting rule is
         // DcTestRun::FoldOffTankAggro.
         DcTestRun::OffTankAggro offTank;
         // Dispellable debuffs the party carried (schema 17), by spell id; the

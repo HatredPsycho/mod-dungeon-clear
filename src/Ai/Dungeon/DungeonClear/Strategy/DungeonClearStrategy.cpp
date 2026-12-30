@@ -13,6 +13,29 @@
 #include "Playerbots.h"
 #include "Util/DcPlayerbotsExclusionType.h"
 
+namespace
+{
+    // The keywords that act on a run already going, for a living tank or a dead one.
+    void AddRunCommands(std::vector<TriggerNode*>& triggers)
+    {
+        constexpr float chatRel = DcRel::Chat;
+        triggers.push_back(new TriggerNode("dc off",            { NextAction("dc off",    chatRel) }));
+        triggers.push_back(new TriggerNode("dungeon clear off", { NextAction("dc off",    chatRel) }));
+        triggers.push_back(new TriggerNode("dc skip",           { NextAction("dc skip",   chatRel) }));
+        // Single toggle: pauses when running, resumes when paused.
+        triggers.push_back(new TriggerNode("dc pause",            { NextAction("dc pause", chatRel) }));
+        triggers.push_back(new TriggerNode("dungeon clear pause", { NextAction("dc pause", chatRel) }));
+        // Advanced-pull toggle (`dc pull [on|off]`). The keyword trigger keys differ
+        // from the engine "dungeon clear pull" trigger to avoid a creator collision:
+        // "dungeon clear pull keyword" listens for the chat phrase "dungeon clear pull".
+        triggers.push_back(new TriggerNode("dc pull",                  { NextAction("dc pull", chatRel) }));
+        triggers.push_back(new TriggerNode("dungeon clear pull keyword", { NextAction("dc pull", chatRel) }));
+        triggers.push_back(new TriggerNode("dc status",         { NextAction("dc status", chatRel) }));
+        triggers.push_back(new TriggerNode("dc bosses",         { NextAction("dc bosses", chatRel) }));
+        triggers.push_back(new TriggerNode("dc wing",           { NextAction("dc wing",   chatRel) }));
+    }
+}
+
 void DungeonClearStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     // Highest priority: bail out on death.
@@ -324,6 +347,16 @@ void DungeonClearStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         { NextAction("dungeon clear hazard vacate", DcRel::HazardVacate) }));
 #endif
 
+    // Road's snake statues: OUTSIDE the #if above. The module's ground-hazard
+    // guard has no entry for them, so with it owning the hazards this node is
+    // the only way out of a breath. t/TestStatueBreath.cpp checks it stays here.
+    triggers.push_back(new TriggerNode(
+        "dungeon clear road breath vacate",
+        { NextAction("dungeon clear road breath vacate", DcRel::HazardVacate) }));
+    triggers.push_back(new TriggerNode(
+        "dungeon clear road breath hold",
+        { NextAction("dungeon clear road breath hold", DcRel::RoadBreathHold) }));
+
     // Halls of Reflection only: while the escape is running, step FORWARD out of
     // the Lich King's ring rather than radially away from it. Registered in BOTH
     // engines like the vacate it sits above — the escape is a permanent combat
@@ -347,6 +380,15 @@ void DungeonClearStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         "dungeon clear iron hall safe spot",
         { NextAction("dungeon clear iron hall safe spot", DcRel::IronHallSafeSpot) }));
 #endif
+
+    // Road to De Other Side only: inside the Chimeric Embryo's poison circle
+    // while his waves orbit it. BOTH engines, for the Iron Hall's reason: the
+    // boss and the eggs are not attackable during the phase, so a bot can be on
+    // either engine. Inert everywhere else: the trigger's first test is the map
+    // id. See DungeonClearEmbryoWavesTrigger.
+    triggers.push_back(new TriggerNode(
+        "dungeon clear embryo waves",
+        { NextAction("dungeon clear embryo waves", DcRel::EmbryoWaves) }));
 
     // The Oculus only: the rider rung. Registered in BOTH engines — a rider never
     // reaches the combat engine (the drake seat has no CAN_ATTACK), and a member
@@ -487,20 +529,7 @@ void DungeonClearStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     constexpr float chatRel = DcRel::Chat;
     triggers.push_back(new TriggerNode("dc on",             { NextAction("dc on",     chatRel) }));
     triggers.push_back(new TriggerNode("dungeon clear on",  { NextAction("dc on",     chatRel) }));
-    triggers.push_back(new TriggerNode("dc off",            { NextAction("dc off",    chatRel) }));
-    triggers.push_back(new TriggerNode("dungeon clear off", { NextAction("dc off",    chatRel) }));
-    triggers.push_back(new TriggerNode("dc skip",           { NextAction("dc skip",   chatRel) }));
-    // Single toggle: pauses when running, resumes when paused.
-    triggers.push_back(new TriggerNode("dc pause",            { NextAction("dc pause", chatRel) }));
-    triggers.push_back(new TriggerNode("dungeon clear pause", { NextAction("dc pause", chatRel) }));
-    // Advanced-pull toggle (`dc pull [on|off]`). The keyword trigger keys differ
-    // from the engine "dungeon clear pull" trigger to avoid a creator collision:
-    // "dungeon clear pull keyword" listens for the chat phrase "dungeon clear pull".
-    triggers.push_back(new TriggerNode("dc pull",                  { NextAction("dc pull", chatRel) }));
-    triggers.push_back(new TriggerNode("dungeon clear pull keyword", { NextAction("dc pull", chatRel) }));
-    triggers.push_back(new TriggerNode("dc status",         { NextAction("dc status", chatRel) }));
-    triggers.push_back(new TriggerNode("dc bosses",         { NextAction("dc bosses", chatRel) }));
-    triggers.push_back(new TriggerNode("dc wing",           { NextAction("dc wing",   chatRel) }));
+    AddRunCommands(triggers);
     // Main Tank mode only: the player's go for a held encounter start. A
     // separate action from `.dc go <boss>` (DcGoAction, command/addon path),
     // and inert unless the speaker leads in Main Tank mode.
@@ -510,6 +539,22 @@ void DungeonClearStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 void DungeonClearStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
 {
     multipliers.push_back(new DungeonClearMultiplier(botAI));
+}
+
+void DungeonClearDeadStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
+{
+    AddRunCommands(triggers);
+
+    // Nothing starts over a dead tank, but the player who asks is told why.
+    triggers.push_back(new TriggerNode("dc on",            { NextAction("dc on", DcRel::Chat) }));
+    triggers.push_back(new TriggerNode("dungeon clear on", { NextAction("dc on", DcRel::Chat) }));
+
+    // Every bot is dead and a player still stands: no living bot is left to end
+    // the run or to call the rezzer back, and the run stayed on for good over the
+    // bodies, its last status frozen. See DungeonClearPartyDiedTrigger.
+    triggers.push_back(new TriggerNode(
+        "dungeon clear party died",
+        { NextAction("dungeon clear disable on death", DcRel::PartyDied) }));
 }
 
 void DungeonClearCombatStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
@@ -639,6 +684,16 @@ void DungeonClearCombatStrategy::InitTriggers(std::vector<TriggerNode*>& trigger
         { NextAction("dungeon clear hazard vacate", DcRel::HazardVacate) }));
 #endif
 
+    // Road's snake statues: OUTSIDE the #if above. The module's ground-hazard
+    // guard has no entry for them, so with it owning the hazards this node is
+    // the only way out of a breath. t/TestStatueBreath.cpp checks it stays here.
+    triggers.push_back(new TriggerNode(
+        "dungeon clear road breath vacate",
+        { NextAction("dungeon clear road breath vacate", DcRel::HazardVacate) }));
+    triggers.push_back(new TriggerNode(
+        "dungeon clear road breath hold",
+        { NextAction("dungeon clear road breath hold", DcRel::RoadBreathHold) }));
+
     // Halls of Reflection only: while the escape is running, step FORWARD out of
     // the Lich King's ring rather than radially away from it. Registered in BOTH
     // engines like the vacate it sits above — the escape is a permanent combat
@@ -662,6 +717,15 @@ void DungeonClearCombatStrategy::InitTriggers(std::vector<TriggerNode*>& trigger
         "dungeon clear iron hall safe spot",
         { NextAction("dungeon clear iron hall safe spot", DcRel::IronHallSafeSpot) }));
 #endif
+
+    // Road to De Other Side only: inside the Chimeric Embryo's poison circle
+    // while his waves orbit it. BOTH engines, for the Iron Hall's reason: the
+    // boss and the eggs are not attackable during the phase, so a bot can be on
+    // either engine. Inert everywhere else: the trigger's first test is the map
+    // id. See DungeonClearEmbryoWavesTrigger.
+    triggers.push_back(new TriggerNode(
+        "dungeon clear embryo waves",
+        { NextAction("dungeon clear embryo waves", DcRel::EmbryoWaves) }));
 
     // Blackrock Depths' Lyceum only, combat engine: in a fight inside the room,
     // every member but the tank stays within 15yd of the tank — how a real group

@@ -12,8 +12,11 @@
 #include "MoveSplineInitArgs.h"
 #include "Position.h"
 #include "Ai/Dungeon/DungeonClear/Util/ChunkedPathfinder.h"
+#include "Ai/Dungeon/DungeonClear/Util/DcFarFight.h"
+#include "Ai/Dungeon/DungeonClear/Util/DungeonClearTuning.h"
 #include "Ai/Dungeon/DungeonClear/Util/DungeonPathFollower.h"
 
+class Map;
 class Player;
 class Unit;
 class Creature;
@@ -107,6 +110,16 @@ public:
                                       float maxLookAhead,
                                       DungeonFollowerState const& cursor);
 
+    // Can the tank walk to a fight without waking anything? Way::Clear only with a
+    // complete route no longer than `maxWalk`, no closed door on it, and
+    // no idle hostile that would see the tank come within its aggro reach. For a
+    // `nearFight` a short walk counts sleeping bosses alone, and an enemy a little off
+    // the mesh still has a route; Way::Partial when the route is cut short. A tank
+    // already in reach of a sleeper may walk away from it, not closer. One path, one
+    // grid search and a ray per mob beside the route: ask it on a clock.
+    static DcFarFight::Way FightWay(Player* bot, Unit* to, bool nearFight,
+                                    float maxWalk = DC_LEADER_ASSIST_FAR_WALK);
+
     // The trash pack the advanced-pull maneuver should grab, or nullptr. Mirrors
     // the blocking-trash trigger's primary detection (corridor scan along the
     // cached long-path, falling back to the geometric cone) plus the closed-door
@@ -151,7 +164,7 @@ public:
 
     // Scans every loaded creature on the bot's map for an alive hostile that
     // (a) is not already in combat with someone else and (b) the bot can path
-    // to. Returns the closest such unit, or nullptr. Used by the stalled
+    // to without going through a shut door. Returns the closest one, or nullptr. Used by the stalled
     // fallback to kill obstacles when no path to the boss exists.
     static Unit* FindNearestReachableHostile(Player* bot);
 
@@ -256,12 +269,37 @@ public:
     // NoteScriptlessCredit below.
     static uint32 CompletedEncounterMask(Player* bot);
 
+    // What the run logs call a kill that no step of the boss list has the number
+    // of: the client's name for that encounter, or "encounter #N" when it has
+    // none, or several under that number.
+    static std::string EncounterName(Map* map, uint32 encounterIndex);
+
     // The encounter credits Map::UpdateEncounterState hands an instance with no
     // InstanceScript, kept per instance id for CompletedEncounterMask (the
     // module's GlobalScript feeds them, OnAfterUpdateEncounterState). The core
     // frees and reuses instance ids, so ForgetScriptlessCredits drops an id's
     // bits when it is removed (OnInstanceIdRemoved).
     static void NoteScriptlessCredit(uint32 instanceId, uint32 encounterIndex);
+
+    // Is this boss dead, for every reader: the target, the end of a wing, the
+    // panel, the run logs. `mask` is CompletedEncounterMask's. A boss that shares
+    // its number takes a proof of its own: a kill credited in this instance since
+    // the server started, DC on or off, or else its corpse or its respawn timer,
+    // which the server saves. Known limit: after a restart, one whose timer has run
+    // out stands there again and is a target again, and one that a script summons
+    // has no timer and reads as not killed.
+    static bool BossDone(Map* map, DungeonBossInfo const& info, uint32 mask);
+    static bool BossDone(Map* map, uint32 entry, uint32 encounterIndex, bool sharedIndex, uint32 mask);
+    static bool BossKillSeen(Map* map, uint32 entry);
+    // A step of the boss list the instance itself says is done: a boss killed, or an
+    // anchor its script reports. An objective reached is a latch of the run instead
+    // (DcKey::ClearedAnchors).
+    static bool StepDone(Map* map, DungeonBossInfo const& info, uint32 mask);
+    // How many bosses this instance has credited: changes when one of several that
+    // share a number dies, which the mask does not.
+    static uint32 CreditedKills(uint32 instanceId);
+    static void NoteCreditedKill(uint32 instanceId, uint32 entry);
+    static void ForgetCreditedKills(uint32 instanceId);
     static void ForgetScriptlessCredits(uint32 instanceId);
 
     // Wipe the run-scoped completion state (cleared anchors / skips / seen-boss
@@ -312,6 +350,14 @@ public:
     // Mode). Leader/room-scoped; cheap (a registry Find + the IsRoomClearActive
     // probe already run for the pull path).
     static bool RoomClearForcesAdvanced(Player* bot, AiObjectContext* ctx);
+
+    // Does `mob` live in a room that is fought from a camp outside it
+    // (CampRoomRegistry, PullCampRooms)? Read off its home, not where it stands.
+    static bool IsOfCampRoom(Player* bot, Unit const* mob);
+
+    // The nearest enemy fighting `bot` that lives in such a room, or nullptr. Reads
+    // the combat references: at the combat flag nobody attacks yet.
+    static Creature* CampRoomFoe(Player* bot);
 
     // The widened avoid-sphere skirt (yd) of the room-aggro boss currently being
     // pre-cleared, or 0 when no room-clear is active or that boss carries no skirt
